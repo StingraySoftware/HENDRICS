@@ -1674,6 +1674,47 @@ def _qffa_naive_ntrial(stat, oversample):
     return max(int(stat.size / oversample**n_axes), 1)
 
 
+def _targeted_best_candidates(input_ef_periodogram, p_corr, p_best, epsilon_det, n_cands):
+    """Best candidates of a search that was given a known ephemeris.
+
+    When the search detects something, the most interesting candidate is the
+    most significant one *after* the trials correction, which need not be the
+    tallest peak: a modest peak sitting on the expected solution beats a taller
+    one at the other end of the band.
+
+    When nothing is detected, that same ranking is useless: with no peak
+    anywhere, it simply returns whatever noise happens to lie closest to the
+    expected frequency, where a single trial is charged. That point can have a
+    statistic of 2 or 3, too low to mean anything at all. The tallest peak of
+    the plane is reported instead, exactly as a blind search would, so that the
+    upper limit quoted with it is the one the data really imply.
+
+    Parameters
+    ----------
+    input_ef_periodogram : :class:`EFPeriodogram`
+        Epoch folding periodogram object
+    p_corr : :class:`np.array`
+        Corrected p-value of every cell of the search plane
+    p_best : :class:`np.array`
+        Same, also paying for having picked the best candidate
+    epsilon_det : float
+        False alarm probability below which a candidate counts as detected
+    n_cands : int
+        Number of candidates to return
+
+    Returns
+    -------
+    idxs : list of tuples
+        Indices of the candidates, best first
+    """
+    if np.any(p_best < epsilon_det):
+        image = -np.log10(np.clip(p_corr, 1e-300, 1.0))
+    else:
+        image = np.asarray(input_ef_periodogram.stat)
+
+    return find_peaks_in_image(image, n=n_cands)
+
+
 def _analyze_qffa_results(input_ef_periodogram, fname=None):
     """Search best candidates in a quasi-fast-folding search.
 
@@ -1732,11 +1773,9 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
     if p_corr is None:
         best_cands = find_peaks_in_image(input_ef_periodogram.stat, n=n_cands)
     else:
-        # With a known ephemeris the most interesting candidate is the most
-        # significant one *after* the trials correction, which need not be the
-        # tallest peak: a modest peak sitting on the expected solution beats a
-        # taller one at the other end of the band.
-        best_cands = find_peaks_in_image(-np.log10(np.clip(p_corr, 1e-300, 1.0)), n=n_cands)
+        best_cands = _targeted_best_candidates(
+            input_ef_periodogram, p_corr, p_best, epsilon_det, n_cands
+        )
 
     fddot = 0
     if hasattr(input_ef_periodogram, "fddots") and input_ef_periodogram.fddots is not None:

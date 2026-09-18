@@ -1,0 +1,1 @@
+When a targeted search detects nothing, the candidate table now reports the highest peak of the search plane instead of the most significant point after the prior correction. With no signal anywhere, the latter is simply the noise closest to the expected frequency, and could have a statistic as low as 2 or 3.

@@ -1096,3 +1096,58 @@ class TestTargetedAccelSearch:
         best = table[np.argmin(table["p_value"])]
         assert np.isclose(best["frequency"], self.FTRUE, atol=2e-3)
         assert np.isclose(best["ntrial_eff"], expected)
+
+
+def _fake_periodogram(stat, known_freq, ncounts=20000):
+    """A Z^2_2 search plane with a known ephemeris, without running a search."""
+    from hendrics.io import EFPeriodogram
+
+    n_fdot, n_freq = stat.shape
+    freq, fdots = np.meshgrid(np.linspace(9.0, 10.0, n_freq), np.linspace(-1e-10, 1e-10, n_fdot))
+    return EFPeriodogram(
+        freq,
+        stat,
+        "Z2n",
+        16,
+        2,
+        oversample=4,
+        M=1,
+        fdots=fdots,
+        pepoch=55000,
+        mjdref=55000,
+        filename="",
+        ncounts=ncounts,
+        known_freq=known_freq,
+        known_fdot=0.0,
+    )
+
+
+class TestBestCandidateOfATargetedSearch:
+    """Which point of the plane a search with a known ephemeris reports."""
+
+    @classmethod
+    def setup_class(cls):
+        cls.freqs = np.linspace(9.0, 10.0, 200)
+        cls.known_freq = cls.freqs[100]
+        cls.noise = np.random.default_rng(1234).chisquare(2, size=(21, 200))
+
+    def test_nothing_detected_reports_the_highest_peak(self):
+        """With no detection the tallest peak is reported, not the noise at the prior."""
+        from hendrics.efsearch import _analyze_qffa_results
+
+        table = _analyze_qffa_results(_fake_periodogram(self.noise, self.known_freq))
+        assert np.all(np.isnan(table["pulse_amp"]))
+        assert np.isclose(table["power"][0], self.noise.max())
+        # The old ranking would have picked whatever noise sat on the prior
+        assert np.abs(table["f_offset"][0]) > 0
+
+    def test_a_detection_still_prefers_the_prior(self):
+        """When something is detected, a modest peak on the prior beats a taller one."""
+        from hendrics.efsearch import _analyze_qffa_results
+
+        stat = self.noise.copy()
+        stat[10, 100] = 60.0
+        stat[3, 20] = 68.0
+        table = _analyze_qffa_results(_fake_periodogram(stat, self.known_freq))
+        assert np.isclose(table["power"][0], 60.0)
+        assert np.isclose(table["f_offset"][0], 0.0)
