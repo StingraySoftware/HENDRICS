@@ -101,31 +101,72 @@ class TestExtrapolateEphemerisUncertainty:
 class TestEffectiveNtrial:
     # A frequency-only search and an f/fdot search, as seen by the formula
     ONE_D = dict(f_step=1e-5, n_grid=1000, ntrial_blind=200, search_fdot=False)
-    TWO_D = dict(f_step=1e-5, fdot_step=1e-10, n_grid=10000, ntrial_blind=1000, search_fdot=True)
+    # 100 frequency cells by 100 fdot cells. By default the fdot axis carries
+    # no prior: the secular fdot of an ephemeris predicts where the frequency
+    # is, not the fdot measured inside a single observation
+    TWO_D = dict(
+        f_step=1e-5,
+        fdot_step=1e-10,
+        n_grid=10000,
+        n_fdot=100,
+        ntrial_blind=1000,
+        search_fdot=True,
+    )
+    # The same search, told that the predicted fdot can be trusted
+    DISC = dict(TWO_D, fdot_prior=True)
 
     def test_on_the_prediction_is_one_trial(self):
         assert np.isclose(effective_ntrial(0.0, **self.ONE_D), 1)
         assert np.isclose(effective_ntrial(0.0, 0.0, **self.TWO_D), 1)
+        assert np.isclose(effective_ntrial(0.0, 0.0, **self.DISC), 1)
 
     def test_frequency_only_counts_an_interval(self):
         # 50 grid steps away: the interval spans 100 of the 1000 grid cells,
         # so a tenth of the 200 blind trials
         assert np.isclose(effective_ntrial(50e-5, **self.ONE_D), 20)
 
+    def test_no_fdot_prior_counts_a_strip(self):
+        """Without an fdot prior, the cells closer to the prediction span every fdot."""
+        # 10 frequency cells away: 20 of the 100 frequency columns, each of
+        # them 100 cells tall, i.e. a fifth of the 1000 blind trials
+        assert np.isclose(effective_ntrial(10e-5, 0.0, **self.TWO_D), 200)
+
+    def test_a_strip_is_the_frequency_only_count(self):
+        """Paying the whole fdot axis is the same as ignoring it altogether."""
+        one_d = dict(f_step=1e-5, n_grid=100, ntrial_blind=1000, search_fdot=False)
+        assert np.isclose(
+            effective_ntrial(10e-5, 0.0, **self.TWO_D), effective_ntrial(10e-5, **one_d)
+        )
+
+    def test_an_fdot_offset_is_free_without_a_prior(self):
+        """Nothing is expected of the fdot, so landing away from it costs nothing."""
+        assert np.isclose(
+            effective_ntrial(10e-5, 30e-10, **self.TWO_D),
+            effective_ntrial(10e-5, 0.0, **self.TWO_D),
+        )
+        assert np.isclose(effective_ntrial(0.0, 30e-10, **self.TWO_D), 1)
+
     def test_fdot_search_counts_a_disc(self):
         # 10 grid steps away in frequency, right on the predicted fdot
         expected = 1000 * np.pi * 100 / 10000
-        assert np.isclose(effective_ntrial(10e-5, 0.0, **self.TWO_D), expected)
+        assert np.isclose(effective_ntrial(10e-5, 0.0, **self.DISC), expected)
 
     def test_fdot_offset_counts_too(self):
         # The same distance, but along the fdot axis
         expected = 1000 * np.pi * 100 / 10000
-        assert np.isclose(effective_ntrial(0.0, 10e-10, **self.TWO_D), expected)
+        assert np.isclose(effective_ntrial(0.0, 10e-10, **self.DISC), expected)
 
     def test_offsets_add_in_quadrature(self):
-        one_axis = effective_ntrial(10e-5, 0.0, **self.TWO_D)
-        both = effective_ntrial(10e-5, 10e-10, **self.TWO_D)
+        one_axis = effective_ntrial(10e-5, 0.0, **self.DISC)
+        both = effective_ntrial(10e-5, 10e-10, **self.DISC)
         assert np.isclose(both, 2 * one_axis)
+
+    def test_an_fdot_prior_is_cheaper_near_the_prediction(self):
+        """Trusting the fdot buys back the whole fdot axis, and then some."""
+        strip = effective_ntrial(10e-5, 0.0, **self.TWO_D)
+        disc = effective_ntrial(10e-5, 0.0, **self.DISC)
+        # 2 * rho * n_fdot cells against pi * rho^2, with rho = 10 cells
+        assert np.isclose(strip / disc, 2 * 10 * 100 / (np.pi * 100))
 
     def test_sign_does_not_matter(self):
         assert np.isclose(
@@ -147,6 +188,8 @@ class TestEffectiveNtrial:
     def test_covering_the_whole_grid_costs_the_blind_count(self):
         """Half the grid away in a 1-D search, we have paid the full price."""
         assert np.isclose(effective_ntrial(500e-5, **self.ONE_D), 200)
+        # Half of the 100 frequency columns, all of them full height
+        assert np.isclose(effective_ntrial(50e-5, 0.0, **self.TWO_D), 1000)
 
     def test_works_on_arrays(self):
         offsets = np.array([0.0, 50e-5, 1.0])
@@ -160,6 +203,16 @@ class TestEffectiveNtrial:
         with pytest.raises(ValueError, match="n_grid and ntrial_blind"):
             effective_ntrial(1e-4, f_step=1e-5)
         with pytest.raises(ValueError, match="fdot_step"):
+            effective_ntrial(
+                1e-4,
+                f_step=1e-5,
+                n_grid=10,
+                n_fdot=2,
+                ntrial_blind=10,
+                search_fdot=True,
+                fdot_prior=True,
+            )
+        with pytest.raises(ValueError, match="n_fdot"):
             effective_ntrial(1e-4, f_step=1e-5, n_grid=10, ntrial_blind=10, search_fdot=True)
 
     def test_floor_applies_near_the_prior(self):
@@ -185,10 +238,17 @@ class TestUncertaintyNtrial:
 
     ONE_D = TestEffectiveNtrial.ONE_D
     TWO_D = TestEffectiveNtrial.TWO_D
+    DISC = TestEffectiveNtrial.DISC
 
     def test_no_uncertainty_is_one_trial(self):
         assert np.isclose(uncertainty_ntrial(0.0, **self.ONE_D), 1)
         assert np.isclose(uncertainty_ntrial(0.0, 0.0, **self.TWO_D), 1)
+
+    def test_without_an_fdot_prior_the_floor_spans_every_fdot(self):
+        """A perfect frequency still pays for the fdot axis: one column of cells."""
+        # Half a cell either side of the prediction, all 100 fdot cells tall:
+        # 100 of the 10000 cells, i.e. 10 of the 1000 blind trials
+        assert np.isclose(uncertainty_ntrial(0.0, **self.TWO_D), 10)
 
     def test_frequency_only_counts_the_interval(self):
         # +-3 sigma = +-30 grid steps: 60 of the 1000 cells, i.e. 12 of 200 trials
@@ -200,13 +260,19 @@ class TestUncertaintyNtrial:
         assert np.isclose(
             uncertainty_ntrial(f_err, **self.ONE_D), effective_ntrial(3 * f_err, **self.ONE_D)
         )
+        # Without an fdot prior both are strips, so this holds for any f_err
+        assert np.isclose(
+            uncertainty_ntrial(f_err, **self.TWO_D),
+            effective_ntrial(3 * f_err, 0.0, **self.TWO_D),
+        )
+        # With one, the region has to be circular, as before
         fdot_err = 10e-10
         assert np.isclose(
             uncertainty_ntrial(f_err, fdot_err, **self.TWO_D),
-            effective_ntrial(3 * f_err, 0.0, **self.TWO_D),
+            effective_ntrial(3 * f_err, 0.0, **self.DISC),
         )
 
-    def test_fdot_search_counts_an_ellipse(self):
+    def test_fdot_prior_counts_an_ellipse(self):
         # Semi-axes of 6 frequency cells and 12 fdot cells
         expected = 1000 * np.pi * 6 * 12 / 10000
         assert np.isclose(uncertainty_ntrial(2e-5, 4e-10, **self.TWO_D), expected)
@@ -215,6 +281,11 @@ class TestUncertaintyNtrial:
         # A perfectly known fdot still spans the cell the prediction falls in
         expected = 1000 * np.pi * 30 * 0.5 / 10000
         assert np.isclose(uncertainty_ntrial(10e-5, 0.0, **self.TWO_D), expected)
+
+    def test_a_wide_fdot_prior_is_capped_by_the_grid(self):
+        """An fdot prior wider than the search is the same as having none."""
+        wide = uncertainty_ntrial(10e-5, 1e-6, **self.TWO_D)
+        assert np.isclose(wide, uncertainty_ntrial(10e-5, **self.TWO_D))
 
     def test_nsigma_scales_the_region(self):
         one = uncertainty_ntrial(10e-5, nsigma=1, **self.ONE_D)
@@ -232,8 +303,10 @@ class TestUncertaintyNtrial:
             uncertainty_ntrial(1e-4, f_step=1e-5, search_fdot=False)
         with pytest.raises(ValueError, match="fdot_step"):
             uncertainty_ntrial(
-                1e-4, 1e-10, f_step=1e-5, n_grid=10, ntrial_blind=10, search_fdot=True
+                1e-4, 1e-10, f_step=1e-5, n_grid=10, ntrial_blind=10, n_fdot=2, search_fdot=True
             )
+        with pytest.raises(ValueError, match="n_fdot"):
+            uncertainty_ntrial(1e-4, f_step=1e-5, n_grid=10, ntrial_blind=10, search_fdot=True)
 
 
 class TestQffaCalibratedNtrial:
