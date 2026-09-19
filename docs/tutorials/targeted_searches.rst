@@ -64,8 +64,9 @@ Besides the probabilities of a blind search (``p_1trial``, ``p_ntrial`` and
     detected, and ``HENaccelsearch`` sorts its candidates by it.
 
 A candidate sitting on the predicted frequency costs one frequency cell's worth
-of trials, spread over the whole fdot axis of the search. One slightly off in
-frequency costs a few times that. One at the far edge of the band costs exactly
+of trials, spread over the whole fdot axis of the search -- never less, because
+at that frequency every fdot of the grid is equally close and the whole column
+has to be paid for. One slightly off in frequency costs a few times that. One at the far edge of the band costs exactly
 what a blind search would have cost, so using a known ephemeris never makes a
 candidate look *less* significant than it would have otherwise. Picking the best
 candidate multiplies these charges by a factor of about 10 (at most up to the
@@ -195,7 +196,7 @@ uncertainty of the solution: about 10 for a typical search with no
 uncertainty, and less the more uncertain the solution. ``p_value_best``
 includes it.
 
-Simulations of pure noise show that ``p_value`` alone gives false alarms 2 to 6
+Simulations of pure noise show that ``p_value`` alone gives false alarms 3 to 6
 times more often than nominal, and ``p_value_best`` removes most of this excess.
 The details, including a residual excess of about 1.3 times at 1% in both
 tools, are in :ref:`technical-details`.
