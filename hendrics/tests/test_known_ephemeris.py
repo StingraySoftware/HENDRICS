@@ -115,10 +115,13 @@ class TestEffectiveNtrial:
     # The same search, told that the predicted fdot can be trusted
     DISC = dict(TWO_D, fdot_prior=True)
 
-    def test_on_the_prediction_is_one_trial(self):
+    def test_on_the_prediction_is_one_cell(self):
+        """The smallest charge is a whole grid cell, never a fraction of one."""
         assert np.isclose(effective_ntrial(0.0, **self.ONE_D), 1)
-        assert np.isclose(effective_ntrial(0.0, 0.0, **self.TWO_D), 1)
         assert np.isclose(effective_ntrial(0.0, 0.0, **self.DISC), 1)
+        # Without an fdot prior every fdot of the grid is just as close, so the
+        # smallest set is one frequency cell across all 100 of them
+        assert np.isclose(effective_ntrial(0.0, 0.0, **self.TWO_D), 10)
 
     def test_frequency_only_counts_an_interval(self):
         # 50 grid steps away: the interval spans 100 of the 1000 grid cells,
@@ -144,7 +147,7 @@ class TestEffectiveNtrial:
             effective_ntrial(10e-5, 30e-10, **self.TWO_D),
             effective_ntrial(10e-5, 0.0, **self.TWO_D),
         )
-        assert np.isclose(effective_ntrial(0.0, 30e-10, **self.TWO_D), 1)
+        assert np.isclose(effective_ntrial(0.0, 30e-10, **self.TWO_D), 10)
 
     def test_fdot_search_counts_a_disc(self):
         # 10 grid steps away in frequency, right on the predicted fdot

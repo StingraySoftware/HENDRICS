@@ -346,6 +346,8 @@ def effective_ntrial(
     >>> # The fdot offset costs nothing, but every fdot is paid for
     >>> kw = dict(f_step=1e-5, fdot_step=1e-10, n_grid=20000, n_fdot=20,
     ...           ntrial_blind=4000)
+    >>> # Right on the prediction: one frequency cell, at every fdot
+    >>> assert np.isclose(effective_ntrial(0, 0, **kw), 4)
     >>> assert np.isclose(effective_ntrial(50 * 1e-5, 0, **kw), 400)
     >>> assert np.isclose(effective_ntrial(50 * 1e-5, 1e-8, **kw), 400)
     """
@@ -368,13 +370,15 @@ def effective_ntrial(
         # to the fdot range of the search
         n_closer = np.minimum(np.pi * rho_sq, 2 * rho * n_fdot)
     elif search_fdot:
-        # Cells inside a strip of half-width rho, spanning every fdot
-        n_closer = 2 * np.sqrt(rho_sq) * n_fdot
+        # Cells inside a strip of half-width rho, spanning every fdot. Right on
+        # the predicted frequency every fdot of the grid is equally close, so
+        # the smallest set there is a whole frequency cell, not a single one
+        n_closer = np.maximum(2 * np.sqrt(rho_sq), 1.0) * n_fdot
     else:
         # Cells inside an interval of half-width rho
-        n_closer = 2 * np.sqrt(rho_sq)
+        n_closer = np.maximum(2 * np.sqrt(rho_sq), 1.0)
 
-    ntrial = ntrial_blind * n_closer / n_grid
+    ntrial = ntrial_blind * np.maximum(n_closer, 1.0) / n_grid
 
     ntrial_min = min(max(float(ntrial_min), 1.0), float(ntrial_blind))
 
