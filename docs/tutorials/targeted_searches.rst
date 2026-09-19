@@ -51,7 +51,8 @@ Besides the probabilities of a blind search (``p_1trial``, ``p_ntrial`` and
 ``p_ntrial_adj``, see :ref:`technical-details`), the output gains five columns:
 
 ``f_offset``, ``fdot_offset``
-    How far the candidate landed from the extrapolated solution.
+    How far the candidate landed from the extrapolated solution. Only the
+    frequency offset is charged for: see `What the ephemeris predicts`_.
 ``ntrial_eff``
     The number of trials it was charged.
 ``p_value``
@@ -62,10 +63,11 @@ Besides the probabilities of a blind search (``p_1trial``, ``p_ntrial`` and
     number to quote: ``HENzsearch`` uses it to decide whether the pulsation is
     detected, and ``HENaccelsearch`` sorts its candidates by it.
 
-A candidate sitting on the prediction costs a single trial. One slightly off
-costs a handful. One at the far edge of the band costs exactly what a blind
-search would have cost, so using a known ephemeris never makes a candidate
-look *less* significant than it would have otherwise. Picking the best
+A candidate sitting on the predicted frequency costs one frequency cell's worth
+of trials, spread over the whole fdot axis of the search. One slightly off in
+frequency costs a few times that. One at the far edge of the band costs exactly
+what a blind search would have cost, so using a known ephemeris never makes a
+candidate look *less* significant than it would have otherwise. Picking the best
 candidate multiplies these charges by a factor of about 10 (at most up to the
 blind count), so a known ephemeris still buys several orders of magnitude in
 significance, but not all of what ``p_value`` suggests.
@@ -75,13 +77,67 @@ longer the tallest one but the most significant one *after* the correction: a
 modest peak on the expected solution beats a taller one at the other end of the
 band.
 
+What the ephemeris predicts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+An ephemeris gives a frequency and a frequency derivative, but the two are not
+used in the same way.
+
+The :math:`\dot\nu` of an ephemeris is a *secular* value: the average spin-down
+over the months or years between its reference epoch and this observation. That
+is exactly the right quantity for extrapolating the *frequency* forward, and it
+is what the example above does.
+
+It is not, however, a prediction of the :math:`\dot\nu` that will be measured
+*inside* this observation. Over a few kiloseconds the apparent frequency drift
+is dominated by torque noise, by the accretion torque in an X-ray binary, by an
+unmodelled orbit, or by a glitch that happened somewhere in between. The local
+fdot is practically never the secular one, and it can easily be orders of
+magnitude larger.
+
+So HENDRICS expects nothing of the fdot. Candidates are ranked by their
+frequency offset alone, and the fdot axis of the search is paid for in full: a
+candidate on the predicted frequency is charged the trials of one frequency
+cell across every fdot of the grid. Landing far from ``--known-fdot`` costs
+nothing -- ``fdot_offset`` is reported because it is interesting, not because
+it is charged for.
+
+This is more expensive than it would be if the fdot were predicted, by roughly
+the number of fdot steps searched: one to two orders of magnitude in trials,
+two to three tenths of a sigma in significance. It is also the honest price. A
+search that ranked candidates by their distance from the secular fdot would
+charge a noise peak that happened to land there a single trial, and would report
+it as a detection far too often.
+
+If the local fdot really is predictable -- a well timed isolated pulsar, a
+reference epoch close to the observation, no glitch in between -- say so::
+
+    $ HENzsearch events_ev.nc -f 0.7 -F 0.8 --fast \
+        --known-freq 0.728 --known-fdot -4.45e-11 --known-pepoch 56682 \
+        --local-fdot-err 1e-14
+
+``--local-fdot-err`` is the uncertainty (one standard deviation) on the fdot
+expected in *this* observation. With it, candidates are ranked by their distance
+from the predicted solution in both coordinates, and every cell within three
+standard deviations of it is charged the same. Be as generous here as with
+``--known-freq-err``: an uncertainty that is too small is the one mistake that
+can manufacture a detection.
+
+.. Note ::
+
+    ``--known-fdot-err`` is a different thing: the uncertainty on the *secular*
+    fdot, which HENDRICS propagates into the uncertainty on the extrapolated
+    frequency. Over a long extrapolation that is usually what dominates the
+    frequency prior. It says nothing about the fdot of this observation, and
+    does not enable an fdot prior on its own.
+
 Uncertain solutions
 ~~~~~~~~~~~~~~~~~~~
 
 An extrapolated solution is never exact, and ranking candidates by their
 distance from it has a side effect: a noise peak that happens to fall right on
-the prediction pays a single trial, however imprecise the prediction was. When
-the uncertainty on the solution is known, give it::
+the predicted frequency pays the smallest charge there is, however imprecise the
+prediction was. When the uncertainty on the solution is known, give it::
 
     $ HENzsearch events_ev.nc -f 0.7 -F 0.8 --fast \
         --known-freq 0.728 --known-fdot -4.45e-11 --known-pepoch 56682 \
@@ -89,14 +145,18 @@ the uncertainty on the solution is known, give it::
 
 The uncertainties (one standard deviation) refer to the reference epoch of the
 known solution, and are propagated to the epoch of the observation, ignoring the
-covariances between parameters. With ``--known-par`` they are read from the
+covariances between parameters. ``--known-fdot-err`` matters here because a
+poorly known secular fdot makes the *extrapolated frequency* uncertain: ten
+years of lever arm turn :math:`10^{-15}\ \mathrm{Hz\,s^{-1}}` into
+:math:`3\times 10^{-7}` Hz. With ``--known-par`` both are read from the
 parameter file, and the command line options override them.
 
-Every candidate within three standard deviations of the extrapolated solution is
-then charged the same number of trials: what the whole region would cost.
-Candidates outside the region are still charged by their distance, so the charge
-is continuous at the edge of the region. Charging some candidates more can only
-make false alarms rarer, so the argument of the next section still holds.
+Every candidate whose frequency is within three standard deviations of the
+extrapolated one is then charged the same number of trials: what the whole
+region would cost. Candidates outside it are still charged by their distance, so
+the charge is continuous at the edge of the region. Charging some candidates
+more can only make false alarms rarer, so the argument of the next section still
+holds.
 
 Formal timing uncertainties are usually much smaller than the effect of timing
 noise over a long extrapolation. Be generous: an uncertainty that is too large
@@ -114,8 +174,10 @@ the same union-bound argument that justifies the blind trials factor, applied
 to a subset of cells chosen a priori.
 
 Counting the rank is geometry: the cells at least as close to the prior as the
-candidate fill an interval in a frequency-only search, and a disc when a
-frequency derivative is searched too.
+candidate fill an interval in a frequency-only search, and a strip of that
+interval across every fdot when a frequency derivative is searched too, because
+the fdot is not predicted (see `What the ephemeris predicts`_). With
+``--local-fdot-err`` they fill a disc instead.
 
 That count is expressed as a *fraction of the blind-search trial count* rather
 than derived from the frequency resolution. The number of independent trials of
@@ -152,7 +214,13 @@ the candidate simply lands further away and is charged more trials. Timing
 noise, an unmodelled second derivative or a missed glitch cost significance,
 they do not bias the result. The one thing to be honest about is the
 uncertainty: without one, noise sitting right on an imprecise prediction is
-charged a single trial (see `Uncertain solutions`_).
+charged the smallest price there is (see `Uncertain solutions`_).
+
+**A glitch between the epochs is survivable.** A glitch changes both the
+frequency and the fdot. The frequency jump is paid for in trials, like any other
+extrapolation error. The fdot change costs nothing, because the fdot was never
+predicted (see `What the ephemeris predicts`_) -- unless ``--local-fdot-err``
+was given, in which case it should not have been.
 
 **Narrow the band in** ``HENaccelsearch``. ``HENaccelsearch`` delegates the
 search to Stingray, which thresholds candidates internally using the false

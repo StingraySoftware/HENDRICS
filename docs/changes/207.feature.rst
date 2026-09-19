@@ -1,0 +1,6 @@
+New ``--local-fdot-err`` option in ``HENzsearch`` and ``HENaccelsearch``, giving
+the uncertainty on the fdot expected *in this observation*. Without it the fdot
+is treated as unpredicted; with it, candidates are ranked by their distance from
+the predicted solution in both frequency and fdot, as they were before.
+``--known-fdot-err`` now only propagates into the uncertainty of the
+extrapolated frequency, which is what a secular fdot error actually does.

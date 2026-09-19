@@ -1,0 +1,9 @@
+Targeted searches no longer treat the frequency derivative of a known ephemeris
+as a prediction of the one measurable inside the observation. An ephemeris gives
+a *secular* fdot, the average over the years since its reference epoch; the
+local fdot is dominated by torque noise, accretion torques or an unmodelled
+orbit, and is practically never equal to it. Candidates are now ranked by their
+frequency offset alone, and the fdot axis of the search is paid for in full,
+which raises ``ntrial_eff`` by roughly the number of fdot steps searched. The
+previous counting charged a noise peak landing at the secular fdot far too
+little.

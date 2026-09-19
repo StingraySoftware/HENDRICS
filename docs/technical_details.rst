@@ -247,6 +247,19 @@ close to the prediction, with a floor ``ntrial_min`` covering the uncertainty
 region of the ephemeris (three standard deviations), and never more than the
 blind search. Its probability is ``p_value``.
 
+Only the frequency enters that distance. An ephemeris predicts a *secular*
+fdot, the average over the years since its reference epoch; the fdot measured
+inside one observation is set by torque noise, accretion or an unmodelled orbit,
+and is practically never equal to it. The cells at least as close to the prior
+as a candidate therefore form a strip of frequencies spanning every fdot of the
+grid, not a disc around the predicted solution, and the fraction of the grid
+reduces to :math:`2|\Delta\nu| / (\Delta\nu_{\rm step} n_\nu)` -- the same
+expression as a frequency-only search, evaluated on the frequency axis alone.
+A targeted search of an fdot grid thus saves trials in frequency and pays the
+fdot axis in full, which costs roughly a factor :math:`n_{\dot\nu}` in trials
+against a search that trusted the predicted fdot. ``--local-fdot-err`` declares
+that the local fdot *is* predicted, and restores the disc.
+
 Picking the best candidate
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
