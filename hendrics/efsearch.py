@@ -2058,7 +2058,22 @@ def _add_known_ephemeris_args(parser):
         type=float,
         default=None,
         help="Uncertainty (1 sigma, Hz/s) on the frequency derivative of the "
-        "known solution. Overrides the uncertainty read from --known-par",
+        "known solution. It is propagated into the uncertainty on the "
+        "extrapolated *frequency*, which is usually what dominates it. It says "
+        "nothing about the fdot expected in this observation: see "
+        "--local-fdot-err. Overrides the uncertainty read from --known-par",
+    )
+    parser.add_argument(
+        "--local-fdot-err",
+        type=float,
+        default=None,
+        help="Uncertainty (1 sigma, Hz/s) on the fdot expected *in this "
+        "observation*. Without it, the search assumes that the known fdot is a "
+        "secular one, which does not predict the fdot measured over a single "
+        "observation: candidates are then ranked by their frequency offset "
+        "alone, and the fdot axis of the search is paid for in full. Give it "
+        "only when the local fdot really is predictable, e.g. a well timed "
+        "isolated pulsar observed a short time after the reference epoch",
     )
     return parser
 
@@ -2067,13 +2082,17 @@ def _known_ephemeris_at(args, target_epoch):
     """Extrapolate the known solution, if any, to ``target_epoch``.
 
     Returns the frequency, its derivative and their uncertainties, all at
-    ``target_epoch``. The uncertainties come from the parameter file, unless
-    they are given on the command line.
+    ``target_epoch``, and the uncertainty on the fdot expected in this
+    observation (``None`` unless ``--local-fdot-err`` was given: a secular fdot
+    does not predict it, and it is a property of the observation, so it is not
+    extrapolated). The uncertainties come from the parameter file, unless they
+    are given on the command line.
 
     Returns NaNs (and zero uncertainties) when no known solution was given on
     the command line, which is how the rest of the code recognizes a blind
     search.
     """
+    local_fdot_err = getattr(args, "local_fdot_err", None)
     f_err = fdot_err = fddot_err = 0.0
     if getattr(args, "known_par", None) is not None:
         freq, fdot, fddot, pepoch, (f_err, fdot_err, fddot_err) = ephemeris_from_parfile(
@@ -2085,7 +2104,7 @@ def _known_ephemeris_at(args, target_epoch):
         fddot = args.known_fddot
         pepoch = args.known_pepoch
     else:
-        return np.nan, np.nan, 0.0, 0.0
+        return np.nan, np.nan, 0.0, 0.0, None
 
     if getattr(args, "known_freq_err", None) is not None:
         f_err = args.known_freq_err
@@ -2107,7 +2126,32 @@ def _known_ephemeris_at(args, target_epoch):
         f"Known ephemeris extrapolated to MJD {target_epoch}: f={freq!r} +- {f_err:.2g} Hz, "
         f"fdot={fdot!r} +- {fdot_err:.2g} Hz/s"
     )
-    return freq, fdot, f_err, fdot_err
+    if local_fdot_err is None:
+        log.info(
+            "The expected fdot is treated as secular: it sets the expected frequency, "
+            "but candidates are ranked by their frequency offset alone"
+        )
+    return freq, fdot, f_err, fdot_err, local_fdot_err
+
+
+def _local_fdot_prior(input_ef_periodogram, known_fdot, search_fdot):
+    """Uncertainty on the fdot expected in this observation, or None.
+
+    ``None`` -- the usual case -- means that the fdot of the known ephemeris is
+    a secular one, which says nothing about the fdot measured inside a single
+    observation, so the fdot axis takes no part in the ranking of the cells.
+    """
+    if not search_fdot:
+        return None
+    local_fdot_err = getattr(input_ef_periodogram, "local_fdot_err", None)
+    if local_fdot_err is None or not np.isfinite(local_fdot_err):
+        return None
+    if not np.isfinite(known_fdot):
+        warnings.warn(
+            "A local fdot uncertainty was given, but the known solution has no fdot. "
+            "Assuming the pulsation is expected at fdot=0."
+        )
+    return float(local_fdot_err)
 
 
 def _prior_corrected_p_values(input_ef_periodogram, ntrial_blind):
@@ -2131,38 +2175,39 @@ def _prior_corrected_p_values(input_ef_periodogram, ntrial_blind):
     stat = np.asarray(input_ef_periodogram.stat)
     fdots = np.asarray(input_ef_periodogram.fdots)
     search_fdot = fdots.shape == stat.shape and stat.ndim > 1 and stat.shape[0] > 1
+    n_fdot = stat.shape[0] if search_fdot else None
 
     if stat.ndim > 1:
         # ``search_with_qffa`` grids vary in frequency along the last axis and
         # in fdot along the first one
         f_step = np.median(np.diff(freq[0, :]))
         fdot_step = np.median(np.diff(fdots[:, 0])) if search_fdot else None
-        delta_fdot = fdots - known_fdot if search_fdot else 0.0
+        delta_fdot = fdots - np.nan_to_num(known_fdot) if search_fdot else 0.0
     else:
         f_step = np.median(np.diff(freq))
         fdot_step = None
         delta_fdot = 0.0
 
-    if search_fdot and not np.isfinite(known_fdot):
-        warnings.warn(
-            "A known frequency was given for an fdot search, but no known fdot. "
-            "Assuming the known solution has fdot=0."
-        )
-        delta_fdot = fdots
-
     # Periodograms saved before uncertainties were supported have none
     f_err = float(np.nan_to_num(getattr(input_ef_periodogram, "known_freq_err", 0.0) or 0.0))
-    fdot_err = float(np.nan_to_num(getattr(input_ef_periodogram, "known_fdot_err", 0.0) or 0.0))
+    local_fdot_err = _local_fdot_prior(input_ef_periodogram, known_fdot, search_fdot)
     grid = dict(
         f_step=f_step,
         fdot_step=fdot_step,
         n_grid=stat.size,
+        n_fdot=n_fdot,
         ntrial_blind=ntrial_blind,
         search_fdot=search_fdot,
     )
-    ntrial_min = uncertainty_ntrial(f_err, fdot_err, **grid)
+    ntrial_min = uncertainty_ntrial(f_err, local_fdot_err, **grid)
 
-    n_eff = effective_ntrial(freq - known_freq, delta_fdot, ntrial_min=ntrial_min, **grid)
+    n_eff = effective_ntrial(
+        freq - known_freq,
+        delta_fdot,
+        ntrial_min=ntrial_min,
+        fdot_prior=local_fdot_err is not None,
+        **grid,
+    )
 
     n_best = best_candidate_ntrial(n_eff, ntrial_min=ntrial_min, ntrial_blind=ntrial_blind)
 
@@ -2562,8 +2607,8 @@ def _common_main(args, func):
                 **kwargs,
             )
 
-        known_freq, known_fdot, known_freq_err, known_fdot_err = _known_ephemeris_at(
-            args, mjdref + ref_time / 86400
+        known_freq, known_fdot, known_freq_err, known_fdot_err, local_fdot_err = (
+            _known_ephemeris_at(args, mjdref + ref_time / 86400)
         )
 
         efperiodogram = EFPeriodogram(
@@ -2586,6 +2631,7 @@ def _common_main(args, func):
             known_fdot=known_fdot,
             known_freq_err=known_freq_err,
             known_fdot_err=known_fdot_err,
+            local_fdot_err=local_fdot_err,
         )
         efperiodogram.upperlim = pf_upper_limit(np.max(stats), events.time.size, n=args.N)
         efperiodogram.ncounts = events.time.size
@@ -2945,7 +2991,7 @@ def main_accelsearch(args=None):
         # Half of the bins are zeros.
         det_p_value = 0.068 * 2
 
-    known_freq, known_fdot, known_freq_err, known_fdot_err = _known_ephemeris_at(
+    known_freq, known_fdot, known_freq_err, _, local_fdot_err = _known_ephemeris_at(
         args, events.mjdref + t0 / 86400
     )
     targeted = bool(np.isfinite(known_freq))
@@ -3066,14 +3112,16 @@ def main_accelsearch(args=None):
             f_step=1 / length / (2 if interbin else 1),
             fdot_step=delta_z / length**2,
             n_grid=n_f_cells * n_z,
+            n_fdot=n_z,
             ntrial_blind=ntrial,
             search_fdot=True,
         )
-        ntrial_min = uncertainty_ntrial(known_freq_err, known_fdot_err, **grid)
+        ntrial_min = uncertainty_ntrial(known_freq_err, local_fdot_err, **grid)
         n_eff = effective_ntrial(
             results["frequency"] - known_freq,
-            results["fdot"] - known_fdot,
+            results["fdot"] - np.nan_to_num(known_fdot),
             ntrial_min=ntrial_min,
+            fdot_prior=local_fdot_err is not None,
             **grid,
         )
         p_value = prior_corrected_p_value(np.asarray(results["p_1trial"]), n_eff)
