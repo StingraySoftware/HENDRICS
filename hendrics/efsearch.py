@@ -1453,6 +1453,24 @@ def folding_search(
         return frequencies, fdots, stats, step, fdotstep, length
 
 
+def _cell_edges(centers, width):
+    """Edges of the cells around ``centers``, as ``pcolormesh(shading="nearest")`` would place them.
+
+    With a single center there is no neighbor to place the edges from, so the
+    cell gets the given ``width``.
+
+    Examples
+    --------
+    >>> assert np.allclose(_cell_edges(np.array([1.0, 2.0, 4.0]), 1), [0.5, 1.5, 3, 5])
+    >>> assert np.allclose(_cell_edges(np.array([10.0]), 4), [8, 12])
+    """
+    centers = np.asarray(centers, dtype=float)
+    if centers.size == 1:
+        return np.array([centers[0] - width / 2, centers[0] + width / 2])
+    mids = (centers[1:] + centers[:-1]) / 2
+    return np.concatenate([[2 * centers[0] - mids[0]], mids, [2 * centers[-1] - mids[-1]]])
+
+
 def dyn_folding_search(
     events,
     fmin,
@@ -1503,11 +1521,13 @@ def dyn_folding_search(
             stats.append(np.zeros_like(trial_freqs))
     times = (start + stop) / 2
     fig = plt.figure("Dynamical search")
+    # Explicit cell edges: Matplotlib refuses to guess them when there is a
+    # single time chunk
     plt.pcolormesh(
-        frequencies.astype(float),
-        times.astype(float),
+        _cell_edges(frequencies, step),
+        _cell_edges(times, time_step),
         np.array(stats).astype(float),
-        shading="nearest",
+        shading="flat",
     )
     plt.xlabel("Frequency")
     plt.ylabel("Time")
