@@ -43,12 +43,12 @@ For NuSTAR, XMM, and NICER, ``HENreadevents``,  also "calibrates" the data, whic
 For NuSTAR, XMM, and NICER, there should be no need to do any further calibration.
 In specific case where the user wants to apply a different calibration, using a custom RMF, one can use ``HENcalibrate``.
 
-    $ HENcalibrate mistery_source_1_00_nustar_fpma_ev.nc
+    $ HENcalibrate mistery_source_1_00_nustar_fpma_ev.h5
 
 The latter works only for *NuSTAR*, and if the official rmf files are in the CALDB. Otherwise,
 the ``--rmf`` option has to be used, providing a custom redistribution matrix file
 
-    $ HENcalibrate mistery_source_1_00_nustar_fpma_ev.nc --rmf my_rmf_file.rmf
+    $ HENcalibrate mistery_source_1_00_nustar_fpma_ev.h5 --rmf my_rmf_file.rmf
 
 (see ``HENcalibrate -h``
 for details).
@@ -59,9 +59,9 @@ Then, let's calculate and plot a light curve binned at 10 s, between 3 and 5 keV
 interval around GTIs of 100 s (for example, to account for increased particle background close to
 SAA)
 
-    $ HENlcurve -b 10 mistery_source_1_00_nustar_fpma_ev.nc --safe-interval 100 100 -e 3 5
+    $ HENlcurve -b 10 mistery_source_1_00_nustar_fpma_ev.h5 --safe-interval 100 100 -e 3 5
 
-    $ HENplot mistery_source_1_00_nustar_fpma_E3-5_lc.nc
+    $ HENplot mistery_source_1_00_nustar_fpma_E3-5_lc.h5
 
 |lc.png|
 
@@ -75,12 +75,12 @@ Now, let's produce a color-color diagram.
 
 First of all, we need to produce two color light curves:
 
-    $ HENcolors -b 100 mistery_source_1_00_nustar_fpma_ev.nc -e 2 5 5 8
-    $ HENcolors -b 100 mistery_source_1_00_nustar_fpma_ev.nc -e 8 12 12 30
+    $ HENcolors -b 100 mistery_source_1_00_nustar_fpma_ev.h5 -e 2 5 5 8
+    $ HENcolors -b 100 mistery_source_1_00_nustar_fpma_ev.h5 -e 8 12 12 30
 
 Then, we can plot these new light curves and see if there is anything interesting there.
 
-    $ HENplot --CCD mistery_source_1_00_nustar_fpma_E_8-5_over_5-2.nc  mistery_source_1_00_nustar_fpma_E_30-12_over_12-8.nc
+    $ HENplot --CCD mistery_source_1_00_nustar_fpma_E_8-5_over_5-2.h5  mistery_source_1_00_nustar_fpma_E_30-12_over_12-8.h5
 
 |colorcolor.png|
 

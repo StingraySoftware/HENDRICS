@@ -844,7 +844,7 @@ def main(args=None):
         "--CCD",
         help="This is a color-color diagram. In this case, the"
         " list of files is expected to be given as "
-        "soft0.nc, hard0.nc, soft1.nc, hard1.nc, ...",
+        "soft0.h5, hard0.h5, soft1.h5, hard1.h5, ...",
         default=False,
         action="store_true",
     )
@@ -852,8 +852,8 @@ def main(args=None):
         "--HID",
         help="This is a hardness-intensity diagram. In this "
         "case, the list of files is expected to be given "
-        "as color0.nc, intensity0.nc, color1.nc, "
-        "intensity1.nc, ...",
+        "as color0.h5, intensity0.h5, color1.h5, "
+        "intensity1.h5, ...",
         default=False,
         action="store_true",
     )

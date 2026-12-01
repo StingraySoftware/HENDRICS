@@ -936,11 +936,11 @@ HENplot
       -h, --help            show this help message and exit
       --noplot              Only create images, do not plot
       --CCD                 This is a color-color diagram. In this case, the list
-                            of files is expected to be given as soft0.nc,
-                            hard0.nc, soft1.nc, hard1.nc, ...
+                            of files is expected to be given as soft0.h5,
+                            hard0.h5, soft1.h5, hard1.h5, ...
       --HID                 This is a hardness-intensity diagram. In this case,
                             the list of files is expected to be given as
-                            color0.nc, intensity0.nc, color1.nc, intensity1.nc,
+                            color0.h5, intensity0.h5, color1.h5, intensity1.h5,
                             ...
       --figname FIGNAME     Figure name
       -o, --outfile OUTFILE
@@ -1200,7 +1200,7 @@ HENsumfspec
       -h, --help            show this help message and exit
       -o, --outname OUTNAME
                             Output file name for summed (C)PDS. Default:
-                            tot_(c)pds.nc
+                            tot_(c)pds.h5
 
 
 HENvarenergy

@@ -43,6 +43,8 @@ dependencies = [
     "matplotlib>=3.8.0",
     "stingray>=2.3.2",
     "tqdm",
+    "h5py",
+    "pyyaml",
 ]
 
 
@@ -52,7 +54,6 @@ test = [
     "pytest-astropy",
 ]
 test_all = [
-    "h5py",
     "pandas",
     "pint-pulsar",
     "imageio",
@@ -62,7 +63,6 @@ test_all = [
 ]
 recommended = [
     "numba",
-    "h5py",
 ]
 gpu = [  # Needs an NVIDIA GPU. Pre-built CuPy wheels exist, e.g. cupy-cuda12x
     "cupy",

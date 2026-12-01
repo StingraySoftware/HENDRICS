@@ -18,11 +18,12 @@ import numpy as np
 from stingray.base import StingrayObject, StingrayTimeseries
 from stingray.crossspectrum import AveragedCrossspectrum, Crossspectrum
 from stingray.events import EventList
+from stingray.io import TIME_LIKE_ATTRS, from_portable_table, to_portable_table
 from stingray.lightcurve import Lightcurve
 from stingray.powerspectrum import AveragedPowerspectrum, Powerspectrum
 from stingray.pulse.modeling import SincSquareModel
 from stingray.pulse.search import search_best_peaks
-from stingray.utils import assign_value_if_none
+from stingray.utils import assign_value_if_none, is_sorted
 
 from astropy import log
 from astropy.logger import AstropyUserWarning
@@ -32,18 +33,21 @@ from hendrics.base import get_file_format, splitext_improved
 
 from .base import find_peaks_in_image, hen_root, is_string
 
+# netCDF4 is optional: it is only needed to read (or write) old .nc products
 try:
     import netCDF4 as nc
 
-    HEN_FILE_EXTENSION = ".nc"
     HAS_NETCDF = True
 except ImportError:
-    msg = "Warning! NetCDF is not available. Using pickle format."
-    warnings.warn(msg)
-    HEN_FILE_EXTENSION = ".p"
     HAS_NETCDF = False
 
+HEN_FILE_EXTENSION = ".h5"
 HAS_H5PY = importlib.util.find_spec("h5py") is not None
+
+PICKLE_WARNING = (
+    "Loading a pickle file can run arbitrary code. Only read pickle files that you "
+    "produced yourself with HENDRICS or Stingray."
+)
 
 try:
     _ = np.complex256
@@ -552,6 +556,22 @@ def get_file_type(fname, raw_data=False):
 
 
 # ----- functions to save and load EVENT data
+def _sort_by_time(obj):
+    """Sort by time, as Stingray's constructors do (``read`` does not)."""
+    if obj.time is not None and not is_sorted(obj.time):
+        warnings.warn("The time array is not sorted. Sorting it now.")
+        obj = obj.sort()
+    return obj
+
+
+def _fill_missing_names(obj):
+    """Use an empty string for missing ``mission`` and ``instr``, as with old formats."""
+    for attr in ["mission", "instr"]:
+        if getattr(obj, attr, None) is None:
+            setattr(obj, attr, "")
+    return obj
+
+
 def save_events(eventlist, fname):
     """Save events in a file.
 
@@ -585,9 +605,12 @@ def load_events(fname):
         out = _load_data_pickle(fname)
     elif fmt == "nc":
         out = _load_data_nc(fname)
+    elif fmt == "hdf5" and isinstance(out := load_data(fname), dict):
+        # A HENDRICS dictionary, e.g. a light curve
+        pass
     else:
         # Try one of the known files from Astropy
-        return EventList.read(fname, fmt=fmt)
+        return _fill_missing_names(_sort_by_time(EventList.read(fname, fmt=fmt)))
 
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Unrecognized keywords:.*")
@@ -609,9 +632,12 @@ def load_timeseries(fname):
         out = _load_data_pickle(fname)
     elif fmt == "nc":
         out = _load_data_nc(fname)
+    elif fmt == "hdf5" and isinstance(out := load_data(fname), dict):
+        # A HENDRICS dictionary, e.g. a light curve
+        pass
     else:
         # Try one of the known files from Astropy
-        return StingrayTimeseries.read(fname, fmt=fmt)
+        return _fill_missing_names(_sort_by_time(StingrayTimeseries.read(fname, fmt=fmt)))
     # Fix issue when reading a single-element time array from the nc file
     for attr in ["time", "_time"]:
         if attr in out and out[attr] is not None and len(np.shape(out[attr])) == 0:
@@ -642,9 +668,11 @@ def save_lcurve(lcurve, fname, lctype="Lightcurve"):
         lcurve = lcurve.apply_mask(lcurve._mask, inplace=False)
         lcurve._mask = None
 
-    if fmt not in ["nc", "pickle"]:
+    if fmt not in ["nc", "pickle", "hdf5"]:
         return lcurve.write(fname)
 
+    # Stingray's own writer keeps only a few of the light curve attributes (no
+    # ``header``, for example): save all of them, as a dictionary
     lcdict = lcurve.dict()
     lcdict["__sr__class__type__"] = str(lctype)
     save_data(lcdict, fname)
@@ -657,9 +685,11 @@ def load_lcurve(fname):
         data = _load_data_pickle(fname)
     elif fmt == "nc":
         data = _load_data_nc(fname)
+    elif fmt == "hdf5" and isinstance(data := load_data(fname), dict):
+        data.pop("__sr__class__type__")
     else:
         # Try one of the known files from Lightcurve
-        return Lightcurve.read(fname, fmt=fmt, skip_checks=True)
+        return _fill_missing_names(Lightcurve.read(fname, fmt=fmt, skip_checks=True))
 
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Unrecognized keywords:.*")
@@ -695,6 +725,7 @@ def save_folding(efperiodogram, fname):
         return _save_data_pickle(outdata, fname)
     elif get_file_format(fname) == "nc":
         return _save_data_nc(outdata, fname)
+    return _save_data_hdf5(outdata, fname)
 
 
 def load_folding(fname):
@@ -703,6 +734,8 @@ def load_folding(fname):
         data = _load_data_pickle(fname)
     elif get_file_format(fname) == "nc":
         data = _load_data_nc(fname)
+    else:
+        data = load_data(fname)
 
     data.pop("__sr__class__type__")
 
@@ -811,6 +844,11 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
             save_model(b, os.path.join(outdir, basename + f"__mod{i}__.p"))
         del cpds.best_fits
 
+    if fmt == "hdf5":
+        # Record the class, which the columns alone do not tell
+        table = to_portable_table(cpds.to_astropy_table())
+        table.meta["__sr__spectrum__type__"] = type(cpds).__name__
+        return table.write(fname, format="hdf5", overwrite=True, serialize_meta=True)
     if fmt not in ["nc", "pickle"]:
         return cpds.write(fname, fmt=fmt)
 
@@ -821,6 +859,19 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
         return _save_data_pickle(outdata, fname)
     elif fmt == "nc":
         return _save_data_nc(outdata, fname)
+
+
+def _spectrum_class(type_string):
+    """Choose the class used to load a spectrum, from the name of the saved one."""
+    if "AveragedPowerspectrum" in type_string:
+        return AveragedPowerspectrum
+    if "Powerspectrum" in type_string:
+        return Powerspectrum
+    if "AveragedCrossspectrum" in type_string:
+        return AveragedCrossspectrum
+    if "Crossspectrum" in type_string:
+        return Crossspectrum
+    raise ValueError("Unrecognized data type in file")
 
 
 def remove_pds(fname):
@@ -841,10 +892,23 @@ def load_pds(fname, nosub=False):
 
     if fmt not in ["pickle", "nc"]:
         dummy = Table.read(fname, format=fmt)
-        if "pds1" in dummy.colnames or "power.real" in dummy.colnames:
+        if not any(col.startswith("power") for col in dummy.colnames):
+            raise ValueError("Unrecognized data type in file")
+        if "__sr__spectrum__type__" in dummy.meta:
+            cls = _spectrum_class(dummy.meta.pop("__sr__spectrum__type__"))
+            cpds = cls.from_astropy_table(from_portable_table(dummy))
+        elif "pds1" in dummy.colnames or "power.real" in dummy.colnames:
             cpds = AveragedCrossspectrum.read(fname, fmt=fmt)
         else:
             cpds = AveragedPowerspectrum.read(fname, fmt=fmt)
+        # Stingray's writer skips attributes set to None, and the metadata
+        # come back as Python numbers instead of NumPy ones
+        for attr in ["variance", "variance1", "variance2"]:
+            if not hasattr(cpds, attr):
+                setattr(cpds, attr, None)
+        for key, value in vars(cpds).items():
+            if type(value) is float:
+                setattr(cpds, key, np.float64(value))
 
     else:
         if fmt == "pickle":
@@ -852,17 +916,7 @@ def load_pds(fname, nosub=False):
         elif fmt == "nc":
             data = _load_data_nc(fname)
 
-        type_string = data["__sr__class__type__"]
-        if "AveragedPowerspectrum" in type_string:
-            cpds = AveragedPowerspectrum()
-        elif "Powerspectrum" in type_string:
-            cpds = Powerspectrum()
-        elif "AveragedCrossspectrum" in type_string:
-            cpds = AveragedCrossspectrum()
-        elif "Crossspectrum" in type_string:
-            cpds = Crossspectrum()
-        else:
-            raise ValueError("Unrecognized data type in file")
+        cpds = _spectrum_class(data["__sr__class__type__"])()
 
         data.pop("__sr__class__type__")
 
@@ -915,6 +969,7 @@ def load_pds(fname, nosub=False):
 def _load_data_pickle(fname, kind="data"):
     """Load generic data in pickle format."""
     log.info(f"Loading {kind} and info from {fname}")
+    warnings.warn(f"{fname}: {PICKLE_WARNING}", UserWarning)
     with open(fname, "rb") as fobj:
         result = pickle.load(fobj)
     return result
@@ -927,8 +982,63 @@ def _save_data_pickle(struct, fname, kind="data"):
         pickle.dump(struct, fobj)
 
 
+def _check_netcdf():
+    """Raise a clear error if the optional netCDF4 package is missing."""
+    if not HAS_NETCDF:
+        raise ImportError(
+            "Reading or writing .nc files (the HENDRICS format before version 9) needs "
+            "the optional netCDF4 package: pip install netCDF4"
+        )
+
+
+def _save_data_hdf5(struct, fname, kind="data"):
+    """Save a dictionary in an HDF5 file that any machine can read.
+
+    The arrays become the columns of a one-row table, so that they can have
+    different shapes; everything else goes into the metadata. Times are stored as
+    double-precision offsets from a reference time (see
+    :func:`stingray.io.to_portable_table`), and other long-double numbers as decimal
+    text, so that the file contains no long double.
+    """
+    log.info(f"Saving {kind} and info to {fname}")
+    table = Table()
+    longdouble_text = []
+    for key, value in struct.items():
+        if isinstance(value, np.ndarray) and value.size > 0 and value.dtype != object:
+            table[key] = value[np.newaxis]
+            continue
+        is_long = np.asarray(value).dtype.kind == "f" and np.asarray(value).dtype.itemsize > 8
+        if is_long and np.ndim(value) == 0 and key not in TIME_LIKE_ATTRS:
+            value = np.format_float_positional(value, unique=True)
+            longdouble_text.append(key)
+        elif np.iscomplexobj(value) and np.ndim(value) == 0:
+            # YAML only represents Python complex numbers (and loses no precision on
+            # machines without a long double)
+            value = complex(value)
+        table.meta[key] = value
+    if longdouble_text:
+        table.meta["__longdouble_text__"] = longdouble_text
+    if not table.colnames:
+        # Astropy cannot write a table without columns
+        table["__no_arrays__"] = [0]
+
+    to_portable_table(table).write(fname, format="hdf5", overwrite=True, serialize_meta=True)
+
+
+def _table_to_dict(table):
+    """Undo ``_save_data_hdf5`` on a table read with ``from_portable_table``."""
+    out = dict(table.meta)
+    for key in out.pop("__longdouble_text__", []):
+        out[key] = np.longdouble(out[key])
+    for col in table.colnames:
+        if col != "__no_arrays__":
+            out[col] = np.asarray(table[col][0])
+    return out
+
+
 def _load_data_nc(fname):
     """Load generic data in netcdf format."""
+    _check_netcdf()
     contents = read_from_netcdf(fname)
     keys = list(contents.keys())
 
@@ -1033,6 +1143,7 @@ def _split_high_precision_number(varname, var, probesize):
 
 
 def _save_data_nc(struct, fname, kind="data"):
+    _check_netcdf()
     """Save generic data in netcdf format."""
     log.info(f"Saving {kind} and info to {fname}")
     varnames = []
@@ -1116,6 +1227,11 @@ def save_data(struct, fname, ftype="data"):
         elif fmt == "nc":
             return _save_data_nc(struct_dict, fname, kind=ftype)
 
+    if fmt == "hdf5" and isinstance(struct, dict):
+        struct_dict = copy.copy(struct)
+        struct_dict.setdefault("__sr__class__type__", str(type(struct)))
+        return _save_data_hdf5(struct_dict, fname, kind=ftype)
+
     if not has_write_method:
         raise ValueError("Unrecognized data format or file format")
 
@@ -1134,13 +1250,18 @@ def load_data(fname):
         fmt = "fits"
 
     try:
-        return Table.read(fname, format=fmt)
+        table = from_portable_table(Table.read(fname, format=fmt))
     except Exception as e:
         raise TypeError(
             f"The file type is not recognized fmt={fmt}. Did you convert the"
             " original files into HENDRICS format (e.g. with "
             "HENreadevents or HENlcurve)?"
         ) from e
+
+    if "__sr__class__type__" in table.meta:
+        # A dictionary saved by ``_save_data_hdf5``
+        return _table_to_dict(table)
+    return table
 
 
 # QDP format is often used in FTOOLS
@@ -1382,6 +1503,7 @@ def load_model(modelstring):
     # modelstring is a pickle file
     if modelstring.endswith(".p"):
         log.debug("Loading model from pickle file")
+        warnings.warn(f"{modelstring}: {PICKLE_WARNING}", UserWarning)
         with open(modelstring, "rb") as fobj:
             modeldata = pickle.load(fobj)
         return modeldata["model"], modeldata["kind"], modeldata["constraints"]
