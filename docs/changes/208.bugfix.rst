@@ -1,0 +1,5 @@
+Reading a HENDRICS NetCDF (``.nc``) file no longer runs code stored in it.
+Booleans are saved as the strings ``__bool__True`` and ``__bool__False``, and
+``read_from_netcdf`` used to decode them with ``eval``, so a crafted file could
+execute arbitrary Python on loading. Only these two values are now accepted;
+anything else raises a ``ValueError``.

@@ -591,6 +591,26 @@ class TestIO:
         save_as_netcdf([np.array([1.0, 2.0])], ["val"], ["f8"], fname)
         assert np.allclose(read_from_netcdf(fname)["val"], [1.0, 2.0])
 
+    @pytest.mark.skipif("not HAS_NETCDF")
+    def test_read_from_netcdf_bool_roundtrip(self):
+        """Booleans saved as ``__bool__True``/``__bool__False`` come back as bools."""
+        fname = "bubu" + HEN_FILE_EXTENSION
+        save_as_netcdf(["__bool__True", "__bool__False"], ["a", "b"], [str, str], fname)
+        out = read_from_netcdf(fname)
+        assert out["a"] is True
+        assert out["b"] is False
+
+    @pytest.mark.skipif("not HAS_NETCDF")
+    def test_read_from_netcdf_never_evaluates_strings(self, tmp_path):
+        """A ``__bool__`` string that is not True/False is refused, never executed (issue 207)."""
+        fname = "bubu" + HEN_FILE_EXTENSION
+        marker = tmp_path / "executed"
+        payload = f"__bool__open({str(marker)!r}, 'w').close()"
+        save_as_netcdf([payload], ["x"], [str], fname)
+        with pytest.raises(ValueError, match="Invalid boolean"):
+            read_from_netcdf(fname)
+        assert not marker.exists()
+
     def test_save_as_qdp(self):
         """Test saving arrays in a qdp file."""
         arrays = [np.array([0, 1, 3]), np.array([1, 4, 5])]
