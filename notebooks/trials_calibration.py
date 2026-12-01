@@ -346,6 +346,7 @@ def targeted_worker(job):
     log1m = -np.log1p(-np.clip(p, 0, 1 - 1e-16))
 
     search_fdot = stats.ndim > 1 and stats.shape[0] > 1
+    n_fdot = stats.shape[0] if search_fdot else None
     if stats.ndim > 1:
         f_step = np.median(np.diff(freqs[0]))
         fdot_step = np.median(np.diff(fdots[:, 0])) if search_fdot else None
@@ -356,13 +357,16 @@ def targeted_worker(job):
     out = dict(p_min=float(p.min()), naive=float(naive), n_cells=int(stats.size))
     for scale in blind_scales:
         ntrial_blind = naive * scale
-        # The prior sits at the centre of the band, fixed before the data
+        # The prior sits at the centre of the band, fixed before the data. It
+        # predicts the frequency only: a secular fdot says nothing about the
+        # fdot of a single observation, so the fdot axis is paid for in full
         rank = effective_ntrial(
             freqs - F_CENTER,
-            fdots if search_fdot else 0.0,
+            0.0,
             f_step=f_step,
             fdot_step=fdot_step,
             n_grid=stats.size,
+            n_fdot=n_fdot,
             ntrial_blind=ntrial_blind,
             search_fdot=search_fdot,
         )

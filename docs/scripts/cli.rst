@@ -37,7 +37,8 @@ HENaccelsearch
                           [--known-fddot KNOWN_FDDOT]
                           [--known-pepoch KNOWN_PEPOCH] [--known-par KNOWN_PAR]
                           [--known-freq-err KNOWN_FREQ_ERR]
-                          [--known-fdot-err KNOWN_FDOT_ERR] [--loglevel LOGLEVEL]
+                          [--known-fdot-err KNOWN_FDOT_ERR]
+                          [--local-fdot-err LOCAL_FDOT_ERR] [--loglevel LOGLEVEL]
                           [--debug]
                           fname
 
@@ -94,8 +95,22 @@ HENaccelsearch
                             than the effect of timing noise: be generous
       --known-fdot-err KNOWN_FDOT_ERR
                             Uncertainty (1 sigma, Hz/s) on the frequency
-                            derivative of the known solution. Overrides the
-                            uncertainty read from --known-par
+                            derivative of the known solution. It is propagated
+                            into the uncertainty on the extrapolated *frequency*,
+                            which is usually what dominates it. It says nothing
+                            about the fdot expected in this observation: see
+                            --local-fdot-err. Overrides the uncertainty read from
+                            --known-par
+      --local-fdot-err LOCAL_FDOT_ERR
+                            Uncertainty (1 sigma, Hz/s) on the fdot expected *in
+                            this observation*. Without it, the search assumes that
+                            the known fdot is a secular one, which does not
+                            predict the fdot measured over a single observation:
+                            candidates are then ranked by their frequency offset
+                            alone, and the fdot axis of the search is paid for in
+                            full. Give it only when the local fdot really is
+                            predictable, e.g. a well timed isolated pulsar
+                            observed a short time after the reference epoch
       --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
@@ -299,10 +314,12 @@ HENefsearch
                        [--expocorr] [--find-candidates] [--conflevel CONFLEVEL]
                        [--fit-candidates] [--curve CURVE]
                        [--fit-frequency FIT_FREQUENCY] [-N N] [--force-memmap]
-                       [--use-gpu] [--known-freq KNOWN_FREQ] [--known-fdot KNOWN_FDOT]
-                       [--known-fddot KNOWN_FDDOT] [--known-pepoch KNOWN_PEPOCH]
-                       [--known-par KNOWN_PAR] [--known-freq-err KNOWN_FREQ_ERR]
-                       [--known-fdot-err KNOWN_FDOT_ERR] [-p DEORBIT_PAR]
+                       [--use-gpu] [--known-freq KNOWN_FREQ]
+                       [--known-fdot KNOWN_FDOT] [--known-fddot KNOWN_FDDOT]
+                       [--known-pepoch KNOWN_PEPOCH] [--known-par KNOWN_PAR]
+                       [--known-freq-err KNOWN_FREQ_ERR]
+                       [--known-fdot-err KNOWN_FDOT_ERR]
+                       [--local-fdot-err LOCAL_FDOT_ERR] [-p DEORBIT_PAR]
                        [--loglevel LOGLEVEL] [--debug]
                        files [files ...]
 
@@ -395,8 +412,22 @@ HENefsearch
                             than the effect of timing noise: be generous
       --known-fdot-err KNOWN_FDOT_ERR
                             Uncertainty (1 sigma, Hz/s) on the frequency
-                            derivative of the known solution. Overrides the
-                            uncertainty read from --known-par
+                            derivative of the known solution. It is propagated
+                            into the uncertainty on the extrapolated *frequency*,
+                            which is usually what dominates it. It says nothing
+                            about the fdot expected in this observation: see
+                            --local-fdot-err. Overrides the uncertainty read from
+                            --known-par
+      --local-fdot-err LOCAL_FDOT_ERR
+                            Uncertainty (1 sigma, Hz/s) on the fdot expected *in
+                            this observation*. Without it, the search assumes that
+                            the known fdot is a secular one, which does not
+                            predict the fdot measured over a single observation:
+                            candidates are then ranked by their frequency offset
+                            alone, and the fdot axis of the search is paid for in
+                            full. Give it only when the local fdot really is
+                            predictable, e.g. a well timed isolated pulsar
+                            observed a short time after the reference epoch
       -p, --deorbit-par DEORBIT_PAR
                             Deorbit data with this parameter file (requires PINT
                             installed)
@@ -1169,7 +1200,7 @@ HENsumfspec
       -h, --help            show this help message and exit
       -o, --outname OUTNAME
                             Output file name for summed (C)PDS. Default:
-                            tot_(c)pds.p
+                            tot_(c)pds.nc
 
 
 HENvarenergy
@@ -1271,10 +1302,12 @@ HENzsearch
                       [--expocorr] [--find-candidates] [--conflevel CONFLEVEL]
                       [--fit-candidates] [--curve CURVE]
                       [--fit-frequency FIT_FREQUENCY] [-N N] [--force-memmap]
-                      [--use-gpu] [--known-freq KNOWN_FREQ] [--known-fdot KNOWN_FDOT]
-                      [--known-fddot KNOWN_FDDOT] [--known-pepoch KNOWN_PEPOCH]
-                      [--known-par KNOWN_PAR] [--known-freq-err KNOWN_FREQ_ERR]
-                      [--known-fdot-err KNOWN_FDOT_ERR] [-p DEORBIT_PAR]
+                      [--use-gpu] [--known-freq KNOWN_FREQ]
+                      [--known-fdot KNOWN_FDOT] [--known-fddot KNOWN_FDDOT]
+                      [--known-pepoch KNOWN_PEPOCH] [--known-par KNOWN_PAR]
+                      [--known-freq-err KNOWN_FREQ_ERR]
+                      [--known-fdot-err KNOWN_FDOT_ERR]
+                      [--local-fdot-err LOCAL_FDOT_ERR] [-p DEORBIT_PAR]
                       [--loglevel LOGLEVEL] [--debug]
                       files [files ...]
 
@@ -1367,8 +1400,22 @@ HENzsearch
                             than the effect of timing noise: be generous
       --known-fdot-err KNOWN_FDOT_ERR
                             Uncertainty (1 sigma, Hz/s) on the frequency
-                            derivative of the known solution. Overrides the
-                            uncertainty read from --known-par
+                            derivative of the known solution. It is propagated
+                            into the uncertainty on the extrapolated *frequency*,
+                            which is usually what dominates it. It says nothing
+                            about the fdot expected in this observation: see
+                            --local-fdot-err. Overrides the uncertainty read from
+                            --known-par
+      --local-fdot-err LOCAL_FDOT_ERR
+                            Uncertainty (1 sigma, Hz/s) on the fdot expected *in
+                            this observation*. Without it, the search assumes that
+                            the known fdot is a secular one, which does not
+                            predict the fdot measured over a single observation:
+                            candidates are then ranked by their frequency offset
+                            alone, and the fdot axis of the search is paid for in
+                            full. Give it only when the local fdot really is
+                            predictable, e.g. a well timed isolated pulsar
+                            observed a short time after the reference epoch
       -p, --deorbit-par DEORBIT_PAR
                             Deorbit data with this parameter file (requires PINT
                             installed)

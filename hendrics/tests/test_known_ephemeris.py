@@ -101,31 +101,75 @@ class TestExtrapolateEphemerisUncertainty:
 class TestEffectiveNtrial:
     # A frequency-only search and an f/fdot search, as seen by the formula
     ONE_D = dict(f_step=1e-5, n_grid=1000, ntrial_blind=200, search_fdot=False)
-    TWO_D = dict(f_step=1e-5, fdot_step=1e-10, n_grid=10000, ntrial_blind=1000, search_fdot=True)
+    # 100 frequency cells by 100 fdot cells. By default the fdot axis carries
+    # no prior: the secular fdot of an ephemeris predicts where the frequency
+    # is, not the fdot measured inside a single observation
+    TWO_D = dict(
+        f_step=1e-5,
+        fdot_step=1e-10,
+        n_grid=10000,
+        n_fdot=100,
+        ntrial_blind=1000,
+        search_fdot=True,
+    )
+    # The same search, told that the predicted fdot can be trusted
+    DISC = dict(TWO_D, fdot_prior=True)
 
-    def test_on_the_prediction_is_one_trial(self):
+    def test_on_the_prediction_is_one_cell(self):
+        """The smallest charge is a whole grid cell, never a fraction of one."""
         assert np.isclose(effective_ntrial(0.0, **self.ONE_D), 1)
-        assert np.isclose(effective_ntrial(0.0, 0.0, **self.TWO_D), 1)
+        assert np.isclose(effective_ntrial(0.0, 0.0, **self.DISC), 1)
+        # Without an fdot prior every fdot of the grid is just as close, so the
+        # smallest set is one frequency cell across all 100 of them
+        assert np.isclose(effective_ntrial(0.0, 0.0, **self.TWO_D), 10)
 
     def test_frequency_only_counts_an_interval(self):
         # 50 grid steps away: the interval spans 100 of the 1000 grid cells,
         # so a tenth of the 200 blind trials
         assert np.isclose(effective_ntrial(50e-5, **self.ONE_D), 20)
 
+    def test_no_fdot_prior_counts_a_strip(self):
+        """Without an fdot prior, the cells closer to the prediction span every fdot."""
+        # 10 frequency cells away: 20 of the 100 frequency columns, each of
+        # them 100 cells tall, i.e. a fifth of the 1000 blind trials
+        assert np.isclose(effective_ntrial(10e-5, 0.0, **self.TWO_D), 200)
+
+    def test_a_strip_is_the_frequency_only_count(self):
+        """Paying the whole fdot axis is the same as ignoring it altogether."""
+        one_d = dict(f_step=1e-5, n_grid=100, ntrial_blind=1000, search_fdot=False)
+        assert np.isclose(
+            effective_ntrial(10e-5, 0.0, **self.TWO_D), effective_ntrial(10e-5, **one_d)
+        )
+
+    def test_an_fdot_offset_is_free_without_a_prior(self):
+        """Nothing is expected of the fdot, so landing away from it costs nothing."""
+        assert np.isclose(
+            effective_ntrial(10e-5, 30e-10, **self.TWO_D),
+            effective_ntrial(10e-5, 0.0, **self.TWO_D),
+        )
+        assert np.isclose(effective_ntrial(0.0, 30e-10, **self.TWO_D), 10)
+
     def test_fdot_search_counts_a_disc(self):
         # 10 grid steps away in frequency, right on the predicted fdot
         expected = 1000 * np.pi * 100 / 10000
-        assert np.isclose(effective_ntrial(10e-5, 0.0, **self.TWO_D), expected)
+        assert np.isclose(effective_ntrial(10e-5, 0.0, **self.DISC), expected)
 
     def test_fdot_offset_counts_too(self):
         # The same distance, but along the fdot axis
         expected = 1000 * np.pi * 100 / 10000
-        assert np.isclose(effective_ntrial(0.0, 10e-10, **self.TWO_D), expected)
+        assert np.isclose(effective_ntrial(0.0, 10e-10, **self.DISC), expected)
 
     def test_offsets_add_in_quadrature(self):
-        one_axis = effective_ntrial(10e-5, 0.0, **self.TWO_D)
-        both = effective_ntrial(10e-5, 10e-10, **self.TWO_D)
+        one_axis = effective_ntrial(10e-5, 0.0, **self.DISC)
+        both = effective_ntrial(10e-5, 10e-10, **self.DISC)
         assert np.isclose(both, 2 * one_axis)
+
+    def test_an_fdot_prior_is_cheaper_near_the_prediction(self):
+        """Trusting the fdot buys back the whole fdot axis, and then some."""
+        strip = effective_ntrial(10e-5, 0.0, **self.TWO_D)
+        disc = effective_ntrial(10e-5, 0.0, **self.DISC)
+        # 2 * rho * n_fdot cells against pi * rho^2, with rho = 10 cells
+        assert np.isclose(strip / disc, 2 * 10 * 100 / (np.pi * 100))
 
     def test_sign_does_not_matter(self):
         assert np.isclose(
@@ -147,6 +191,8 @@ class TestEffectiveNtrial:
     def test_covering_the_whole_grid_costs_the_blind_count(self):
         """Half the grid away in a 1-D search, we have paid the full price."""
         assert np.isclose(effective_ntrial(500e-5, **self.ONE_D), 200)
+        # Half of the 100 frequency columns, all of them full height
+        assert np.isclose(effective_ntrial(50e-5, 0.0, **self.TWO_D), 1000)
 
     def test_works_on_arrays(self):
         offsets = np.array([0.0, 50e-5, 1.0])
@@ -160,6 +206,16 @@ class TestEffectiveNtrial:
         with pytest.raises(ValueError, match="n_grid and ntrial_blind"):
             effective_ntrial(1e-4, f_step=1e-5)
         with pytest.raises(ValueError, match="fdot_step"):
+            effective_ntrial(
+                1e-4,
+                f_step=1e-5,
+                n_grid=10,
+                n_fdot=2,
+                ntrial_blind=10,
+                search_fdot=True,
+                fdot_prior=True,
+            )
+        with pytest.raises(ValueError, match="n_fdot"):
             effective_ntrial(1e-4, f_step=1e-5, n_grid=10, ntrial_blind=10, search_fdot=True)
 
     def test_floor_applies_near_the_prior(self):
@@ -185,10 +241,17 @@ class TestUncertaintyNtrial:
 
     ONE_D = TestEffectiveNtrial.ONE_D
     TWO_D = TestEffectiveNtrial.TWO_D
+    DISC = TestEffectiveNtrial.DISC
 
     def test_no_uncertainty_is_one_trial(self):
         assert np.isclose(uncertainty_ntrial(0.0, **self.ONE_D), 1)
         assert np.isclose(uncertainty_ntrial(0.0, 0.0, **self.TWO_D), 1)
+
+    def test_without_an_fdot_prior_the_floor_spans_every_fdot(self):
+        """A perfect frequency still pays for the fdot axis: one column of cells."""
+        # Half a cell either side of the prediction, all 100 fdot cells tall:
+        # 100 of the 10000 cells, i.e. 10 of the 1000 blind trials
+        assert np.isclose(uncertainty_ntrial(0.0, **self.TWO_D), 10)
 
     def test_frequency_only_counts_the_interval(self):
         # +-3 sigma = +-30 grid steps: 60 of the 1000 cells, i.e. 12 of 200 trials
@@ -200,13 +263,19 @@ class TestUncertaintyNtrial:
         assert np.isclose(
             uncertainty_ntrial(f_err, **self.ONE_D), effective_ntrial(3 * f_err, **self.ONE_D)
         )
+        # Without an fdot prior both are strips, so this holds for any f_err
+        assert np.isclose(
+            uncertainty_ntrial(f_err, **self.TWO_D),
+            effective_ntrial(3 * f_err, 0.0, **self.TWO_D),
+        )
+        # With one, the region has to be circular, as before
         fdot_err = 10e-10
         assert np.isclose(
             uncertainty_ntrial(f_err, fdot_err, **self.TWO_D),
-            effective_ntrial(3 * f_err, 0.0, **self.TWO_D),
+            effective_ntrial(3 * f_err, 0.0, **self.DISC),
         )
 
-    def test_fdot_search_counts_an_ellipse(self):
+    def test_fdot_prior_counts_an_ellipse(self):
         # Semi-axes of 6 frequency cells and 12 fdot cells
         expected = 1000 * np.pi * 6 * 12 / 10000
         assert np.isclose(uncertainty_ntrial(2e-5, 4e-10, **self.TWO_D), expected)
@@ -215,6 +284,11 @@ class TestUncertaintyNtrial:
         # A perfectly known fdot still spans the cell the prediction falls in
         expected = 1000 * np.pi * 30 * 0.5 / 10000
         assert np.isclose(uncertainty_ntrial(10e-5, 0.0, **self.TWO_D), expected)
+
+    def test_a_wide_fdot_prior_is_capped_by_the_grid(self):
+        """An fdot prior wider than the search is the same as having none."""
+        wide = uncertainty_ntrial(10e-5, 1e-6, **self.TWO_D)
+        assert np.isclose(wide, uncertainty_ntrial(10e-5, **self.TWO_D))
 
     def test_nsigma_scales_the_region(self):
         one = uncertainty_ntrial(10e-5, nsigma=1, **self.ONE_D)
@@ -232,8 +306,10 @@ class TestUncertaintyNtrial:
             uncertainty_ntrial(1e-4, f_step=1e-5, search_fdot=False)
         with pytest.raises(ValueError, match="fdot_step"):
             uncertainty_ntrial(
-                1e-4, 1e-10, f_step=1e-5, n_grid=10, ntrial_blind=10, search_fdot=True
+                1e-4, 1e-10, f_step=1e-5, n_grid=10, ntrial_blind=10, n_fdot=2, search_fdot=True
             )
+        with pytest.raises(ValueError, match="n_fdot"):
+            uncertainty_ntrial(1e-4, f_step=1e-5, n_grid=10, ntrial_blind=10, search_fdot=True)
 
 
 class TestQffaCalibratedNtrial:
@@ -702,23 +778,28 @@ class TestTargetedZSearch:
             table["p_ntrial_adj"], prior_corrected_p_value(table["p_1trial"], meta["ntrial"])
         )
 
+    def _targeted(self, *extra):
+        """Run the targeted search, and return its periodogram and candidates."""
+        from hendrics.efsearch import main_zsearch
+        from hendrics.io import load_folding
+
+        outfiles = main_zsearch(
+            self.common
+            + [
+                "--known-freq",
+                str(self.known_freq),
+                "--known-fdot",
+                str(self.KNOWN_FDOT),
+                "--known-pepoch",
+                str(self.KNOWN_PEPOCH),
+            ]
+            + list(extra)
+        )
+        return load_folding(outfiles[0]), self._candidates(outfiles)
+
     def test_targeted_search_finds_it(self):
         """The same data, with the ephemeris extrapolated from 1000 days back."""
-        from hendrics.efsearch import main_zsearch
-
-        table = self._candidates(
-            main_zsearch(
-                self.common
-                + [
-                    "--known-freq",
-                    str(self.known_freq),
-                    "--known-fdot",
-                    str(self.KNOWN_FDOT),
-                    "--known-pepoch",
-                    str(self.KNOWN_PEPOCH),
-                ]
-            )
-        )
+        ef, table = self._targeted()
         assert "p_value" in table.colnames
 
         detected = table[~np.isnan(table["pulse_amp"])]
@@ -728,12 +809,37 @@ class TestTargetedZSearch:
         # It is the real signal, sitting essentially on the prediction
         assert np.isclose(best["f"], self.FTRUE, atol=1e-3)
         assert np.abs(best["f_offset"]) < 1e-3
-        # Right on the prediction, so it costs almost nothing in trials
-        assert best["ntrial_eff"] < 10
+        # On the predicted frequency, but the secular fdot predicts nothing
+        # about the fdot of this observation: the charge is one frequency cell
+        # across the whole fdot axis
+        n_f = ef.stat.shape[-1]
+        assert np.isclose(best["ntrial_eff"], table.meta["ntrial"] / n_f)
+        # Still a thousand times cheaper than the blind search
+        assert best["ntrial_eff"] < table.meta["ntrial"] / 1000
         assert best["p_value"] < 1e-3
         # Picking the best candidate has a price, but a small one here
         assert np.all(table["p_value_best"] >= table["p_value"])
         assert best["p_value_best"] < 1e-3
+
+    def test_the_fdot_of_a_candidate_costs_nothing(self):
+        """Landing far from the secular fdot is not held against a candidate."""
+        _, table = self._targeted()
+        targeted = table[np.isfinite(table["ntrial_eff"])]
+        # The reported candidates sit at very different fdots, and pairs at the
+        # same frequency are charged exactly the same
+        assert len(np.unique(targeted["fdot"])) > 1
+        for f in np.unique(targeted["f"]):
+            same_f = targeted[targeted["f"] == f]
+            assert np.allclose(same_f["ntrial_eff"], same_f["ntrial_eff"][0])
+
+    def test_a_local_fdot_prior_buys_back_the_fdot_axis(self):
+        """Declaring that the fdot is predictable makes the prediction cheaper."""
+        _, table = self._targeted()
+        _, with_prior = self._targeted("--local-fdot-err", "1e-6")
+        best = table[np.argmin(table["p_value"])]
+        best_prior = with_prior[np.argmin(with_prior["p_value"])]
+        assert np.isclose(best_prior["f"], best["f"])
+        assert best_prior["ntrial_eff"] < best["ntrial_eff"]
 
     def test_targeted_search_with_fdot_fixed(self):
         """With fdot fixed the grid is one-dimensional, and its peak index must be a scalar.
@@ -834,10 +940,9 @@ class TestTargetedZSearch:
 
         expected = uncertainty_ntrial(
             f_err,
-            0.0,
             f_step=np.median(np.diff(ef.freq[0, :])),
-            fdot_step=np.median(np.diff(ef.fdots[:, 0])),
             n_grid=ef.stat.size,
+            n_fdot=ef.stat.shape[0],
             # The calibrated count of the blind search over the same plane
             ntrial_blind=qffa_calibrated_ntrial(
                 int(ef.stat.size / ef.oversample**2),
@@ -878,6 +983,7 @@ class TestKnownEphemerisAt:
             known_pepoch=None,
             known_freq_err=None,
             known_fdot_err=None,
+            local_fdot_err=None,
         )
         defaults.update(kwargs)
         return Namespace(**defaults)
@@ -896,19 +1002,22 @@ class TestKnownEphemerisAt:
     def test_blind_search(self):
         from hendrics.efsearch import _known_ephemeris_at
 
-        freq, fdot, f_err, fdot_err = _known_ephemeris_at(self._args(), 50000)
+        freq, fdot, f_err, fdot_err, local_fdot_err = _known_ephemeris_at(self._args(), 50000)
         assert np.isnan(freq)
         assert np.isnan(fdot)
         assert f_err == 0
         assert fdot_err == 0
+        assert local_fdot_err is None
 
     def test_no_uncertainty_given(self):
         from hendrics.efsearch import _known_ephemeris_at
 
         args = self._args(known_freq=1.0, known_pepoch=50000)
-        _, _, f_err, fdot_err = _known_ephemeris_at(args, 50010)
+        _, _, f_err, fdot_err, local_fdot_err = _known_ephemeris_at(args, 50010)
         assert f_err == 0
         assert fdot_err == 0
+        # Nothing is expected of the fdot of this observation
+        assert local_fdot_err is None
 
     def test_command_line_errors_are_propagated(self):
         from hendrics.efsearch import _known_ephemeris_at
@@ -916,16 +1025,18 @@ class TestKnownEphemerisAt:
         args = self._args(
             known_freq=1.0, known_pepoch=50000, known_freq_err=1e-6, known_fdot_err=1e-12
         )
-        _, _, f_err, fdot_err = _known_ephemeris_at(args, 50010)
+        _, _, f_err, fdot_err, local_fdot_err = _known_ephemeris_at(args, 50010)
         assert np.isclose(f_err, np.hypot(1e-6, 1e-12 * self.TEN_DAYS))
         assert np.isclose(fdot_err, 1e-12)
+        # The secular fdot error widens the frequency prior, and nothing else
+        assert local_fdot_err is None
 
     @pytest.mark.skipif("not HAS_PINT")
     def test_par_file_errors_are_used(self, tmp_path):
         from hendrics.efsearch import _known_ephemeris_at
 
         args = self._args(known_par=self._write_par(tmp_path / "err.par"))
-        _, _, f_err, fdot_err = _known_ephemeris_at(args, 50010)
+        _, _, f_err, fdot_err, _ = _known_ephemeris_at(args, 50010)
         assert np.isclose(f_err, np.hypot(2e-9, 3e-18 * self.TEN_DAYS))
         assert np.isclose(fdot_err, 3e-18)
 
@@ -935,7 +1046,7 @@ class TestKnownEphemerisAt:
         from hendrics.efsearch import _known_ephemeris_at
 
         args = self._args(known_par=self._write_par(tmp_path / "err.par"), known_freq_err=1e-3)
-        _, _, f_err, fdot_err = _known_ephemeris_at(args, 50010)
+        _, _, f_err, fdot_err, _ = _known_ephemeris_at(args, 50010)
         # The frequency error is replaced, the fdot one still comes from the file
         assert np.isclose(f_err, np.hypot(1e-3, 3e-18 * self.TEN_DAYS))
         assert np.isclose(fdot_err, 3e-18)
@@ -1006,6 +1117,26 @@ class TestTargetedAccelSearch:
         )
         return Table.read(out, format="ascii")
 
+    @staticmethod
+    def _floor(table, f_err=0.0, interbin=False, **kwargs):
+        """Trials charged to a candidate sitting on the predicted frequency."""
+        length = table["length"][0]
+        # stingray reports the number of frequency bins it searched
+        n_freq = int(table["ntrial"][0])
+        # --zmax 10, default --delta-z 1
+        n_z = np.arange(-10, 10, 1).size
+        n_f_cells = 2 * n_freq - 1 if interbin else n_freq
+        return uncertainty_ntrial(
+            f_err,
+            f_step=1 / length / (2 if interbin else 1),
+            fdot_step=1 / length**2,
+            n_grid=n_f_cells * n_z,
+            n_fdot=n_z,
+            ntrial_blind=accel_calibrated_ntrial(n_freq, zmax=10, delta_z=1, interbin=interbin),
+            search_fdot=True,
+            **kwargs,
+        )
+
     def test_targeted_search_reports_the_correction(self):
         table = self._run("targeted.csv", extra=self.prior_args)
         for name in ("f_offset", "fdot_offset", "ntrial_eff", "p_value", "p_value_best"):
@@ -1013,8 +1144,10 @@ class TestTargetedAccelSearch:
 
         best = table[np.argmin(table["p_value"])]
         assert np.isclose(best["frequency"], self.FTRUE, atol=2e-3)
-        # It lands on the prediction, so it costs a single trial
-        assert np.isclose(best["ntrial_eff"], 1.0)
+        # It lands on the predicted frequency, but the secular fdot says
+        # nothing about the fdot of this observation: it pays the whole fdot
+        # axis of that frequency bin
+        assert np.isclose(best["ntrial_eff"], self._floor(table))
         assert best["p_value"] < 1e-6
         # Picking the best candidate has a price, and sets the order
         assert np.all(table["p_value_best"] >= table["p_value"])
@@ -1058,7 +1191,7 @@ class TestTargetedAccelSearch:
         table = self._run("targeted_interbin.csv", extra=self.prior_args + ["--interbin"])
         best = table[np.argmin(table["p_value"])]
         assert np.isclose(best["frequency"], self.FTRUE, atol=2e-3)
-        assert np.isclose(best["ntrial_eff"], 1.0)
+        assert np.isclose(best["ntrial_eff"], self._floor(table, interbin=True))
         assert best["p_value"] < 1e-6
 
         # The in-between bins pay for their wider noise distribution
@@ -1074,25 +1207,79 @@ class TestTargetedAccelSearch:
             extra=self.prior_args
             + ["--known-freq-err", str(f_err), "--known-fdot-err", str(fdot_err)],
         )
-        # The epochs are 1000 days apart: propagate the fdot error
+        # The epochs are 1000 days apart: the uncertainty on the secular fdot
+        # widens the one on the extrapolated frequency, and that is all it does
         dt = (self.MJDREF - self.KNOWN_PEPOCH) * 86400
         f_err_now = np.hypot(f_err, fdot_err * dt)
-        length = table["length"][0]
-        n_freq = int(table["ntrial"][0])
-        # --zmax 10, default --delta-z 1
-        n_z = np.arange(-10, 10, 1).size
-        expected = uncertainty_ntrial(
-            f_err_now,
-            fdot_err,
-            f_step=1 / length,
-            fdot_step=1 / length**2,
-            n_grid=n_freq * n_z,
-            ntrial_blind=accel_calibrated_ntrial(n_freq, zmax=10, delta_z=1, interbin=False),
-            search_fdot=True,
-        )
+        expected = self._floor(table, f_err=f_err_now)
         assert expected > 5
 
         assert np.all(table["ntrial_eff"] >= expected * (1 - 1e-6))
         best = table[np.argmin(table["p_value"])]
         assert np.isclose(best["frequency"], self.FTRUE, atol=2e-3)
         assert np.isclose(best["ntrial_eff"], expected)
+
+    def test_a_local_fdot_prior_buys_back_the_fdot_axis(self):
+        """Declaring that the fdot is predictable makes the prediction cheaper."""
+        table = self._run("localfdot.csv", extra=self.prior_args + ["--local-fdot-err", "1e-8"])
+        best = table[np.argmin(table["p_value"])]
+        assert np.isclose(best["frequency"], self.FTRUE, atol=2e-3)
+        # An ellipse half a cell by half a cell: a single trial, against the
+        # whole fdot axis it would pay without the prior
+        assert np.isclose(best["ntrial_eff"], 1.0)
+        assert best["ntrial_eff"] < self._floor(table)
+
+
+def _fake_periodogram(stat, known_freq, ncounts=20000):
+    """A Z^2_2 search plane with a known ephemeris, without running a search."""
+    from hendrics.io import EFPeriodogram
+
+    n_fdot, n_freq = stat.shape
+    freq, fdots = np.meshgrid(np.linspace(9.0, 10.0, n_freq), np.linspace(-1e-10, 1e-10, n_fdot))
+    return EFPeriodogram(
+        freq,
+        stat,
+        "Z2n",
+        16,
+        2,
+        oversample=4,
+        M=1,
+        fdots=fdots,
+        pepoch=55000,
+        mjdref=55000,
+        filename="",
+        ncounts=ncounts,
+        known_freq=known_freq,
+        known_fdot=0.0,
+    )
+
+
+class TestBestCandidateOfATargetedSearch:
+    """Which point of the plane a search with a known ephemeris reports."""
+
+    @classmethod
+    def setup_class(cls):
+        cls.freqs = np.linspace(9.0, 10.0, 200)
+        cls.known_freq = cls.freqs[100]
+        cls.noise = np.random.default_rng(1234).chisquare(2, size=(21, 200))
+
+    def test_nothing_detected_reports_the_highest_peak(self):
+        """With no detection the tallest peak is reported, not the noise at the prior."""
+        from hendrics.efsearch import _analyze_qffa_results
+
+        table = _analyze_qffa_results(_fake_periodogram(self.noise, self.known_freq))
+        assert np.all(np.isnan(table["pulse_amp"]))
+        assert np.isclose(table["power"][0], self.noise.max())
+        # The old ranking would have picked whatever noise sat on the prior
+        assert np.abs(table["f_offset"][0]) > 0
+
+    def test_a_detection_still_prefers_the_prior(self):
+        """When something is detected, a modest peak on the prior beats a taller one."""
+        from hendrics.efsearch import _analyze_qffa_results
+
+        stat = self.noise.copy()
+        stat[10, 100] = 60.0
+        stat[3, 20] = 68.0
+        table = _analyze_qffa_results(_fake_periodogram(stat, self.known_freq))
+        assert np.isclose(table["power"][0], 60.0)
+        assert np.isclose(table["f_offset"][0], 0.0)

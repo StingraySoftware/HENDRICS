@@ -110,10 +110,6 @@ jobs:
             python: '3.13'
             tox_env: 'py313-test-alldeps-cov'
             use_remote_data: true
-          - os: macos-14
-            python: '3.13'
-            tox_env: 'py313-test-alldeps-cov'
-            use_remote_data: true
           - os: ubuntu-latest
             python: '3.14'
             tox_env: 'py314-test-devdeps'

@@ -249,17 +249,31 @@ def effective_ntrial(
     f_step=None,
     fdot_step=None,
     n_grid=None,
+    n_fdot=None,
     ntrial_blind=None,
     search_fdot=True,
     ntrial_min=1.0,
+    fdot_prior=False,
 ):
     """Number of trials to charge a candidate offset from a known ephemeris.
 
     The search cells are ranked, before looking at the data, by their distance
     from the prior.  A candidate is charged the number of cells at least as
     close to the prior as itself: the length of an interval in a
-    frequency-only search, the area of a disc when a frequency derivative is
-    searched as well.
+    frequency-only search.
+
+    When a frequency derivative is searched as well, the ranking normally
+    ignores it. A known ephemeris predicts the *secular* fdot, the average over
+    the years between its reference epoch and this observation. That is the
+    right quantity to extrapolate the frequency with, but the fdot measured
+    inside a single observation is set by torque noise, accretion torques, an
+    unmodelled orbit or a missed glitch, and is practically never equal to it.
+    Nothing is therefore expected of the fdot: the cells at least as close to
+    the prior as a candidate form a *strip* spanning the whole fdot range, and
+    a targeted search pays the fdot axis in full, saving trials only in
+    frequency. Set ``fdot_prior`` when the local fdot really is predicted --
+    a well timed isolated pulsar observed across a short gap -- and the cells
+    fill a disc instead, clipped to the fdot range of the search.
 
     That count is expressed as a *fraction of the blind-search trial count*,
     rather than derived from the frequency resolution.  The distinction
@@ -283,14 +297,18 @@ def effective_ntrial(
     ----------------
     delta_fdot : float or array of floats, default 0
         Offset between the candidate and the expected frequency derivative,
-        in Hz/s. Ignored if ``search_fdot`` is False.
+        in Hz/s. Ignored unless both ``search_fdot`` and ``fdot_prior`` are
+        True.
     f_step : float
         Step of the frequency grid, in Hz.
     fdot_step : float
         Step of the frequency derivative grid, in Hz/s. Only needed if
-        ``search_fdot`` is True.
+        ``fdot_prior`` is True.
     n_grid : int
         Total number of points in the search grid.
+    n_fdot : int
+        Number of frequency derivative steps in the grid. Only needed if
+        ``search_fdot`` is True.
     ntrial_blind : int
         Number of independent trials of the equivalent blind search. The
         result is capped here, since a prior can never cost more trials than
@@ -302,6 +320,10 @@ def effective_ntrial(
         :func:`uncertainty_ntrial` when the known ephemeris has an uncertainty.
         Raising the charge of some cells can only lower the false alarm rate,
         so the correction stays valid.
+    fdot_prior : bool, default False
+        Whether the expected fdot predicts the one measured in this
+        observation, and so takes part in the ranking. Off by default: see
+        above.
 
     Returns
     -------
@@ -320,6 +342,14 @@ def effective_ntrial(
     >>> assert np.isclose(effective_ntrial(50 * 1e-5, **kw), 20)
     >>> # Far away: exactly what the blind search would have cost
     >>> assert np.isclose(effective_ntrial(1, **kw), 200)
+    >>> # The same band searched over 20 fdot steps, with 4000 blind trials.
+    >>> # The fdot offset costs nothing, but every fdot is paid for
+    >>> kw = dict(f_step=1e-5, fdot_step=1e-10, n_grid=20000, n_fdot=20,
+    ...           ntrial_blind=4000)
+    >>> # Right on the prediction: one frequency cell, at every fdot
+    >>> assert np.isclose(effective_ntrial(0, 0, **kw), 4)
+    >>> assert np.isclose(effective_ntrial(50 * 1e-5, 0, **kw), 400)
+    >>> assert np.isclose(effective_ntrial(50 * 1e-5, 1e-8, **kw), 400)
     """
     if f_step is None:
         raise ValueError("The frequency grid step f_step is needed")
@@ -328,17 +358,27 @@ def effective_ntrial(
 
     rho_sq = (np.asarray(delta_f, dtype=float) / f_step) ** 2
 
-    if search_fdot:
+    if search_fdot and n_fdot is None:
+        raise ValueError("The number of fdot steps n_fdot is needed")
+
+    if search_fdot and fdot_prior:
         if fdot_step is None:
             raise ValueError("The fdot grid step fdot_step is needed")
         rho_sq = rho_sq + (np.asarray(delta_fdot, dtype=float) / fdot_step) ** 2
-        # Cells inside a disc of radius rho, one cell per unit area
-        n_closer = np.pi * rho_sq
+        rho = np.sqrt(rho_sq)
+        # Cells inside a disc of radius rho, one cell per unit area, clipped
+        # to the fdot range of the search
+        n_closer = np.minimum(np.pi * rho_sq, 2 * rho * n_fdot)
+    elif search_fdot:
+        # Cells inside a strip of half-width rho, spanning every fdot. Right on
+        # the predicted frequency every fdot of the grid is equally close, so
+        # the smallest set there is a whole frequency cell, not a single one
+        n_closer = np.maximum(2 * np.sqrt(rho_sq), 1.0) * n_fdot
     else:
         # Cells inside an interval of half-width rho
-        n_closer = 2 * np.sqrt(rho_sq)
+        n_closer = np.maximum(2 * np.sqrt(rho_sq), 1.0)
 
-    ntrial = ntrial_blind * n_closer / n_grid
+    ntrial = ntrial_blind * np.maximum(n_closer, 1.0) / n_grid
 
     ntrial_min = min(max(float(ntrial_min), 1.0), float(ntrial_blind))
 
@@ -347,11 +387,12 @@ def effective_ntrial(
 
 def uncertainty_ntrial(
     f_err,
-    fdot_err=0.0,
+    fdot_prior_err=None,
     *,
     f_step=None,
     fdot_step=None,
     n_grid=None,
+    n_fdot=None,
     ntrial_blind=None,
     search_fdot=True,
     nsigma=3.0,
@@ -367,11 +408,15 @@ def uncertainty_ntrial(
     count exactly as :func:`effective_ntrial` does. Pass the result as
     ``ntrial_min`` to :func:`effective_ntrial`.
 
-    The region is an interval in a frequency-only search, and an ellipse when a
-    frequency derivative is searched too. Each semi-axis is at least half a
-    grid cell, since even a perfectly known value spans the cell it falls in. A
-    candidate on the edge of a circular region costs the same whether it is
-    charged by the region or by its rank.
+    The region is an interval in a frequency-only search. When a frequency
+    derivative is searched too, it spans every fdot of the grid, because the
+    secular fdot of an ephemeris says nothing about the fdot of a single
+    observation (see :func:`effective_ntrial`); give ``fdot_prior_err`` when it
+    does, and the region becomes an ellipse, never wider than the search. Each
+    semi-axis is at least half a grid cell, since even a perfectly known value
+    spans the cell it falls in. A candidate on the edge of the region costs the
+    same whether it is charged by the region or by its rank, exactly so without
+    an fdot prior and for a circular region with one.
 
     Parameters
     ----------
@@ -380,16 +425,21 @@ def uncertainty_ntrial(
 
     Other Parameters
     ----------------
-    fdot_err : float, default 0
-        Uncertainty (one standard deviation) on the expected frequency
-        derivative, in Hz/s. Ignored if ``search_fdot`` is False.
+    fdot_prior_err : float, default None
+        Uncertainty (one standard deviation, Hz/s) on the fdot expected *in
+        this observation*, when it is predicted at all. ``None``, the default,
+        means it is not, and the region covers the whole fdot range. Ignored if
+        ``search_fdot`` is False.
     f_step : float
         Step of the frequency grid, in Hz.
     fdot_step : float
         Step of the frequency derivative grid, in Hz/s. Only needed if
-        ``search_fdot`` is True.
+        ``fdot_prior_err`` is given.
     n_grid : int
         Total number of points in the search grid.
+    n_fdot : int
+        Number of frequency derivative steps in the grid. Only needed if
+        ``search_fdot`` is True.
     ntrial_blind : int
         Number of independent trials of the equivalent blind search.
     search_fdot : bool, default True
@@ -419,11 +469,19 @@ def uncertainty_ntrial(
 
     half_f = nsigma * np.abs(np.asarray(f_err, dtype=float)) / f_step
 
-    if search_fdot:
+    if search_fdot and n_fdot is None:
+        raise ValueError("The number of fdot steps n_fdot is needed")
+
+    if search_fdot and fdot_prior_err is not None:
         if fdot_step is None:
             raise ValueError("The fdot grid step fdot_step is needed")
-        half_fdot = nsigma * np.abs(np.asarray(fdot_err, dtype=float)) / fdot_step
-        n_cells = np.pi * np.maximum(half_f, 0.5) * np.maximum(half_fdot, 0.5)
+        half_fdot = nsigma * np.abs(np.asarray(fdot_prior_err, dtype=float)) / fdot_step
+        half_f = np.maximum(half_f, 0.5)
+        # An ellipse, clipped to the fdot range of the search
+        n_cells = np.minimum(np.pi * half_f * np.maximum(half_fdot, 0.5), 2 * half_f * n_fdot)
+    elif search_fdot:
+        # A strip of frequencies, spanning every fdot
+        n_cells = 2 * np.maximum(half_f, 0.5) * n_fdot
     else:
         n_cells = 2 * half_f
 

@@ -85,6 +85,7 @@ class EFPeriodogram:
         known_fdot=np.nan,
         known_freq_err=0.0,
         known_fdot_err=0.0,
+        local_fdot_err=None,
     ):
         self.freq = freq
         self.stat = stat
@@ -116,6 +117,10 @@ class EFPeriodogram:
         # cell inside the uncertainty region is charged the same trials.
         self.known_freq_err = known_freq_err
         self.known_fdot_err = known_fdot_err
+        # Uncertainty on the fdot expected in *this* observation. None unless
+        # the user declared one: the fdot of an ephemeris is a secular value,
+        # and does not predict the fdot measured over a single observation.
+        self.local_fdot_err = local_fdot_err
 
     def find_peaks(self, conflevel=99.0):
         from .base import fold_detection_level, z2_n_detection_level

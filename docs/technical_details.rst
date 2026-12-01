@@ -247,6 +247,23 @@ close to the prediction, with a floor ``ntrial_min`` covering the uncertainty
 region of the ephemeris (three standard deviations), and never more than the
 blind search. Its probability is ``p_value``.
 
+Only the frequency enters that distance. An ephemeris predicts a *secular*
+fdot, the average over the years since its reference epoch; the fdot measured
+inside one observation is set by torque noise, accretion or an unmodelled orbit,
+and is practically never equal to it. The cells at least as close to the prior
+as a candidate therefore form a strip of frequencies spanning every fdot of the
+grid, not a disc around the predicted solution, and the fraction of the grid
+reduces to :math:`2|\Delta\nu| / (\Delta\nu_{\rm step} n_\nu)` -- the same
+expression as a frequency-only search, evaluated on the frequency axis alone.
+Right on the predicted frequency that expression vanishes, but the set does
+not: every fdot of the grid is then equally close, and the smallest set there
+is one whole frequency cell, :math:`1 / n_\nu` of the grid. Charging less
+would hand a whole column of cells the price of one.
+A targeted search of an fdot grid thus saves trials in frequency and pays the
+fdot axis in full, which costs roughly a factor :math:`n_{\dot\nu}` in trials
+against a search that trusted the predicted fdot. ``--local-fdot-err`` declares
+that the local fdot *is* predicted, and restores the disc.
+
 Picking the best candidate
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -286,38 +303,43 @@ trials).
       - Blind search
     * - ``HENzsearch --fast``
       - 1
-      - 3.5, 5.8, 7.0
-      - 1.15, 1.33, 1.7
+      - 3.1, 4.6, 5.9
+      - 0.97, 1.16, 1.3
       - 0.79, 0.85, 1.2
     * - ``HENzsearch --fast``
       - 100
-      - 2.2, 3.3, 3.7
-      - 1.06, 1.24, 1.6
+      - 2.6, 3.9, 4.7
+      - 1.06, 1.22, 1.7
       - 0.79, 0.85, 1.2
     * - ``HENaccelsearch``
       - 1
-      - 4.0, 5.6, 5.2
-      - 1.16, 1.34, 1.7
+      - 3.9, 5.3, 6.1
+      - 1.05, 1.29, 1.4
       - 0.79, 1.0, 1.1
     * - ``HENaccelsearch``
       - 100
-      - 2.3, 2.8, 2.7
-      - 1.05, 1.22, 1.5
+      - 3.4, 4.3, 4.8
+      - 1.13, 1.34, 1.5
       - 0.79, 1.0, 1.1
 
 The figures at 0.1% rest on about ten events each, and are uncertain by
 :math:`\pm 0.4`.
 
+A floor of 10 would give exactly the same numbers as a floor of 1. With no
+prior on the fdot, the smallest charge available anywhere is a whole frequency
+cell across the fdot axis: 22 trials on the ``HENzsearch`` grid above, 18 on
+the ``HENaccelsearch`` one. A floor only bites once it exceeds that.
+
 ``p_value_best`` removes most of the excess, but not all of it: both tools
-still give false alarms about 1.1 times too often at 10%, and 1.2-1.3 times at
-1%. The reason is
-the promise that a candidate never costs more than in a blind search. Most
-cells of the grid are far enough from the prediction that
+still give false alarms up to about 1.1 times too often at 10%, and 1.2-1.3
+times at 1%. The reason is the promise that a candidate never costs more than
+in a blind search. Most cells of the grid are far enough from the prediction
+that
 :math:`k \times {\tt ntrial\_eff}` would exceed :math:`N`, so they are charged
 exactly :math:`N`: together, they use up almost the whole budget, as a blind
 search would. The cells near the prediction, charged less, add their share on
 top. For the ``HENaccelsearch`` grid above, the sum of the charges allows up to
-1.8 times the nominal rate of false alarms for independent cells (1.6 with a
+1.6 times the nominal rate of false alarms for independent cells (1.7 with a
 floor of 100). Splitting the budget in advance between the cells near the
 prediction and a blind search would remove this, at the price of charging
 distant candidates several times more than a blind search. We chose to keep the
