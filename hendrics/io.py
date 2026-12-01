@@ -432,9 +432,15 @@ def read_from_netcdf(fname):
                 to_save = values[0]
             else:
                 to_save = values
-            if isinstance(to_save, (str, bytes)) and to_save.startswith("__bool__"):
-                # Boolean single value
-                to_save = eval(to_save.replace("__bool__", ""))
+            if isinstance(to_save, bytes):
+                to_save = to_save.decode()
+            if isinstance(to_save, str) and to_save.startswith("__bool__"):
+                # Boolean single value. Never eval() it: the file may come
+                # from anyone, and eval would run arbitrary code.
+                flag = to_save.removeprefix("__bool__")
+                if flag not in ("True", "False"):
+                    raise ValueError(f"Invalid boolean value for {k} in {fname}")
+                to_save = flag == "True"
             # Boolean array
             elif k.startswith("__bool__"):
                 to_save = to_save.astype(bool)
