@@ -773,6 +773,12 @@ observations up to about 3 days long; beyond that, the rounding error is about
 exactly, as decimal text. Other quantities (e.g. powers) are saved in double
 precision.
 
+The functions that do this, ``to_portable_table`` and ``from_portable_table``,
+are part of ``stingray.io`` since Stingray 3.0. With older Stingray versions,
+HENDRICS adds its own copy of them to ``stingray.io`` when it is imported
+(``hendrics/compat/stingray_io.py``), so the files are the same with any
+supported Stingray version.
+
 **Older files.** Files from earlier versions are still read: ``.nc`` (NetCDF)
 files need the optional ``netCDF4`` package, and ``.p`` (pickle) files give a
 warning. Loading a pickle file can run arbitrary code: only read pickle files

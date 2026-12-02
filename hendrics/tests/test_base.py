@@ -299,3 +299,30 @@ def test_njit_fallback_works_bare_and_called():
 
     assert bare(1) == 2
     assert called(1) == 3
+
+
+def test_patch_stingray_io_adds_portable_functions(monkeypatch):
+    """With a Stingray lacking ``to_portable_table`` (before 3.0), HENDRICS adds its own copy."""
+    import stingray.io
+
+    from hendrics.compat.stingray_io import from_portable_table, patch_stingray_io
+
+    for name in ["TIME_LIKE_ATTRS", "to_portable_table", "from_portable_table"]:
+        monkeypatch.delattr(stingray.io, name, raising=False)
+    assert patch_stingray_io()
+    assert stingray.io.from_portable_table is from_portable_table
+    # A second call leaves Stingray's functions alone
+    assert not patch_stingray_io()
+
+
+def test_compat_portable_table_round_trips():
+    """HENDRICS's copy of ``to_portable_table`` gives back the times, with no long double in between."""
+    from astropy.table import Table
+    from hendrics.compat.stingray_io import from_portable_table, to_portable_table
+
+    time = np.longdouble(3e8) + np.arange(3) / 3
+    ts = to_portable_table(Table({"time": time}, meta={"mjdref": np.longdouble(55197)}))
+    assert ts["time"].dtype == np.float64
+    back = from_portable_table(ts)
+    assert np.array_equal(back["time"], time)
+    assert back.meta["mjdref"] == 55197

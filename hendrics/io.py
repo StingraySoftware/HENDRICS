@@ -608,6 +608,8 @@ def load_events(fname):
     elif fmt == "hdf5" and isinstance(out := load_data(fname), dict):
         # A HENDRICS dictionary, e.g. a light curve
         pass
+    elif fmt == "hdf5":
+        return _fill_missing_names(_sort_by_time(EventList.from_astropy_table(out)))
     else:
         # Try one of the known files from Astropy
         return _fill_missing_names(_sort_by_time(EventList.read(fname, fmt=fmt)))
@@ -635,6 +637,8 @@ def load_timeseries(fname):
     elif fmt == "hdf5" and isinstance(out := load_data(fname), dict):
         # A HENDRICS dictionary, e.g. a light curve
         pass
+    elif fmt == "hdf5":
+        return _fill_missing_names(_sort_by_time(StingrayTimeseries.from_astropy_table(out)))
     else:
         # Try one of the known files from Astropy
         return _fill_missing_names(_sort_by_time(StingrayTimeseries.read(fname, fmt=fmt)))
@@ -687,6 +691,8 @@ def load_lcurve(fname):
         data = _load_data_nc(fname)
     elif fmt == "hdf5" and isinstance(data := load_data(fname), dict):
         data.pop("__sr__class__type__")
+    elif fmt == "hdf5":
+        return _fill_missing_names(Lightcurve.from_astropy_table(data, skip_checks=True))
     else:
         # Try one of the known files from Lightcurve
         return _fill_missing_names(Lightcurve.read(fname, fmt=fmt, skip_checks=True))
@@ -846,9 +852,9 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
 
     if fmt == "hdf5":
         # Record the class, which the columns alone do not tell
-        table = to_portable_table(cpds.to_astropy_table())
+        table = cpds.to_astropy_table()
         table.meta["__sr__spectrum__type__"] = type(cpds).__name__
-        return table.write(fname, format="hdf5", overwrite=True, serialize_meta=True)
+        return _write_portable_hdf5(table, fname)
     if fmt not in ["nc", "pickle"]:
         return cpds.write(fname, fmt=fmt)
 
@@ -896,11 +902,14 @@ def load_pds(fname, nosub=False):
             raise ValueError("Unrecognized data type in file")
         if "__sr__spectrum__type__" in dummy.meta:
             cls = _spectrum_class(dummy.meta.pop("__sr__spectrum__type__"))
-            cpds = cls.from_astropy_table(from_portable_table(dummy))
         elif "pds1" in dummy.colnames or "power.real" in dummy.colnames:
-            cpds = AveragedCrossspectrum.read(fname, fmt=fmt)
+            cls = AveragedCrossspectrum
         else:
-            cpds = AveragedPowerspectrum.read(fname, fmt=fmt)
+            cls = AveragedPowerspectrum
+        if fmt == "hdf5":
+            cpds = cls.from_astropy_table(from_portable_table(dummy))
+        else:
+            cpds = cls.read(fname, fmt=fmt)
         # Stingray's writer skips attributes set to None, and the metadata
         # come back as Python numbers instead of NumPy ones
         for attr in ["variance", "variance1", "variance2"]:
@@ -1022,6 +1031,11 @@ def _save_data_hdf5(struct, fname, kind="data"):
         # Astropy cannot write a table without columns
         table["__no_arrays__"] = [0]
 
+    _write_portable_hdf5(table, fname)
+
+
+def _write_portable_hdf5(table, fname):
+    """Write a table to HDF5 with no long double (see :func:`stingray.io.to_portable_table`)."""
     to_portable_table(table).write(fname, format="hdf5", overwrite=True, serialize_meta=True)
 
 
@@ -1231,6 +1245,11 @@ def save_data(struct, fname, ftype="data"):
         struct_dict = copy.copy(struct)
         struct_dict.setdefault("__sr__class__type__", str(type(struct)))
         return _save_data_hdf5(struct_dict, fname, kind=ftype)
+
+    if fmt == "hdf5" and isinstance(struct, StingrayObject):
+        # Not ``struct.write``: Stingray versions before 3.0 write long doubles, which
+        # machines without them cannot read
+        return _write_portable_hdf5(struct.to_astropy_table(), fname)
 
     if not has_write_method:
         raise ValueError("Unrecognized data format or file format")
