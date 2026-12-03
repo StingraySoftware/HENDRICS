@@ -8,3 +8,6 @@ from .compatibility import (
     prange,
     vectorize,
 )
+from .stingray_io import patch_stingray_io
+
+patch_stingray_io()

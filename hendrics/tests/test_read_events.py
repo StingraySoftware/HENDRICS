@@ -12,7 +12,7 @@ from hendrics import io, lcurve, read_events
 from hendrics.fake import main
 from hendrics.io import (
     HEN_FILE_EXTENSION,
-    load_data,
+    get_file_type,
     load_events,
     ref_mjd,
     save_events,
@@ -238,7 +238,7 @@ class TestReadEvents:
         treat_event_file(self.fits_fileA)
         new_filename = "monol_testA_nustar_fpma_ev" + HEN_FILE_EXTENSION
         assert os.path.exists(os.path.join(self.datadir, new_filename))
-        data = load_data(os.path.join(self.datadir, new_filename))
+        _, data = get_file_type(os.path.join(self.datadir, new_filename), raw_data=True)
         assert "instr" in data
         assert "gti" in data
         assert "mjdref" in data
@@ -248,7 +248,7 @@ class TestReadEvents:
         treat_event_file(self.fits_file)
         new_filename = "monol_test_fake_xmm_epn_det01_ev" + HEN_FILE_EXTENSION
         assert os.path.exists(os.path.join(self.datadir, new_filename))
-        data = load_data(os.path.join(self.datadir, new_filename))
+        _, data = get_file_type(os.path.join(self.datadir, new_filename), raw_data=True)
         assert "instr" in data
         assert "gti" in data
         assert "mjdref" in data
@@ -258,7 +258,7 @@ class TestReadEvents:
         treat_event_file(self.fits_file_xte, split_by_detector=False, bin_time_for_occultations=1)
         new_filename = "xte_test_xte_pca_ev" + HEN_FILE_EXTENSION
         assert os.path.exists(os.path.join(self.datadir, new_filename))
-        data = load_data(os.path.join(self.datadir, new_filename))
+        _, data = get_file_type(os.path.join(self.datadir, new_filename), raw_data=True)
         assert "instr" in data and data["instr"].lower() == "pca"
         assert "gti" in data
         assert "mjdref" in data
@@ -271,7 +271,7 @@ class TestReadEvents:
         treat_event_file(self.fits_file_xte, split_by_detector=True)
         new_filename = "xte_test_xte_pca_det02_ev" + HEN_FILE_EXTENSION
         assert os.path.exists(os.path.join(self.datadir, new_filename))
-        data = load_data(os.path.join(self.datadir, new_filename))
+        _, data = get_file_type(os.path.join(self.datadir, new_filename), raw_data=True)
         assert "instr" in data and data["instr"].lower() == "pca"
         assert "gti" in data
         assert "mjdref" in data
@@ -283,7 +283,7 @@ class TestReadEvents:
         )
         new_filename = "xte_gx_test_xte_pca_ev" + HEN_FILE_EXTENSION
         assert os.path.exists(os.path.join(self.datadir, new_filename))
-        data = load_data(os.path.join(self.datadir, new_filename))
+        _, data = get_file_type(os.path.join(self.datadir, new_filename), raw_data=True)
         assert "instr" in data and data["instr"].lower() == "pca"
         assert "gti" in data
         assert "mjdref" in data
@@ -293,7 +293,7 @@ class TestReadEvents:
         treat_event_file(self.fits_file, gti_split=True)
         new_filename = "monol_test_fake_xmm_epn_det01_gti000_ev" + HEN_FILE_EXTENSION
         assert os.path.exists(os.path.join(self.datadir, new_filename))
-        data = load_data(os.path.join(self.datadir, new_filename))
+        _, data = get_file_type(os.path.join(self.datadir, new_filename), raw_data=True)
         assert "instr" in data
         assert "gti" in data
         assert "mjdref" in data
@@ -302,7 +302,7 @@ class TestReadEvents:
         treat_event_file(self.fits_file, length_split=100)
         new_filename = "monol_test_fake_xmm_epn_det01_chunk000_ev" + HEN_FILE_EXTENSION
         assert os.path.exists(os.path.join(self.datadir, new_filename))
-        data = load_data(os.path.join(self.datadir, new_filename))
+        _, data = get_file_type(os.path.join(self.datadir, new_filename), raw_data=True)
         assert "instr" in data
         assert "gti" in data
         assert "mjdref" in data

@@ -17,16 +17,19 @@ which in turn depends on
 
 4. `Scipy <https://scipy.org/>`__;
 
-5. `Astropy <https://www.astropy.org/>`__
+5. `Astropy <https://www.astropy.org/>`__;
+
+6. `h5py <https://www.h5py.org/>`__ and `PyYAML <https://pyyaml.org/>`__, to save
+   products as HDF5 files.
 
 **Optional but recommended** dependencies are:
 
-6. the `netCDF 4 library <https://www.unidata.ucar.edu/software/netcdf/>`__ with its
-`python bindings <https://github.com/Unidata/netcdf4-python>`__;
-
 7. `Numba <https://numba.pydata.org>`__;
 
-8. `pint <https://github.com/nanograv/pint/>`__
+8. `pint <https://github.com/nanograv/pint/>`__;
+
+9. the `netCDF4 python bindings <https://github.com/Unidata/netcdf4-python>`__, only
+   to read the ``.nc`` files produced by HENDRICS before version 9.
 
 You should also
 have a working `HEASoft <https://heasarc.gsfc.nasa.gov/lheasoft/>`__
@@ -46,7 +49,7 @@ not have to be listed by hand:
 
     $ pip install "hendrics[recommended]"
 
-for ``numba`` and ``h5py``, or
+for ``numba``, or
 
 ::
 

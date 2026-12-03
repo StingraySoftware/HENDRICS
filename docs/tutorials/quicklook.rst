@@ -74,19 +74,16 @@ time. The load is divided among ``nproc`` processors, that work in
 parallel cutting down considerably the execution time. To split a single
 long observation over several processors, use ``HENparfspec``.
 
-For I/O, HENDRICS looks if the ``netCDF4`` library is installed. If it's
-found in the system, files will be saved in this format. Otherwise, the
-native Python ``pickle`` format format will be used. This format is
-*much* slower (It might take some minutes to load some files) and files
-will be bigger, but this possibility ensures portability. If you don't
-use netCDF4, you'll notice that file names will have the ``.p``
-extension instead of the ``.nc`` below. The rest is the same.
+HENDRICS saves its products as HDF5 files, with the ``.h5`` extension
+(see :ref:`file-format` for details). Files produced by HENDRICS before
+version 9 (``.nc`` or ``.p``) can still be read: ``.nc`` files need the
+optional ``netCDF4`` package.
 
 Loading event lists
 ~~~~~~~~~~~~~~~~~~~
 
 Starting from cleaned event files, we will first save them in
-``HENDRICS`` format (a ``pickle`` or ``netcdf4`` file). For example, I'm starting
+``HENDRICS`` format (an HDF5 file). For example, I'm starting
 from two event lists called ``002A.evt`` and ``002B.evt``, containing
 the cleaned event lists from a source observed with NuSTAR's ``FPMA``
 and ``FPMB`` respectively.
@@ -95,12 +92,11 @@ and ``FPMB`` respectively.
 
     $ HENreadevents 002A.evt 002B.evt
     Opening 002A.evt
-    Saving events and info to 002A_ev.nc
+    Saving events and info to 002A_ev.h5
     Opening 002B.evt
-    Saving events and info to 002B_ev.nc
+    Saving events and info to 002B_ev.h5
 
-This will create new files with a ``_ev.nc`` extension (``_ev.p`` if you
-don't use netCDF4), containing the event times and the energy *channel*
+This will create new files with a ``_ev.h5`` extension, containing the event times and the energy *channel*
 (e.g. ``PI``) of each event.
 
 For a few missions (_XMM_, _NuSTAR_, _NICER_), Stingray will automatically calculate the energy in keV corresponding to the energy channels, so that the step in ``HENcalibrate`` can be avoided (unless there is a specific reason not to trust the default calibration).
@@ -114,25 +110,25 @@ environment variable has been defined!
 
 ::
 
-    $ HENcalibrate 002A_ev.nc 002B_ev.nc
-    Loading file 002A_ev.nc...
+    $ HENcalibrate 002A_ev.h5 002B_ev.h5
+    Loading file 002A_ev.h5...
     Done.
     ###############ATTENTION!!#####################
 
     Rmf not specified. Using default NuSTAR rmf.
 
     ###############################################
-    Saving calibrated data to 002A_ev_calib.nc
-    Loading file 002B_ev.nc...
+    Saving calibrated data to 002A_ev_calib.h5
+    Loading file 002B_ev.h5...
     Done.
     ###############ATTENTION!!#####################
 
     Rmf not specified. Using default NuSTAR rmf.
 
     ###############################################
-    Saving calibrated data to 002B_ev_calib.nc
+    Saving calibrated data to 002B_ev_calib.h5
 
-This will create two new files with ``_ev_calib.nc`` suffix that will
+This will create two new files with ``_ev_calib.h5`` suffix that will
 contain energy information. Optionally, you can overwrite the original
 event lists.
 
@@ -155,19 +151,19 @@ each GTI.
 
 ::
 
-    $ HENlcurve 002A_ev.nc 002B_ev.nc -b -8 -e 3 30 --safe-interval 100 300
-    Loading file 002A_ev.nc...
+    $ HENlcurve 002A_ev.h5 002B_ev.h5 -b -8 -e 3 30 --safe-interval 100 300
+    Loading file 002A_ev.h5...
     Done.
-    Saving light curve to 002A_E3-30_lc.nc
-    Loading file 002B_ev.nc...
+    Saving light curve to 002A_E3-30_lc.h5
+    Loading file 002B_ev.h5...
     Done.
-    Saving light curve to 002B_E3-30_lc.nc
+    Saving light curve to 002B_E3-30_lc.h5
 
 To check the light curve that was produced, use the ``HENplot`` program:
 
 ::
 
-    $ HENplot 002A_E3-30_lc.nc
+    $ HENplot 002A_E3-30_lc.h5
 
 ``HENlcurve`` also accepts light curves in FITS and text format. FITS light curves
 should be produced by the ``lcurve`` FTOOL or similar, while the text light
@@ -196,13 +192,13 @@ multiple instruments or multiple energy or time ranges, we can use
 
 ::
 
-    $ HENscrunchlc 002A_E3-30_lc.nc 002B_E3-30_lc.nc -o 002scrunch_3-30_lc.nc
-    Loading file 002A_E3-30_lc.nc...
+    $ HENscrunchlc 002A_E3-30_lc.h5 002B_E3-30_lc.h5 -o 002scrunch_3-30_lc.h5
+    Loading file 002A_E3-30_lc.h5...
     Done.
-    Loading file 002B_E3-30_lc.nc...
+    Loading file 002B_E3-30_lc.h5...
     Done.
-    Saving joined light curve to out_lc.nc
-    Saving scrunched light curve to 002scrunch_3-30_lc.nc
+    Saving joined light curve to out_lc.h5
+    Saving scrunched light curve to 002scrunch_3-30_lc.h5
 
 This is only tested in \`\`safe'' situations (files are not too big and
 have consistent time and energy ranges), so it might give inconsistent
@@ -218,18 +214,18 @@ here, the default would be Leahy et al. 1983 normalization.
 
 ::
 
-    $ HENfspec 002A_E3-30_lc.nc 002B_E3-30_lc.nc -k CPDS -o cpds_002_3-30 --norm frac
+    $ HENfspec 002A_E3-30_lc.h5 002B_E3-30_lc.h5 -k CPDS -o cpds_002_3-30 --norm frac
     Beware! For cpds and derivatives, I assume that the files are
     ordered as follows: obs1_FPMA, obs1_FPMB, obs2_FPMA, obs2_FPMB...
-    Loading file 002A_E3-30_lc.nc...
-    Loading file 002B_E3-30_lc.nc...
-    Saving CPDS to ./cpds_002_3-30_0.nc
+    Loading file 002A_E3-30_lc.h5...
+    Loading file 002B_E3-30_lc.h5...
+    Saving CPDS to ./cpds_002_3-30_0.h5
 
 Note that it is possible to directly event lists to ``HENfspec``, instead of the pre-calculated light curve. In this case, one needs to also specify the bin time, and the command line changes to
 
 ::
 
-    $ HENfspec 002A_ev.nc 002B_ev.nc -k CPDS -o cpds_002 --norm frac -b -8
+    $ HENfspec 002A_ev.h5 002B_ev.h5 -k CPDS -o cpds_002 --norm frac -b -8
 
 Rebinning the spectrum
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -240,8 +236,8 @@ interpreted as a geometric binning.
 
 ::
 
-    $ HENrebin cpds_002_3-30_0.nc -r 0.03
-    Saving cpds to cpds_002_3-30_0_rebin0.03.nc
+    $ HENrebin cpds_002_3-30_0.h5 -r 0.03
+    Saving cpds to cpds_002_3-30_0_rebin0.03.h5
 
 Calculating the cospectrum and phase/time lags
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -259,7 +255,7 @@ give the command
 
 ::
 
-    $ HEN2xspec cpds_002_3-30_0_rebin0.03.nc --flx2xsp
+    $ HEN2xspec cpds_002_3-30_0_rebin0.03.h5 --flx2xsp
 
 Open and fit in XSpec!
 ~~~~~~~~~~~~~~~~~~~~~~
