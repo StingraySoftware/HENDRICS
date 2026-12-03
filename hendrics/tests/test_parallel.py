@@ -42,12 +42,13 @@ class TestParallel:
         )
 
     @pytest.mark.parametrize("method", test_cases)
-    def test_parallel_versions_on_small_file(self, method):
-        out_file = tempfile.NamedTemporaryFile(suffix=".hdf5", delete=False)
+    def test_parallel_versions_on_small_file(self, method, tmp_path):
+        # An open NamedTemporaryFile cannot be replaced on Windows
+        out_file = str(tmp_path / "out.hdf5")
         command = [
             self.fname_sorted,
             "-o",
-            out_file.name,
+            out_file,
             "-b",
             "0.1",
             "-f",
@@ -61,12 +62,13 @@ class TestParallel:
 
     @pytest.mark.parametrize("method", test_cases)
     @pytest.mark.parametrize("norm", ["leahy", "frac", "abs"])
-    def test_parallel_versions(self, method, norm):
-        out_file = tempfile.NamedTemporaryFile(suffix=".hdf5", delete=False)
+    def test_parallel_versions(self, method, norm, tmp_path):
+        # An open NamedTemporaryFile cannot be replaced on Windows
+        out_file = str(tmp_path / "out.hdf5")
         command = [
             self.fname,
             "-o",
-            out_file.name,
+            out_file,
             "-b",
             "0.1",
             "-f",
@@ -83,7 +85,7 @@ class TestParallel:
             if my_rank != 0:
                 return
 
-        pds = AveragedPowerspectrum.read(out_file.name)
+        pds = AveragedPowerspectrum.read(out_file)
         compare_pds = self.pds.to_norm(norm) if norm != "leahy" else self.pds
         assert pds.m == compare_pds.m
         assert np.allclose(pds.freq, compare_pds.freq)
@@ -97,17 +99,18 @@ class TestParallel:
         assert np.allclose(pds.unnorm_power, compare_pds.unnorm_power, rtol=1e-2)
         assert np.isclose(pds.nphots, compare_pds.nphots, rtol=1e-2)
 
-    def test_parallel_norm_rms_is_an_alias_for_frac(self):
+    def test_parallel_norm_rms_is_an_alias_for_frac(self, tmp_path):
         """``rms`` is advertised in the --norm help text.
 
         It used to be handed straight to stingray, which does not know it and
         raised ``ValueError: Unknown value for the norm``.
         """
-        out_file = tempfile.NamedTemporaryFile(suffix=".hdf5", delete=False)
+        # An open NamedTemporaryFile cannot be replaced on Windows
+        out_file = str(tmp_path / "out.hdf5")
         command = [
             self.fname,
             "-o",
-            out_file.name,
+            out_file,
             "-b",
             "0.1",
             "-f",
@@ -119,7 +122,7 @@ class TestParallel:
         ]
         main_parallel(command)
 
-        pds = AveragedPowerspectrum.read(out_file.name)
+        pds = AveragedPowerspectrum.read(out_file)
         assert pds.norm == "frac"
         assert np.allclose(pds.power, self.pds.to_norm("frac").power, rtol=1e-2)
 
