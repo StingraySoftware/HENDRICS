@@ -601,6 +601,18 @@ class TestIO:
         assert out["b"] is False
 
     @pytest.mark.skipif("not HAS_NETCDF")
+    def test_netcdf_one_element_array_stays_an_array(self):
+        """A one-element array is read back as an array, and a scalar as a scalar (issue 211)."""
+        fname = "bubu" + HEN_FILE_EXTENSION
+        save_as_netcdf([np.array([1.0]), 2.0], ["arr", "scal"], ["f8", "f8"], fname)
+        out = read_from_netcdf(fname)
+        assert out["arr"].shape == (1,)
+        assert np.ndim(out["scal"]) == 0
+
+        save_events(EventList(time=[1.0], gti=[[0, 5]], mjdref=55000.0), fname)
+        assert load_events(fname).time.shape == (1,)
+
+    @pytest.mark.skipif("not HAS_NETCDF")
     def test_read_from_netcdf_never_evaluates_strings(self, tmp_path):
         """A ``__bool__`` string that is not True/False is refused, never executed (issue 207)."""
         fname = "bubu" + HEN_FILE_EXTENSION
