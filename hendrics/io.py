@@ -388,7 +388,8 @@ def save_as_netcdf(vars, varnames, formats, fname):
             except TypeError:
                 unsized = True
 
-            if isinstance(v, Iterable) and formats[iv] != str and not unsized:
+            is_array = isinstance(v, Iterable) and formats[iv] != str and not unsized
+            if is_array:
                 dim = len(v)
                 dims[dimname] = dim
 
@@ -402,6 +403,10 @@ def save_as_netcdf(vars, varnames, formats, fname):
             for dimname, dimlen in dims.items():
                 rootgrp.createDimension(dimname, dimlen)
             vnc = rootgrp.createVariable(varnames[iv], formats[iv], dimspec)
+            if is_array:
+                # A one-element array is stored like a scalar. Mark it, so that
+                # it is read back as an array.
+                vnc.setncattr("hen_is_array", 1)
             try:
                 if formats[iv] == str:
                     vnc[0] = v
@@ -433,7 +438,7 @@ def read_from_netcdf(fname):
                 arr.imag = values["imag"]
                 values = arr
 
-            if dum.dtype == str or dum.size == 1:
+            if dum.dtype == str or (dum.size == 1 and "hen_is_array" not in dum.ncattrs()):
                 to_save = values[0]
             else:
                 to_save = values
