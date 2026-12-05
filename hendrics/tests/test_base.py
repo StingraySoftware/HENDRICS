@@ -18,6 +18,7 @@ from hendrics.base import (
     hist3d_numba_seq,
     hist3d_numba_seq_weight,
     histnd_numba_seq,
+    memmapped_arange,
     normalize_dyn_profile,
 )
 from hendrics.tests import _dummy_par
@@ -151,6 +152,12 @@ def test_hist2d_numba_does_not_copy_inputs(use_weights):
         tracemalloc.stop()
     assert np.allclose(result, expected)
     assert peak < x.nbytes / 2, peak
+
+
+@pytest.mark.parametrize("args", [(1, 2, 0.25), (0, 10, 3), (5, 0, -1), (-1, 1, 0.5)])
+def test_memmapped_arange_matches_arange_when_memory_mapped(args):
+    """The memory-mapped branch gives the same array as ``np.arange``."""
+    assert np.allclose(memmapped_arange(*args, nbin_threshold=1), np.arange(*args))
 
 
 def test_deorbit_badpar():
