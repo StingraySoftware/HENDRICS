@@ -1259,7 +1259,7 @@ def memmapped_arange(i0, i1, istep, fname=None, nbin_threshold=10**7, dtype=floa
     >>> assert np.allclose(np.arange(i0, i1, istep), memmapped_arange(i0, i1, istep))
     """
     chunklen = 10**6
-    Nbins = int((i1 - i0) / istep)
+    Nbins = int(np.ceil((i1 - i0) / istep))
     if Nbins < nbin_threshold:
         return np.arange(i0, i1, istep)
     if fname is None:
@@ -1269,7 +1269,7 @@ def memmapped_arange(i0, i1, istep, fname=None, nbin_threshold=10**7, dtype=floa
 
     for start in range(0, Nbins, chunklen):
         stop = min(start + chunklen, Nbins)
-        hist_arr[start:stop] = np.arange(start, stop) * istep
+        hist_arr[start:stop] = i0 + np.arange(start, stop) * istep
 
     return hist_arr
 

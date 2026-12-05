@@ -1,0 +1,1 @@
+``memmapped_arange`` now returns the same values as ``numpy.arange`` also when it uses a memory-mapped array: it used to ignore the start value and could drop the last point.
