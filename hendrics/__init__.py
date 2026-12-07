@@ -9,16 +9,17 @@ try:
 except ImportError:
     __version__ = ""
 
-# Workaround: import netCDF4 before everything else. This loads the HDF5
-# library that netCDF4 uses and not something else.
+# Workaround: if the optional netCDF4 is installed (to read old .nc products),
+# import it before everything else. This loads the HDF5 library that netCDF4 uses
+# and not something else.
 try:
     import netCDF4 as nc
 
-    HEN_FILE_EXTENSION = ".nc"
     HAS_NETCDF = True
 except ImportError:
-    HEN_FILE_EXTENSION = ".p"
     HAS_NETCDF = False
+
+HEN_FILE_EXTENSION = ".h5"
 
 import warnings
 

@@ -8,13 +8,10 @@ try:
         float64,
         int32,
         int64,
-        jit,
         njit,
         prange,
-        types,
         vectorize,
     )
-    from numba.extending import overload_method
 
     HAS_NUMBA = True
 except ImportError:
@@ -39,8 +36,6 @@ except ImportError:
             return true_decorator(args[0])
 
         return true_decorator
-
-    jit = njit
 
     def prange(*args):
         """Dummy decorator in case jit cannot be imported."""

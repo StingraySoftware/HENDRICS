@@ -131,15 +131,133 @@ class TestIO:
         assert np.allclose(struct["c"], struct2["c"])
         assert np.allclose(struct["d"], struct2["d"])
 
-    def test_save_dict_data_bad(self):
+    def test_default_format_is_hdf5(self):
+        """New HENDRICS products are HDF5 files."""
+        import hendrics
+
+        assert HEN_FILE_EXTENSION == hendrics.HEN_FILE_EXTENSION == ".h5"
+
+    @pytest.mark.parametrize("ext", [".h5", ".hdf5"])
+    def test_save_dict_data_hdf5(self, ext, tmp_path):
+        """Dictionaries (e.g. GTI files, search results) round-trip through HDF5, long doubles included."""
         struct = {
-            "a": 0.1,
-            "b": np.longdouble("123.4567890123456789"),
-            "c": np.longdouble([[-0.5, 3.5]]),
-            "d": 1,
+            "__sr__class__type__": "gti",
+            "gti": np.longdouble("3e8") + np.longdouble([[0.1, 3.5], [10.25, 20.75]]),
+            "pepoch": np.longdouble("55197.000766018518518519"),
+            "stat": np.arange(12.0).reshape(3, 4),
+            "freq": np.arange(4.0),
+            "label": "Z2n",
+            "nothing": None,
+            "peaks": [1.0, 2.0],
+            "n": 3,
         }
-        with pytest.raises(ValueError, match="Unrecognized data"):
-            save_data(struct, "bubu.hdf5")
+        fname = str(tmp_path / ("dict" + ext))
+        save_data(struct, fname)
+        back = load_data(fname)
+        assert np.array_equal(back["gti"], struct["gti"])
+        assert back["pepoch"] == struct["pepoch"]
+        assert np.array_equal(back["stat"], struct["stat"])
+        assert np.array_equal(back["freq"], struct["freq"])
+        assert back["label"] == "Z2n" and back["nothing"] is None and back["n"] == 3
+        assert list(back["peaks"]) == [1.0, 2.0]
+        assert back["__sr__class__type__"] == "gti"
+
+    def test_hdf5_file_holds_no_long_double(self, tmp_path):
+        """No value in a HENDRICS HDF5 file is wider than float64, so that any machine can read it."""
+        from astropy.table import Table
+
+        fname = str(tmp_path / "dict.h5")
+        save_data(
+            {
+                "__sr__class__type__": "gti",
+                "gti": np.longdouble([[3e8, 3.1e8]]),
+                "x": np.longdouble(1) / 3,
+            },
+            fname,
+        )
+        raw = Table.read(fname)
+        for value in [raw[c] for c in raw.colnames] + list(raw.meta.values()):
+            dtype = np.asarray(value).dtype
+            assert dtype.itemsize <= {"f": 8, "c": 16}.get(dtype.kind, np.inf)
+
+    def test_raw_hdf5_events_have_absolute_times(self, tmp_path):
+        """Reading a Stingray HDF5 file as a raw table gives absolute times, not offsets from ``mean_time``."""
+        times = np.longdouble("3e8") + np.longdouble([0.1, 2.5, 3.75])
+        fname = str(tmp_path / "ev.h5")
+        save_events(EventList(times, gti=[[times[0] - 1, times[-1] + 1]]), fname)
+        ftype, contents = get_file_type(fname, raw_data=True)
+        assert ftype == "events"
+        assert np.array_equal(contents["time"], times)
+
+    def test_load_events_sorts_times(self, tmp_path):
+        """Events come back time-ordered, as from the old NetCDF files (some event files are not)."""
+        events = EventList(skip_checks=True)
+        events.time = np.array([3.0, 1.0, 2.0])
+        events.pi = np.array([30, 10, 20])
+        events.gti = np.array([[0.0, 4.0]])
+        fname = str(tmp_path / "ev.h5")
+        save_events(events, fname)
+        back = load_events(fname)
+        assert np.array_equal(back.time, [1.0, 2.0, 3.0])
+        assert np.array_equal(back.pi, [10, 20, 30])
+
+    def test_save_empty_gti_hdf5(self, tmp_path):
+        """A GTI file with no intervals can be saved and read back."""
+        fname = str(tmp_path / "gti.h5")
+        save_data({"__sr__class__type__": "gti", "gti": np.zeros((0, 2))}, fname)
+        assert load_data(fname)["gti"].shape == (0, 2)
+
+    def test_load_events_fills_missing_names(self, tmp_path):
+        """Events without mission or instrument get empty strings, as from the old NetCDF files."""
+        fname = str(tmp_path / "ev.h5")
+        save_events(EventList([1.0, 2.0, 3.0]), fname)
+        back = load_events(fname)
+        assert back.mission == back.instr == ""
+
+    def test_lcurve_hdf5_keeps_all_attributes(self, tmp_path):
+        """Light curves keep the attributes that Stingray's own writer drops, such as the header."""
+        lc = Lightcurve(np.arange(3e8, 3e8 + 10), np.ones(10), dt=1, skip_checks=True)
+        lc.header = "SIMPLE  =                    T"
+        lc.mission = "nustar"
+        fname = str(tmp_path / "lc.h5")
+        save_lcurve(lc, fname)
+        back = load_lcurve(fname)
+        assert back.header == lc.header and back.mission == "nustar"
+        assert np.array_equal(back.time, lc.time)
+
+    def test_load_events_from_lcurve_hdf5(self, tmp_path):
+        """A light curve file can be loaded as events, as from the old NetCDF files."""
+        lc = Lightcurve(np.arange(3e8, 3e8 + 10), np.ones(10), dt=1, skip_checks=True)
+        fname = str(tmp_path / "lc.h5")
+        save_lcurve(lc, fname)
+        assert np.array_equal(load_events(fname).time, lc.time)
+
+    def test_pds_hdf5_keeps_class_and_none_attributes(self, tmp_path):
+        """Spectra keep their class and the attributes set to None (Stingray's writer skips both)."""
+        cs = Crossspectrum()
+        cs.freq = np.arange(1.0, 5.0)
+        cs.power = np.arange(4.0)
+        cs.variance = None
+        fname = str(tmp_path / "cs.h5")
+        save_pds(cs, fname, no_auxil=True)
+        back = load_pds(fname)
+        assert type(back) is Crossspectrum
+        assert back.variance is None
+
+    def test_load_pickle_warns(self, tmp_path):
+        """Loading a pickle file warns that pickle files can run code."""
+        fname = str(tmp_path / "dict.p")
+        save_data({"a": 1}, fname)
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            load_data(fname)
+
+    def test_load_nc_without_netcdf4(self, tmp_path, monkeypatch):
+        """Old NetCDF files need the optional netCDF4 package: say so clearly."""
+        import hendrics.io
+
+        monkeypatch.setattr(hendrics.io, "HAS_NETCDF", False)
+        with pytest.raises(ImportError, match="netCDF4"):
+            load_data(str(tmp_path / "old.nc"))
 
     @pytest.mark.parametrize("fmt", [".ecsv", ".hdf5"])
     def test_save_data(self, fmt):
@@ -416,7 +534,7 @@ class TestIO:
         assert not hasattr(pds2, "subcs")
 
     def test_load_pds_fails(self):
-        pds = EventList()
+        pds = EventList([1.0, 2.0, 3.0])
         save_events(pds, self.dum)
         with pytest.raises(ValueError, match="Unrecognized data"):
             load_pds(self.dum)
@@ -546,8 +664,8 @@ class TestIO:
                 dtype=np.clongdouble,
             )
 
-        save_data({"val": val}, "bubu" + HEN_FILE_EXTENSION)
-        out = np.asarray(load_data("bubu" + HEN_FILE_EXTENSION)["val"], dtype=np.clongdouble)
+        save_data({"val": val}, "bubu.nc")
+        out = np.asarray(load_data("bubu.nc")["val"], dtype=np.clongdouble)
 
         assert out.dtype == np.dtype(np.clongdouble)
         assert np.shape(out) == np.shape(val)
@@ -670,7 +788,8 @@ class TestIOModel:
 
     def test_save_and_load_Astropy_model(self):
         save_model(self.model, "bubu_model.p")
-        b, kind, _ = load_model("bubu_model.p")
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            b, kind, _ = load_model("bubu_model.p")
         assert kind == "Astropy"
         assert isinstance(b, Model)
         assert np.all(self.model.parameters == b.parameters)

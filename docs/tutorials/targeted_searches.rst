@@ -20,14 +20,14 @@ candidate a number of trials that depends on how far it landed from it:
 
 ::
 
-    $ HENzsearch events_ev.nc -f 0.7 -F 0.8 --fast \
+    $ HENzsearch events_ev.h5 -f 0.7 -F 0.8 --fast \
         --known-freq 0.728 --known-fdot -4.45e-11 --known-pepoch 56682
 
 The solution is extrapolated to the reference epoch of this observation before
 anything is compared, so the epochs may be years apart. Equivalently, the
 solution can come from a parameter file::
 
-    $ HENzsearch events_ev.nc -f 0.7 -F 0.8 --fast --known-par pulsar.par
+    $ HENzsearch events_ev.h5 -f 0.7 -F 0.8 --fast --known-par pulsar.par
 
 which reads ``F0``, ``F1``, ``F2`` and ``PEPOCH``.
 
@@ -113,7 +113,7 @@ it as a detection far too often.
 If the local fdot really is predictable -- a well timed isolated pulsar, a
 reference epoch close to the observation, no glitch in between -- say so::
 
-    $ HENzsearch events_ev.nc -f 0.7 -F 0.8 --fast \
+    $ HENzsearch events_ev.h5 -f 0.7 -F 0.8 --fast \
         --known-freq 0.728 --known-fdot -4.45e-11 --known-pepoch 56682 \
         --local-fdot-err 1e-14
 
@@ -140,7 +140,7 @@ distance from it has a side effect: a noise peak that happens to fall right on
 the predicted frequency pays the smallest charge there is, however imprecise the
 prediction was. When the uncertainty on the solution is known, give it::
 
-    $ HENzsearch events_ev.nc -f 0.7 -F 0.8 --fast \
+    $ HENzsearch events_ev.h5 -f 0.7 -F 0.8 --fast \
         --known-freq 0.728 --known-fdot -4.45e-11 --known-pepoch 56682 \
         --known-freq-err 1e-6 --known-fdot-err 1e-15
 

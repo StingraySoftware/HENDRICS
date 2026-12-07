@@ -1,0 +1,1 @@
+HENDRICS products are now HDF5 files (``.h5``), readable on any machine, including those without extended precision (e.g. Apple Silicon); ``h5py`` and ``pyyaml`` are now required, ``netCDF4`` is optional and only needed for old ``.nc`` files. Loading pickle files (``.p``, including best-fit models) now warns that they can run arbitrary code.
