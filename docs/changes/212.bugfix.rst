@@ -1,0 +1,1 @@
+Single-element arrays (for example an event list with one event, or a light curve with one bin) are read back from NetCDF files as arrays instead of scalars.
