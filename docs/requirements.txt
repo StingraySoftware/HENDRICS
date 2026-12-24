@@ -1,2 +1,2 @@
-# Stingray 3.0 is not on PyPI yet. When it is, remove this file and its mentions in .readthedocs.yaml and .github/workflows/ci_test.yml.
+# Stingray 3.0 is not on PyPI yet. Remove this file, and its line in .readthedocs.yaml, when it is.
 stingray @ git+https://github.com/StingraySoftware/stingray.git
