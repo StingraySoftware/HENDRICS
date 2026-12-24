@@ -76,7 +76,7 @@ long observation over several processors, use ``HENparfspec``.
 
 HENDRICS saves its products as HDF5 files, with the ``.h5`` extension
 (see :ref:`file-format` for details). Files produced by HENDRICS before
-version 9 (``.nc`` or ``.p``) can still be read: ``.nc`` files need the
+version 8.6 (``.nc`` or ``.p``) can still be read: ``.nc`` files need the
 optional ``netCDF4`` package.
 
 Loading event lists

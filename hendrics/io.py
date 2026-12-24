@@ -1005,7 +1005,7 @@ def _check_netcdf():
     """Raise a clear error if the optional netCDF4 package is missing."""
     if not HAS_NETCDF:
         raise ImportError(
-            "Reading or writing .nc files (the HENDRICS format before version 9) needs "
+            "Reading or writing .nc files (the HENDRICS format before version 8.6) needs "
             "the optional netCDF4 package: pip install netCDF4"
         )
 
