@@ -1,3 +1,12 @@
+v8.6.1 (2026-12-24)
+-------------------
+
+Bug Fixes
+^^^^^^^^^
+
+- ``HENlcurve --fits-input`` now uses the error bars in the file to calculate the noise in the light curve. Before, it ignored them and calculated the noise from the counts. In light curves with the background subtracted, this gave power spectra with too much noise. If you analyzed light curves of this kind, please convert the FITS files again. Also, files with empty bins inside the good time intervals can now be converted. (`#223 <https://github.com/StingraySoftware/hendrics/pull/223>`__)
+
+
 v8.6 (2026-12-24)
 -----------------
 
