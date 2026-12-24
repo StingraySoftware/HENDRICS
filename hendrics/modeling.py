@@ -1,4 +1,3 @@
-import copy
 import os
 
 import numpy as np
@@ -74,10 +73,9 @@ def main_model(args=None):
                 local_good = (spectrum.freq >= f0) & (spectrum.freq < f1)
                 good[local_good] = True
 
-            spectrum_filt = copy.copy(spectrum)
-            spectrum_filt.power = spectrum.power[good]
-            spectrum_filt.freq = spectrum.freq[good]
-            spectrum_filt.power_err = spectrum.power_err[good]
+            # This filters all arrays, including the number of averaged powers ``m``,
+            # that is different in each bin if the spectrum is rebinned logarithmically
+            spectrum_filt = spectrum.apply_mask(good)
 
         priors = None
         max_post = False

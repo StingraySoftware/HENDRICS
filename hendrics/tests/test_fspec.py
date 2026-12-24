@@ -14,6 +14,7 @@ import stingray
 from stingray import EventList
 
 from astropy import log
+from astropy.modeling import models
 from hendrics import (
     base,
     fspec,
@@ -42,6 +43,27 @@ HEN_FILE_EXTENSION = io.HEN_FILE_EXTENSION
 
 log.setLevel("DEBUG")
 # log.basicConfig(filename='HEN.log', level=log.DEBUG, filemode='w')
+
+
+def test_model_frequency_interval_in_log_rebinned_pds(tmp_path):
+    """Fitting a frequency interval works when each bin averages a different number of powers.
+
+    The white noise level of a Leahy-normalized spectrum is 2.
+    """
+    rng = np.random.default_rng(1234)
+    events = EventList(np.sort(rng.uniform(0, 1000, 20000)), gti=[[0, 1000]], mjdref=55000)
+    pds = stingray.AveragedPowerspectrum(
+        events, segment_size=10, dt=0.01, norm="leahy", silent=True
+    ).rebin_log(0.05)
+    pdsfile = str(tmp_path / ("log_pds" + HEN_FILE_EXTENSION))
+    io.save_pds(pds, pdsfile)
+    modelfile = str(tmp_path / "model.p")
+    io.save_model(models.Const1D(3.0), modelfile)
+
+    modeling.main_model([pdsfile, "-m", modelfile, "--frequency-interval", "1", "10"])
+
+    model, _, _ = io.load_model(str(tmp_path / "log_pds_bestfit.p"))
+    assert np.isclose(model.amplitude.value, 2, atol=0.1)
 
 
 def test_pds_fails_noclobber_exists():
