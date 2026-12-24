@@ -1,0 +1,188 @@
+name: Publish to PyPI
+
+# Publishing a GitHub release uploads the package to PyPI through "trusted
+# publishing": PyPI accepts uploads only from this workflow, which proves its
+# identity with a short-lived token issued by GitHub. No PyPI password or API
+# token is stored anywhere. See https://docs.pypi.org/trusted-publishers/
+#
+# The changelog is compiled here from the fragments in docs/changes/, so the
+# released package always carries it. If a maintainer has already compiled it,
+# there are no fragments left, and it is used as it is. After a successful
+# upload, the last job opens a pull request that brings the compiled changelog
+# to main and deletes the fragments it used.
+#
+# Pull requests that touch the packaging run only the build job, so a broken
+# build is found before release day.
+#
+# Adapted from the release workflow of Stingray.
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - pyproject.toml
+      - MANIFEST.in
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  # Building is kept apart from publishing so that the build steps never run
+  # with the permission to upload.
+  build:
+    name: Build the package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # setuptools_scm reads the version from the git tags, so it needs the
+          # full history.
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Compile the changelog
+        env:
+          # On pull requests there is no tag; a placeholder still checks that
+          # every fragment compiles.
+          TAG: ${{ github.event.release.tag_name || 'v0.0.0.dev0' }}
+        run: |
+          python -m pip install --upgrade towncrier
+          # The fragments are called <number>.<type>.rst. README.rst is not one.
+          if compgen -G "docs/changes/*.*.rst" > /dev/null; then
+            towncrier build --yes --version "${TAG#v}"
+          elif [ "$GITHUB_EVENT_NAME" = "release" ] && ! grep -qF "$TAG (" CHANGELOG.rst; then
+            echo "::error::There are no changelog fragments, and CHANGELOG.rst has no section for $TAG."
+            exit 1
+          else
+            echo "No changelog fragments: CHANGELOG.rst is used as it is."
+          fi
+
+      - name: Build and check the distributions
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python -m pip install --upgrade build twine
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            # towncrier may have just modified the checkout, and setuptools_scm
+            # would turn that into a version like 9.0.1.dev0+gabc123.d20270113,
+            # which PyPI refuses. Take the version from the tag instead.
+            export SETUPTOOLS_SCM_PRETEND_VERSION="${TAG#v}"
+          fi
+          python -m build
+          python -m twine check --strict dist/*
+          echo "Generated files:"
+          ls -lh dist/
+
+      - name: Store the distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-package-distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    if: github.repository == 'StingraySoftware/HENDRICS' && github.event_name == 'release'
+    needs: [build]
+    runs-on: ubuntu-latest
+    # PyPI trusts uploads only from this workflow running in this environment,
+    # which waits for the approval of a maintainer.
+    environment:
+      name: pypi
+      url: https://pypi.org/p/hendrics
+    permissions:
+      id-token: write  # needed to obtain the short-lived token for PyPI
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  # Bring the compiled changelog back to main and, for a release made from
+  # another branch (e.g. a v8.6.x maintenance branch), to that branch too.
+  # Without this, the fragments would stay in docs/changes/ and appear again in
+  # the next release. Pre-releases (e.g. v9.0rc1) are skipped, so that the final
+  # release still finds its fragments.
+  # Needs "Allow GitHub Actions to create and approve pull requests" in the
+  # repository settings (Settings > Actions > General).
+  changelog-pr:
+    name: Open the changelog pull requests
+    if: >-
+      github.repository == 'StingraySoftware/HENDRICS'
+      && github.event_name == 'release'
+      && !github.event.release.prerelease
+    needs: [publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # push the changelog branches
+      pull-requests: write  # open the pull requests
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # all branches and tags
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Compile the changelog and open the pull requests
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          # The branch the release was made from; it can also be a commit hash.
+          TARGET: ${{ github.event.release.target_commitish }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m pip install --upgrade towncrier
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          bases="main"
+          if [ "$TARGET" != main ] && git show-ref --verify --quiet "refs/remotes/origin/$TARGET"; then
+            bases="main $TARGET"
+          fi
+
+          for base in $bases; do
+            git switch --quiet --detach "origin/$base"
+            # Fragments that are not in the release belong to the next one:
+            # set them aside while towncrier runs.
+            later="$(mktemp -d)"
+            for f in docs/changes/*.*.rst; do
+              [ -e "$f" ] || continue
+              git cat-file -e "$TAG:$f" 2>/dev/null || mv "$f" "$later/"
+            done
+            released=no
+            if compgen -G "docs/changes/*.*.rst" > /dev/null; then
+              released=yes
+              towncrier build --yes --version "${TAG#v}"
+            fi
+            if compgen -G "$later/*" > /dev/null; then
+              mv "$later"/* docs/changes/
+            fi
+            if [ "$released" = no ]; then
+              echo "$base has no fragments of $TAG: there is nothing to do."
+              continue
+            fi
+
+            branch="changelog-$TAG-$base"
+            git switch --quiet -c "$branch"
+            git add CHANGELOG.rst docs/changes
+            git commit --quiet -m "Compile the changelog for $TAG"
+            git push origin "$branch"
+            gh pr create --base "$base" --head "$branch" \
+              --title "Changelog for $TAG ($base)" \
+              --label no-changelog-entry-needed \
+              --body "Compiled by the release workflow from the fragments released in $TAG. Merging it removes those fragments from docs/changes/ on $base."
+          done
