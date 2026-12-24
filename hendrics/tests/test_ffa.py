@@ -1,58 +1,36 @@
 import numpy as np
-from stingray.events import EventList
-from stingray.lightcurve import Lightcurve
+import pytest
 
 from hendrics.efsearch import fit, search_with_ffa
 from hendrics.ffa import ffa_search
 
 
-# @pytest.mark.skipif('not HAS_NUMBA')
-def test_ffa():
+@pytest.mark.parametrize(
+    ("pmin", "bins_per_period", "length"),
+    [
+        (0.0095, 256, 1),  # periods close to the true one
+        (0.002789345, 128, 5),  # a wide range: the light curve is rebinned during the search
+    ],
+)
+def test_ffa_finds_the_period(pmin, bins_per_period, length):
+    """The highest peak of the search, and the fit starting from it, give the simulated period.
+
+    The error is measured in units of 1 / length, the width of the peak in frequency.
+    """
     period = 0.01
-    pmin = 0.0095
-    pmax = 0.0105
-    dt = 10 ** int(np.log10(period)) / 256
-    length = 1
+    dt = period / bins_per_period
     times = np.arange(0, length, dt)
+    rng = np.random.default_rng(1234)
+    counts = rng.poisson(10 + np.cos(2 * np.pi * times / period))
 
-    flux = 10 + np.cos(2 * np.pi * times / period)
-
-    lc_cont = Lightcurve(times, flux, err_dist="gauss")
-
-    ev = EventList()
-    ev.simulate_times(lc_cont)
-    lc = Lightcurve.make_lightcurve(ev.time, dt=dt, tstart=0, tseg=length)
-
-    per, st = ffa_search(lc.counts, dt, pmin, pmax)
+    per, st = ffa_search(counts, dt, pmin, 0.0105)
     #  fit_sinc wants frequencies, not periods
-    model = fit(1 / per[::-1], st[::-1], 1 / period, obs_length=10)
-    assert np.isclose(1 / model.mean, period, atol=1e-6)
+    freqs, stats = 1 / per[::-1], st[::-1]
+    peak = freqs[np.argmax(stats)]
+    model = fit(freqs, stats, peak, obs_length=length)
 
-
-# @pytest.mark.skipif('not HAS_NUMBA')
-def test_ffa_large_intv():
-    period = 0.01
-    pmin = 0.002789345
-    pmax = 0.0105
-    dt = 10 ** int(np.log10(0.002789345)) / 20
-    length = 5
-    times = np.arange(0, length, dt)
-
-    flux = 10 + np.cos(2 * np.pi * times / period)
-
-    lc_cont = Lightcurve(times, flux, err_dist="gauss")
-
-    ev = EventList()
-    ev.simulate_times(lc_cont)
-    lc = Lightcurve.make_lightcurve(ev.time, dt=dt, tstart=0, tseg=length)
-
-    per, st = ffa_search(lc.counts, dt, pmin, pmax)
-    #  fit_sinc wants frequencies, not periods
-    model = fit(1 / per[::-1], st[::-1], 1 / period, obs_length=10)
-    assert np.isclose(1 / model.mean, period, atol=1e-6)
-
-
-# @pytest.mark.skipif('not HAS_NUMBA')
+    assert np.abs(peak - 1 / period) < 0.2 / length
+    assert np.abs(model.mean - 1 / period) < 0.2 / length
 
 
 def test_ffa_vs_folding_search():

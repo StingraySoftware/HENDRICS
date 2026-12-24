@@ -798,7 +798,7 @@ photons and to their weights.
 File format
 -----------
 
-Since version 9, HENDRICS saves its products (event lists, light curves,
+Since version 8.6, HENDRICS saves its products (event lists, light curves,
 spectra, searches, GTIs) as HDF5 files, with the ``.h5`` extension, through
 Astropy tables. HDF5 is a standard binary format for scientific data: files are
 as small as the data they contain, fast to read, and any HDF5 tool (``h5dump``,

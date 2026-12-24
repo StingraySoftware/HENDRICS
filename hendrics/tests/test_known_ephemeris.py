@@ -13,6 +13,7 @@ from hendrics.known_ephemeris import (
     accel_calibrated_ntrial,
     accel_single_trial_probability,
     best_candidate_ntrial,
+    create_responses,
     effective_ntrial,
     ephemeris_from_parfile,
     extrapolate_ephemeris,
@@ -394,12 +395,12 @@ class TestInterbinStatistics:
     @staticmethod
     def _half_bin_powers(z, n=2**19, seed=42):
         """Interbinned powers of pure noise, after correcting for acceleration z."""
-        from stingray.pulse.accelsearch import _create_responses, convolve, interbin_fft
+        from stingray.pulse.accelsearch import convolve, interbin_fft
 
         rng = np.random.default_rng(seed)
         # Leahy-normalized white noise: its powers are chi^2 with 2 d.o.f.
         spectrum = rng.normal(size=n) + 1j * rng.normal(size=n)
-        (response,) = _create_responses([z])
+        (response,) = create_responses([z])
         if np.size(response) > 1:
             spectrum = convolve(spectrum, response)
         # Stay away from the edges of the convolution
