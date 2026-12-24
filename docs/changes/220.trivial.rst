@@ -1,1 +1,0 @@
-A new push to a pull request now cancels the automatic tests that are still running for the previous push.

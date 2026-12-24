@@ -1,1 +1,0 @@
-``HENsplitevents --split-at-mjd`` no longer loses the last event.

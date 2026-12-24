@@ -1,2 +1,0 @@
-``search_with_ffa`` failed with an ``AttributeError`` when ``t0`` and ``t1``
-were given as plain Python floats. It now accepts them, as well as NumPy numbers.

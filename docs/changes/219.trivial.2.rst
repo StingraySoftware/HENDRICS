@@ -1,1 +1,0 @@
-Use the new public names of two Stingray functions when they exist, so that the development version of Stingray gives no deprecation warnings. Older versions still work.
