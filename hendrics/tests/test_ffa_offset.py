@@ -52,3 +52,17 @@ def test_ffa_whole_bin_period_is_exact():
     labels, stats = ffa(counts, 17, z_n_n=1)
     assert labels[0] == 17.0
     assert labels[np.argmax(stats)] == 17.0
+
+
+def test_search_with_ffa_accepts_python_floats():
+    """search_with_ffa must accept t0 and t1 given as plain Python floats.
+
+    Before the fix, the length was computed with ``.astype``, which only NumPy
+    numbers have, so explicit Python float bounds raised an AttributeError.
+    """
+    from hendrics.efsearch import search_with_ffa
+
+    times = np.sort(np.random.default_rng(1).uniform(0, 20, 500))
+    freqs, stats, _, length = search_with_ffa(times, 9.0, 11.0, nbin=16, t0=0.0, t1=20.0)
+    assert np.isclose(length, 20.0)
+    assert freqs.size == stats.size > 0

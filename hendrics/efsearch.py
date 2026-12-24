@@ -1383,7 +1383,7 @@ def search_with_ffa(times, f0, f1, nbin=16, n=1, t0=None, t1=None, use_gpu=False
     if t1 is None:
         t1 = times[-1]
 
-    length = (t1 - t0).astype(np.double)
+    length = float(t1 - t0)
 
     p0 = 1 / f1
     p1 = 1 / f0
