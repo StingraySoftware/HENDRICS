@@ -1,7 +1,0 @@
-The fast folding algorithm (``HENzsearch --ffa``, ``search_with_ffa``) put its
-peak at a slightly wrong frequency, and the error grew with the length of the
-data. For 16 bins per period, it was about 9/T away from the true frequency
-after 10,000 cycles (a 1000 s observation of a 0.1 s period), where T is the
-length of the data. The algorithm now adds an empirical correction to the
-period of each trial, which reduces the error about 30-fold. See the "fast
-folding algorithm" section of the technical details for what is left.

@@ -1,1 +1,0 @@
-``HENlcurve --weight-on`` now calculates the correct error bars, the square root of the sum of the squared weights in each bin. They were wrong by large factors in both directions, and so was the noise level of the power spectra. Energy and PI selections now also apply to the weights: before, photons got the weights of other photons.

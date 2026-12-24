@@ -1,1 +1,0 @@
-``HENmodel --frequency-interval`` works with logarithmically rebinned spectra, where each bin averages a different number of powers.
