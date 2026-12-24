@@ -1,0 +1,1 @@
+``HENvarenergy --covariance`` no longer crashes on computers with extended-precision numbers (Linux and Intel processors).

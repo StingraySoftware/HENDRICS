@@ -216,7 +216,8 @@ def main(args=None):
 
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
-    args.bintime = np.longdouble(interpret_bintime(args.bintime))
+    # Not a long double: Stingray's compiled functions only accept double precision
+    args.bintime = float(interpret_bintime(args.bintime))
 
     if args.debug:
         args.loglevel = "DEBUG"
