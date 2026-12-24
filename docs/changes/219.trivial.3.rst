@@ -1,0 +1,1 @@
+Import the Numba tools (``njit``, ``prange``, ``vectorize``) from Stingray and remove ``hendrics.compat``.

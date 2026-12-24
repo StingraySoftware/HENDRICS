@@ -23,11 +23,9 @@ HEN_FILE_EXTENSION = ".h5"
 
 import warnings
 
-import stingray
-
 warnings.filterwarnings("ignore", message=".*Errorbars on cross.*")
 
-from .compat import (
+from stingray.utils import (
     HAS_NUMBA,
     float32,
     float64,

@@ -153,7 +153,6 @@ namespaces = false
     "*.evt",
     "*.rmf",
 ]
-"hendrics.compat" = ["datasets/*"]
 "hendrics.tests" = ["data/*"]
 
 [tool.setuptools_scm]
@@ -266,7 +265,6 @@ filterwarnings = [
         omit = [
             "hendrics/conftest.py",
             "hendrics/tests/*",
-            "hendrics/compat/*",
             "hendrics/*/tests/*",
             "hendrics/extern/*",
             "hendrics/_version*",
@@ -304,7 +302,6 @@ exclude=[
     "docs/conf.py",
     "docs/scripts/cli.rst",
     "__init__.py",
-    "compatibility.py",
 ]
 lint.ignore = [  # NOTE: non-permanent exclusions should be added to `.ruff.toml` instead.
 
