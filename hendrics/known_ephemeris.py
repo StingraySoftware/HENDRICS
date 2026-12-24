@@ -564,9 +564,10 @@ def accel_calibrated_ntrial(n_freq, *, zmax, delta_z, interbin):
     """Calibrated number of independent trials of an accelerated search.
 
     ``stingray.pulse.accelsearch`` searches ``n_freq`` Fourier bins for each of
-    the z rows ``np.arange(-zmax, zmax, delta_z)``. Neighbouring z rows are
-    correlated, while interbinning adds an in-between bin for each pair of
-    Fourier bins. Monte Carlo simulations of pure noise (see
+    the z rows ``stingray.pulse.accelsearch.zvalues(zmax, delta_z)``: from
+    ``-zmax`` to ``zmax``, both included. Neighbouring z rows are correlated,
+    while interbinning adds an in-between bin for each pair of Fourier bins.
+    Monte Carlo simulations of pure noise (see
     ``notebooks/trials_calibration.py`` and the technical details in the
     documentation) give the number of independent trials per frequency bin
     per z row:
@@ -604,17 +605,19 @@ def accel_calibrated_ntrial(n_freq, *, zmax, delta_z, interbin):
 
     Examples
     --------
-    >>> # 20 z rows, 0.9 trials per frequency bin per row
+    >>> # 21 z rows, 0.9 trials per frequency bin per row
     >>> ntrial = accel_calibrated_ntrial(1000, zmax=10, delta_z=1, interbin=False)
-    >>> assert np.isclose(ntrial, 18000)
+    >>> assert np.isclose(ntrial, 18900)
     """
+    from stingray.pulse.accelsearch import zvalues
+
     independent, fine, coarse = _ACCEL_TRIALS_PER_CELL[bool(interbin)]
-    n_z = np.arange(-zmax, zmax, delta_z).size if zmax > 0 else 0
-    if n_z == 0 or delta_z > 1 + 1e-9:
+    n_z = zvalues(zmax, delta_z).size
+    if n_z == 1 or delta_z > 1 + 1e-9:
         per_cell = independent
     else:
         per_cell = float(np.interp(delta_z, [0.5, 1], [fine, coarse]))
-    return max(float(n_freq) * max(n_z, 1) * per_cell, 1.0)
+    return max(float(n_freq) * n_z * per_cell, 1.0)
 
 
 def interbin_stretch(z):

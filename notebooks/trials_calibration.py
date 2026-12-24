@@ -112,11 +112,9 @@ def run_folding(times, fmin, fmax, nharm, oversample, nbin=NBIN):
 
 @cache
 def _responses(zmax, delta_z):
-    from hendrics.known_ephemeris import create_responses
+    from stingray.pulse.accelsearch import create_responses, zvalues
 
-    # HENaccelsearch with zmax=0 would search no z at all; here it means the
-    # plain FFT
-    range_z = np.arange(-zmax, zmax, delta_z) if zmax > 0 else np.array([0.0])
+    range_z = zvalues(zmax, delta_z)
     return range_z, create_responses(range_z)
 
 
@@ -564,6 +562,7 @@ def main(args=None):
 def plot(outdir):
     """Make the figures of the technical documentation from the summary tables."""
     import matplotlib.pyplot as plt
+    from stingray.pulse.accelsearch import zvalues
 
     from hendrics.known_ephemeris import (
         _ACCEL_TRIALS_PER_CELL,
@@ -649,8 +648,7 @@ def plot(outdir):
         rows = list(accel)
         labels = []
         for i, row in enumerate(rows):
-            n_z = max(np.arange(-row["zmax"], row["zmax"], row["delta_z"]).size, 1)
-            n_z = n_z if row["zmax"] > 0 else 1
+            n_z = zvalues(row["zmax"], row["delta_z"]).size
             norm = row["naive"] * n_z
             for alpha, color, dx in ((0.1, "C0", -0.12), (0.01, "C3", 0.12)):
                 y = row[f"neff_a{alpha}"] / norm

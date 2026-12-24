@@ -184,10 +184,13 @@ search on a fine grid.
 The accelerated search (``HENaccelsearch``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Stingray searches :math:`n_{\rm freq}` Fourier bins for each of the
-:math:`n_z` rows of ``np.arange(-zmax, zmax, delta_z)``, where :math:`z` is the
-drift in Fourier bins over the observation. The calibrated number of trials is
-:math:`n_{\rm freq} \times \max(n_z, 1) \times c`, with :math:`c` from:
+Stingray searches :math:`n_{\rm freq}` Fourier bins for each of :math:`n_z`
+values of :math:`z`, the drift in Fourier bins over the observation. These
+values go from ``-zmax`` to ``zmax`` in steps of ``delta_z``, and include zero and
+both ends (e.g. 21 values for ``zmax`` 10 and ``delta_z`` 1). HENDRICS gets them
+from the same function that the search uses, ``stingray.pulse.accelsearch.zvalues``.
+The calibrated number of trials is :math:`n_{\rm freq} \times n_z \times c`,
+with :math:`c` from:
 
 .. list-table:: Trials per frequency bin per z row
     :header-rows: 1
@@ -207,7 +210,7 @@ drift in Fourier bins over the observation. The calibrated number of trials is
 
 Steps between 0.5 and 1 are interpolated linearly, finer steps use the 0.5
 value, and coarser steps count the rows as independent. For the default search
-(``zmax`` 100, ``delta_z`` 1) this is 180 trials per frequency bin, which raises
+(``zmax`` 100, ``delta_z`` 1) this is 181 trials per frequency bin, which raises
 the detection threshold by about 10 in Leahy power compared with the old count
 of one trial per frequency bin. The numbers were measured with 10000
 simulations, with ``zmax`` 0, 10 and 100.
@@ -358,7 +361,7 @@ The figures at 0.1% rest on about ten events each, and are uncertain by
 
 A floor of 10 would give exactly the same numbers as a floor of 1. With no
 prior on the fdot, the smallest charge available anywhere is a whole frequency
-cell across the fdot axis: 22 trials on the ``HENzsearch`` grid above, 18 on
+cell across the fdot axis: 22 trials on the ``HENzsearch`` grid above, 19 on
 the ``HENaccelsearch`` one. A floor only bites once it exceeds that.
 
 ``p_value_best`` removes most of the excess, but not all of it: both tools

@@ -1,0 +1,1 @@
+``HENaccelsearch`` now counts the trials on the same accelerations that Stingray 3.0 searches. These always include zero acceleration and both ends of the range (e.g. 21 values, instead of 20, with ``--zmax 10``), so the number of trials is about 5% larger with ``--zmax 10``, and 0.5% larger with the default ``--zmax 100``.
