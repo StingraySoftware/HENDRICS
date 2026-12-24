@@ -1,11 +1,14 @@
 codecov:
-    notify: false
-    # do not notify (default notification is email)
+    notify:
+        after_n_builds: 5
+        # wait for the results of all 5 coverage-reporting (-cov) jobs of the CI
+        # matrix before setting the status checks (codecov/project and codecov/patch).
+        # Otherwise, they fail until the last job finishes. Update this number, and
+        # the one below, when adding or removing -cov jobs in ci_test.yml
 
 comment:
-    after_n_builds: 6
-    # will leave a comment on the pull request once all 6 coverage-reporting
-    # (-cov) jobs of the CI matrix have uploaded their results
+    after_n_builds: 5
+    # same as above, for the comment on the pull request
 
 coverage:
   round: nearest

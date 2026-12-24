@@ -124,9 +124,6 @@ jobs:
             python: '3.11'
             tox_env: 'py311-test-oldestdeps-cov'
             use_remote_data: true
-          - os: macos-latest
-            python: '3.13'
-            tox_env: 'py313-test'
           - os: windows-latest
             python: '3.13'
             tox_env: 'py313-test'
@@ -171,3 +168,25 @@ jobs:
         files: ./coverage.xml
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # GitHub runs only a few macOS jobs at a time, so these are not run on pull
+  # requests: only after a merge (push) and in the weekly run.
+  ci-tests-mac:
+    needs: check_commit
+    if: ${{ github.event_name != 'pull_request' && needs.check_commit.outputs.match != 'true' }}
+    name: macos-latest, py313-test
+    runs-on: macos-latest
+
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@v7
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+    - name: Install base dependencies
+      run: |
+        python -m pip install --upgrade pip setuptools wheel
+        python -m pip install tox
+    - name: Run tests
+      run: tox -e py313-test
