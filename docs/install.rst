@@ -29,7 +29,7 @@ which in turn depends on
 8. `pint <https://github.com/nanograv/pint/>`__;
 
 9. the `netCDF4 python bindings <https://github.com/Unidata/netcdf4-python>`__, only
-   to read the ``.nc`` files produced by HENDRICS before version 9.
+   to read the ``.nc`` files produced by HENDRICS before version 8.6.
 
 You should also
 have a working `HEASoft <https://heasarc.gsfc.nasa.gov/lheasoft/>`__

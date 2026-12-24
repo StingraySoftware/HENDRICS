@@ -112,12 +112,12 @@ def run_folding(times, fmin, fmax, nharm, oversample, nbin=NBIN):
 
 @cache
 def _responses(zmax, delta_z):
-    from stingray.pulse.accelsearch import _create_responses
+    from hendrics.known_ephemeris import create_responses
 
     # HENaccelsearch with zmax=0 would search no z at all; here it means the
     # plain FFT
     range_z = np.arange(-zmax, zmax, delta_z) if zmax > 0 else np.array([0.0])
-    return range_z, _create_responses(range_z)
+    return range_z, create_responses(range_z)
 
 
 def accel_light_curve(times, fmax):
