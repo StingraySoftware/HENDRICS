@@ -1,0 +1,1 @@
+``filter_lc_gtis`` no longer modifies the light curve it receives.

@@ -273,7 +273,10 @@ def filter_lc_gtis(lc, safe_interval=None, delete=False, min_length=0, return_bo
     nomask = np.logical_not(mask)
 
     newlc = copy.copy(lc)
-    newlc.counts[nomask] = 0
+    # The copy above shares its arrays with the input light curve
+    counts = lc.counts.copy()
+    counts[nomask] = 0
+    newlc.counts = counts
     newlc.gti = newgti
 
     if return_borders:

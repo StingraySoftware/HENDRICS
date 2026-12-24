@@ -25,7 +25,7 @@ from hendrics import (
     rebin,
 )
 from hendrics.io import HEN_FILE_EXTENSION, get_file_type
-from hendrics.lcurve import lcurve_from_events
+from hendrics.lcurve import filter_lc_gtis, lcurve_from_events
 from hendrics.read_events import treat_event_file
 from hendrics.tests import _dummy_par
 
@@ -65,6 +65,16 @@ def test_weighted_lcurve_counts_and_errors(tmp_path, e_interval):
     )
     assert np.allclose(lc.counts, expected)
     assert np.allclose(lc.counts_err, np.sqrt(variance))
+
+
+def test_filter_lc_gtis_does_not_modify_input():
+    """The bins outside GTIs are set to zero in the output, not in the input light curve."""
+    lc = Lightcurve(np.arange(100) + 0.5, np.full(100, 5), dt=1, gti=[[0, 40], [60, 100]])
+    newlc = filter_lc_gtis(lc, safe_interval=10)
+    assert np.all(lc.counts == 5)
+    assert np.allclose(lc.gti, [[0, 40], [60, 100]])
+    assert np.sum(newlc.counts) == 5 * 40
+    assert np.allclose(newlc.gti, [[10, 30], [70, 90]])
 
 
 class TestLcurve:
