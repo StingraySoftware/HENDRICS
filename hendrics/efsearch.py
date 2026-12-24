@@ -29,6 +29,7 @@ from astropy.logger import AstropyUserWarning
 from astropy.table import Table, vstack
 
 from .base import (
+    HAS_NUMBA,
     HENDRICS_STAR_VALUE,
     adjust_dt_for_power_of_two,
     deorbit_events,
@@ -375,7 +376,11 @@ def mod(num, n2):
 
 
 @njit(cache=True)
-def shift_and_sum(repeated_profiles, lshift, qshift, splat_prof, base_shift, quadbaseshift):
+def _shift_and_sum_loop(repeated_profiles, lshift, qshift, splat_prof, base_shift, quadbaseshift):
+    """Shift each profile by a whole number of bins, and add them all up.
+
+    This version is fast when Numba compiles it, and very slow otherwise.
+    """
     nprof = repeated_profiles.shape[0]
     nbin = splat_prof.size
     twonbin = nbin * 2
@@ -388,6 +393,24 @@ def shift_and_sum(repeated_profiles, lshift, qshift, splat_prof, base_shift, qua
         splat_prof[:] += repeated_profiles[k, nbin - total_shift_int : twonbin - total_shift_int]
 
     return splat_prof
+
+
+def _shift_and_sum_numpy(repeated_profiles, lshift, qshift, splat_prof, base_shift, quadbaseshift):
+    """Same as `_shift_and_sum_loop`, but fast without Numba.
+
+    It reads all the shifted profiles with a single NumPy operation.
+    """
+    nprof = repeated_profiles.shape[0]
+    nbin = splat_prof.size
+    shifts = np.mod(np.rint(base_shift * lshift + quadbaseshift * qshift), nbin).astype(int)
+    rows = np.arange(nprof)[:, np.newaxis]
+    columns = np.arange(nbin, 2 * nbin) - shifts[:, np.newaxis]
+    splat_prof[:] = repeated_profiles[rows, columns].sum(axis=0)
+
+    return splat_prof
+
+
+shift_and_sum = _shift_and_sum_loop if HAS_NUMBA else _shift_and_sum_numpy
 
 
 @njit(fastmath=True, cache=True)

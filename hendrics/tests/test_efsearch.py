@@ -14,6 +14,9 @@ from hendrics.efsearch import (
     HAS_IMAGEIO,
     _average_and_z_sub_search,
     _qffa_naive_ntrial,
+    _shift_and_sum_loop,
+    _shift_and_sum_numpy,
+    calculate_shifts,
     decide_binary_parameters,
     folding_orbital_search,
     main_accelsearch,
@@ -45,6 +48,32 @@ from hendrics.tests import _dummy_par
 from . import cleanup_test_dir
 
 HAS_PD = importlib.util.find_spec("pandas") is not None
+
+
+@pytest.mark.parametrize("shift_and_sum", [_shift_and_sum_loop, _shift_and_sum_numpy])
+@pytest.mark.parametrize("nprof,nbin", [(256, 16), (33, 64)])
+def test_shift_and_sum_versions_agree(shift_and_sum, nprof, nbin):
+    """The versions with and without Numba both shift each profile and add them up.
+
+    ``np.roll`` does the same shift in an independent way. Half-integer shifts
+    are included because they are where rounding could differ.
+    """
+    rng = np.random.default_rng(3405)
+    profiles = rng.poisson(5, (nprof, nbin)).astype(float)
+    repeated_profiles = np.hstack((profiles, profiles))
+    linear = calculate_shifts(nprof, nbin, 1, 1)
+    quadratic = calculate_shifts(nprof, nbin, 1, 2)
+    shifts = [(0.0, 0.0), (0.5, 0.0), (nbin / 2, -1.5), (nbin, nbin)]
+    shifts += [tuple(pair) for pair in rng.uniform(-3 * nbin, 3 * nbin, (20, 2))]
+
+    for lshift, qshift in shifts:
+        whole_bins = np.rint(linear * lshift + quadratic * qshift).astype(int)
+        expected = sum(np.roll(prof, n) for prof, n in zip(profiles, whole_bins))
+        # The result must not depend on what the output array contained
+        result = shift_and_sum(
+            repeated_profiles, lshift, qshift, np.full(nbin, 7.0), linear, quadratic
+        )
+        assert np.array_equal(result, expected)
 
 
 @pytest.mark.parametrize("nprof,expected", [(64, 64), (100, 64), (127, 64), (63, 32)])
