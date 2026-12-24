@@ -1,0 +1,1 @@
+When Numba is not installed, the slowest step of ``HENzsearch --fast`` is now 3 (with 128 bins per pulse profile) to 15 times (with 16 bins) faster, with the same results. This also makes the test suite much faster without Numba.
