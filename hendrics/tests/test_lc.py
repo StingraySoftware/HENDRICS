@@ -332,10 +332,7 @@ class TestFullRun:
 
     @pytest.mark.parametrize("has_errors", [False, True])
     def test_fits_lcurve_of_photon_counts_is_poisson(self, tmp_path, has_errors):
-        """Without error bars, or if they are sqrt(counts), the noise is Poisson.
-
-        Stingray < 3.0 underestimates the noise if it uses error bars with few photons per bin.
-        """
+        """Without error bars, or if they are sqrt(counts), the noise is Poisson."""
         counts = np.random.default_rng(4321).poisson(1, 8192)
         columns = {"RATE": counts / 0.5}
         if has_errors:

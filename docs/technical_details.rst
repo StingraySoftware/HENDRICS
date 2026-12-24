@@ -816,11 +816,6 @@ If the file has no error bars, or if they are just the square root of the counts
 HENDRICS assumes that the light curve contains photon counts, with no background
 subtracted.
 
-With few photons per bin, versions of Stingray older than 3.0 underestimate the
-noise calculated from the error bars: by about 3% with 10 photons per bin, and 40%
-with 1 (here, all photons count, also those of the background). Use longer bins if
-this is a problem.
-
 .. _file-format:
 
 File format

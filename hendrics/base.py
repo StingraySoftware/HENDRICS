@@ -58,7 +58,6 @@ from .gpu import histogram2d_gpu, histogram_gpu
 __all__ = [
     "_add_default_args",
     "_assign_value_if_none",
-    "_look_for_array_in_array",
     "_order_list_of_arrays",
     "adjust_dt_for_power_of_two",
     "adjust_dt_for_small_power",
@@ -229,19 +228,6 @@ def _assign_value_if_none(value, default):
     if value is None:
         return default
     return value
-
-
-def _look_for_array_in_array(array1, array2):
-    """
-    Examples
-    --------
-    >>> assert _look_for_array_in_array([1, 2], [2, 3, 4]) == 2
-    >>> assert _look_for_array_in_array([1, 2], [3, 4, 5]) is None
-    """
-    for a1 in array1:
-        if a1 in array2:
-            return a1
-    return None
 
 
 def is_string(s):
