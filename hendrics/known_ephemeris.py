@@ -33,12 +33,7 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
-
-try:
-    from stingray.pulse.accelsearch import create_responses
-except ImportError:
-    # The name of this function before Stingray 3.0
-    from stingray.pulse.accelsearch import _create_responses as create_responses
+from stingray.pulse.accelsearch import create_responses
 
 __all__ = [
     "accel_calibrated_ntrial",
