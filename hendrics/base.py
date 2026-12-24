@@ -17,7 +17,6 @@ from pathlib import Path
 import numpy as np
 from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter
-from stingray.pulse.pulsar import _load_and_prepare_TOAs
 from stingray.stats import (
     fold_detection_level,
     fold_profile_probability,
@@ -30,6 +29,12 @@ from stingray.stats import (
 from astropy import log
 from astropy.io.registry import identify_format
 from astropy.table import Table
+
+try:
+    from stingray.pulse.pulsar import load_and_prepare_TOAs
+except ImportError:
+    # The name of this function before Stingray 3.0
+    from stingray.pulse.pulsar import _load_and_prepare_TOAs as load_and_prepare_TOAs
 
 try:
     from pint.models import get_model
@@ -435,7 +440,7 @@ def simple_orbit_fun_from_parfile(
         )
 
     mjds = np.linspace(mjdstart, mjdstop, ntimes)
-    toalist = _load_and_prepare_TOAs(mjds, ephem=ephem)
+    toalist = load_and_prepare_TOAs(mjds, ephem=ephem)
     m = get_model(parfile)
     delays = m.delay(toalist)
     if invert:
