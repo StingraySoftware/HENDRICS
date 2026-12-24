@@ -98,8 +98,6 @@ def average_periodograms(fspec_iterable, total=None):
 def sync_gtis(lc1, lc2):
     """Sync gtis between light curves or event lists.
 
-    Has to work with new and old versions of stingray.
-
     Examples
     --------
     >>> from stingray.events import EventList
@@ -114,8 +112,6 @@ def sync_gtis(lc1, lc2):
     ...     time=[0.5, 1.5, 2.5], counts=[2, 2, 3], dt=1, gti=[[0, 3]])
     >>> lc2 = Lightcurve(
     ...     time=[1.5, 2.5, 3.5, 4.5], counts=[2, 2, 3, 3], dt=1, gti=[[1, 5]])
-    >>> lc1._apply_gtis = lc1.apply_gtis
-    >>> lc2._apply_gtis = lc2.apply_gtis
     >>> l1, l2 = sync_gtis(lc1, lc2)
     >>> assert np.allclose(l1.gti, [[1, 3]])
     >>> assert np.allclose(l2.gti, [[1, 3]])
@@ -124,9 +120,8 @@ def sync_gtis(lc1, lc2):
     lc1.gti = gti
     lc2.gti = gti
 
-    if hasattr(lc1, "apply_gtis"):
-        lc1.apply_gtis()
-        lc2.apply_gtis()
+    lc1.apply_gtis()
+    lc2.apply_gtis()
 
     return lc1, lc2
 
@@ -468,12 +463,7 @@ def calc_cpds(
     cpds.fftlen = fftlen
     cpds.back_phots = back_ctrate * fftlen
     cpds.mjdref = mjdref
-    lags = cpds.time_lag()
-    lags_err = np.nan
-    if len(lags) == 2:
-        lags, lags_err = lags
-    cpds.lag = lags
-    cpds.lag_err = lags_err
+    cpds.lag, cpds.lag_err = cpds.time_lag()
 
     log.info(f"Saving CPDS to {outname}")
     save_pds(

@@ -46,13 +46,7 @@ try:
 except ImportError:
     HAS_SKIMAGE = False
 
-try:
-    from tqdm import tqdm as show_progress
-except ImportError:
-
-    def show_progress(a):
-        return a
-
+from tqdm import tqdm as show_progress
 
 from . import (
     HAS_NUMBA,

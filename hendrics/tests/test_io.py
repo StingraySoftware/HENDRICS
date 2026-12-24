@@ -395,7 +395,6 @@ class TestIO:
             gti=np.longdouble([[-0.5, 3.5]]),
         )
         mask = lcurve.mask
-        # Monkeypatch for compatibility with old versions
         lcurve.mission = "bububu"
         lcurve.instr = "bababa"
 

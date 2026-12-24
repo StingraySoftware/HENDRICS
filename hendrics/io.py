@@ -1257,9 +1257,7 @@ def save_data(struct, fname, ftype="data"):
         return _save_data_hdf5(struct_dict, fname, kind=ftype)
 
     if fmt == "hdf5" and isinstance(struct, StingrayObject):
-        # Not ``struct.write``: Stingray versions before 3.0 write long doubles, which
-        # machines without them cannot read
-        return _write_portable_hdf5(struct.to_astropy_table(), fname)
+        return struct.write(fname, fmt="hdf5")
 
     if not has_write_method:
         raise ValueError("Unrecognized data format or file format")

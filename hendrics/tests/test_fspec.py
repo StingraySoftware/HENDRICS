@@ -82,21 +82,13 @@ def test_cpds_fails_noclobber_exists():
 
 def test_distributed_pds():
     events = EventList(np.sort(np.random.uniform(0, 1000, 1000)), gti=np.asarray([[0.0, 1000]]))
-    if hasattr(stingray.AveragedPowerspectrum, "from_events"):
-        single_periodogram = stingray.AveragedPowerspectrum(
-            events,
-            segment_size=100,
-            dt=0.1,
-            norm="leahy",
-            use_common_mean=False,
-        )
-    else:
-        single_periodogram = stingray.AveragedPowerspectrum(
-            events,
-            segment_size=100,
-            dt=0.1,
-            norm="leahy",
-        )
+    single_periodogram = stingray.AveragedPowerspectrum(
+        events,
+        segment_size=100,
+        dt=0.1,
+        norm="leahy",
+        use_common_mean=False,
+    )
     pds_iterable = fspec._provide_periodograms(events, 100, 0.1, "leahy")
     pds_distr = fspec.average_periodograms(pds_iterable)
     assert np.allclose(pds_distr.power, single_periodogram.power)
@@ -113,19 +105,14 @@ def test_average_periodograms_empty_raises():
 def test_distributed_cpds():
     events1 = EventList(np.sort(np.random.uniform(0, 1000, 1000)), gti=np.asarray([[0.0, 1000]]))
     events2 = EventList(np.sort(np.random.uniform(0, 1000, 1000)), gti=np.asarray([[0.0, 1000]]))
-    if hasattr(stingray.AveragedCrossspectrum, "from_events"):
-        single_periodogram = stingray.AveragedCrossspectrum(
-            events1,
-            events2,
-            segment_size=100,
-            dt=0.1,
-            norm="leahy",
-            use_common_mean=False,
-        )
-    else:
-        single_periodogram = stingray.AveragedCrossspectrum(
-            events1, events2, segment_size=100, dt=0.1, norm="leahy"
-        )
+    single_periodogram = stingray.AveragedCrossspectrum(
+        events1,
+        events2,
+        segment_size=100,
+        dt=0.1,
+        norm="leahy",
+        use_common_mean=False,
+    )
 
     pds_iterable = fspec._provide_cross_periodograms(events1, events2, 100, 0.1, "leahy")
     pds_distr = fspec.average_periodograms(pds_iterable)

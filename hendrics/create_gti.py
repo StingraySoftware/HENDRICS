@@ -66,10 +66,7 @@ def create_gti(fname, filter_expr, safe_interval=[0, 0], outfile=None, minimum_l
     mjdref = data.mjdref
     # Map all entries of data to local variables
     array_attrs = data.array_attrs() + ["time"]
-    if hasattr(data, "internal_array_attrs"):
-        new_array_attrs = data.internal_array_attrs()
-        mod_array_attrs = [attr.replace("_", "") for attr in new_array_attrs]
-        array_attrs += mod_array_attrs
+    array_attrs += [attr.replace("_", "") for attr in data.internal_array_attrs()]
 
     new_locals = {attr: getattr(data, attr) for attr in array_attrs}
 
