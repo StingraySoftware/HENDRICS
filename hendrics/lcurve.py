@@ -345,7 +345,7 @@ def lcurve_from_events(
     weight_on_tag = ""
     weights = None
     if weight_on is not None:
-        weights = getattr(evdata, weight_on)
+        weights = np.asarray(getattr(evdata, weight_on)).astype(float)
         weight_on_tag = f"_weight{weight_on}"
 
     deorbit_tag = ""
@@ -378,6 +378,7 @@ def lcurve_from_events(
         pis = evdata.pi
         good = np.logical_and(pis > pi_interval[0], pis <= pi_interval[1])
         events = events[good]
+        weights = weights[good] if weights is not None else None
         tag = f"_PI{pi_interval[0]}-{pi_interval[1]}"
     elif e_interval is not None and np.all(np.array(e_interval) > 0):
         if not hasattr(evdata, "energy") or evdata.energy is None:
@@ -387,6 +388,7 @@ def lcurve_from_events(
         es = evdata.energy
         good = np.logical_and(es > e_interval[0], es <= e_interval[1])
         events = events[good]
+        weights = weights[good] if weights is not None else None
         tag = f"_E{e_interval[0]:g}-{e_interval[1]:g}"
     else:
         pass
@@ -421,23 +423,16 @@ def lcurve_from_events(
     time_ranges = [0, float(n_times * bintime)]
     time_edges = np.linspace(time_ranges[0], time_ranges[1], n_times + 1).astype(float)
 
-    raw_counts = histogram(
-        ev_times,
-        range=time_ranges,
-        bins=n_times,
-    )
     if weights is not None:
-        weighted = histogram(
-            ev_times,
-            range=time_ranges,
-            bins=n_times,
-            weights=weights.astype(float),
+        counts = histogram(ev_times, range=time_ranges, bins=n_times, weights=weights)
+        # The variance of a sum of weights is the sum of their squares. With all weights
+        # equal to 1, this gives the usual sqrt(N)
+        counts_err = np.sqrt(
+            histogram(ev_times, range=time_ranges, bins=n_times, weights=weights**2)
         )
-        counts = weighted
-        counts_err = raw_counts * np.std(weights)
         err_dist = "gauss"
     else:
-        counts = raw_counts
+        counts = histogram(ev_times, range=time_ranges, bins=n_times)
         err_dist = "poisson"
         counts_err = None
 
