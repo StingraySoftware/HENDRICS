@@ -60,11 +60,9 @@ with a link to the pull request appended, so:
 Building the changelog
 ----------------------
 
-Only done at release time, and only by a maintainer::
-
-    towncrier build --version <the new version>
-
-That consumes the files in this directory, rewrites ``CHANGELOG.rst`` and
-deletes the fragments. To see what it would produce without touching anything::
+The release workflow does this when a new version is released: it consumes the
+files in this directory, rewrites ``CHANGELOG.rst`` and opens a pull request that
+deletes the fragments. See "Making a release" in ``CONTRIBUTING.md``. To see what
+it would produce, without touching anything::
 
     towncrier build --draft --version <the new version>
