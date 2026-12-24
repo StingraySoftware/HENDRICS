@@ -9,6 +9,12 @@ on:
     # run every Monday at 6am UTC
     - cron: '0 6 * * 1'
 
+# A new push to a pull request cancels the run of the previous push. All other
+# runs (after a merge, weekly) have a group of their own, and are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   SETUP_XVFB: True  # avoid issues if mpl tries to open a GUI window
   TOXARGS: '-v'
