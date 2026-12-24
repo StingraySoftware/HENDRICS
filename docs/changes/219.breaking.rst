@@ -1,0 +1,1 @@
+HENDRICS now requires Stingray 3.0, Python 3.12 and NumPy 2 or later. The other minimum versions are the same as in Stingray 3.0: SciPy 1.13, Astropy 6.1 and Matplotlib 3.8.4.

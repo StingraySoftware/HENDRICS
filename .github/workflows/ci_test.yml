@@ -59,10 +59,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            python: '3.11'
+            python: '3.12'
             tox_env: 'build_docs'
           - os: ubuntu-latest
-            python: '3.11'
+            python: '3.12'
             tox_env: 'linkcheck'
     steps:
       - name: Check out repository
@@ -110,8 +110,8 @@ jobs:
             python: '3.13'
             tox_env: 'py313-test-mpi-cov'
           - os: ubuntu-latest
-            python: '3.11'
-            tox_env: 'py311-test-cov'
+            python: '3.12'
+            tox_env: 'py312-test-cov'
           - os: ubuntu-latest
             python: '3.13'
             tox_env: 'py313-test-alldeps-cov'
@@ -127,8 +127,8 @@ jobs:
             use_remote_data: true
             continue-on-error: true
           - os: ubuntu-latest
-            python: '3.11'
-            tox_env: 'py311-test-oldestdeps-cov'
+            python: '3.12'
+            tox_env: 'py312-test-oldestdeps-cov'
             use_remote_data: true
           - os: windows-latest
             python: '3.13'

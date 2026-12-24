@@ -9,15 +9,15 @@ authors = [
     { name = "Matteo Bachetti", email = "matteo@matteobachetti.it" }
 ]
 license = { text = "3-clause BSD" }
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 classifiers = [
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: BSD License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: Implementation :: CPython",
     "Topic :: Scientific/Engineering :: Astronomy",
     "Topic :: Scientific/Engineering :: Physics",
@@ -35,13 +35,14 @@ keywords = [
     "science",
 ]
 # Floors match the `oldestdeps` pins in tox.ini, which are the oldest versions
-# actually tested in CI. Anything lower is not installable on Python 3.11 anyway.
+# actually tested in CI. They are the same as in Stingray 3.0.
 dependencies = [
-    "numpy>=1.23",
-    "astropy>=5.2",
-    "scipy>=1.9",
-    "matplotlib>=3.8.0",
-    "stingray>=2.3.2",
+    "numpy>=2.0",
+    "astropy>=6.1",
+    "scipy>=1.13",
+    "matplotlib>=3.8.4",
+    # TODO: >=3.0 once it is on PyPI. Do not release HENDRICS before that.
+    "stingray>=3.0.dev0",
     "tqdm",
     "h5py",
     "pyyaml",

@@ -1,0 +1,2 @@
+# Stingray 3.0 is not on PyPI yet. Remove this file, and its line in .readthedocs.yaml, when it is.
+stingray @ git+https://github.com/StingraySoftware/stingray.git
