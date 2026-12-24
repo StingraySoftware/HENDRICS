@@ -179,7 +179,8 @@ jobs:
             branch="changelog-$TAG-$base"
             git switch --quiet -c "$branch"
             git add CHANGELOG.rst docs/changes
-            git commit --quiet -m "Compile the changelog for $TAG"
+            # With [docs only], ci_test.yml builds the documentation and skips the tests
+            git commit --quiet -m "Compile the changelog for $TAG [docs only]"
             git push origin "$branch"
             gh pr create --base "$base" --head "$branch" \
               --title "Changelog for $TAG ($base)" \
