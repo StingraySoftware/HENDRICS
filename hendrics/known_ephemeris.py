@@ -34,6 +34,12 @@ import warnings
 
 import numpy as np
 
+try:
+    from stingray.pulse.accelsearch import create_responses
+except ImportError:
+    # The name of this function before Stingray 3.0
+    from stingray.pulse.accelsearch import _create_responses as create_responses
+
 __all__ = [
     "accel_calibrated_ntrial",
     "accel_single_trial_probability",
@@ -654,14 +660,11 @@ def interbin_stretch(z):
     >>> # Neighbouring bins are anti-correlated at z=5: larger spread
     >>> assert interbin_stretch(5) > np.pi**2 / 8
     """
-    # ``_create_responses`` is private in stingray, but it is exactly the
-    # response ``accelsearch`` convolves the spectrum with
-    from stingray.pulse.accelsearch import _create_responses
-
+    # These are the responses that ``accelsearch`` convolves the spectrum with
     z = np.asarray(z, dtype=float)
     unique_z, inverse = np.unique(z.ravel(), return_inverse=True)
     stretch = np.full(unique_z.size, np.pi**2 / 8)
-    for i, response in enumerate(_create_responses(unique_z)):
+    for i, response in enumerate(create_responses(unique_z)):
         # No acceleration: no convolution, and no correlation
         if np.size(response) == 1:
             continue
