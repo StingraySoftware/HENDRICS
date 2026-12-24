@@ -324,7 +324,7 @@ The table below shows the rate of false alarms measured on 10000 simulations of
 pure noise, relative to the nominal false alarm probability (1 is exact, less
 is conservative), with the calibrated number of trials of each tool:
 2 harmonics, ``--oversample 4`` and a frequency derivative search for
-``HENzsearch --fast`` (5632 trials), ``zmax`` 10 for ``HENaccelsearch`` (18000
+``HENzsearch --fast`` (5632 trials), ``zmax`` 10 for ``HENaccelsearch`` (18900
 trials).
 
 .. list-table:: False alarms relative to nominal, at 10%, 1% and 0.1%
@@ -347,14 +347,14 @@ trials).
       - 0.79, 0.85, 1.2
     * - ``HENaccelsearch``
       - 1
-      - 3.9, 5.3, 6.1
-      - 1.05, 1.29, 1.4
-      - 0.79, 1.0, 1.1
+      - 4.0, 5.8, 6.4
+      - 1.09, 1.29, 1.2
+      - 0.83, 0.92, 0.5
     * - ``HENaccelsearch``
       - 100
-      - 3.4, 4.3, 4.8
-      - 1.13, 1.34, 1.5
-      - 0.79, 1.0, 1.1
+      - 3.5, 5.0, 5.0
+      - 1.18, 1.39, 0.8
+      - 0.83, 0.92, 0.5
 
 The figures at 0.1% rest on about ten events each, and are uncertain by
 :math:`\pm 0.4`.
@@ -365,7 +365,7 @@ cell across the fdot axis: 22 trials on the ``HENzsearch`` grid above, 19 on
 the ``HENaccelsearch`` one. A floor only bites once it exceeds that.
 
 ``p_value_best`` removes most of the excess, but not all of it: both tools
-still give false alarms up to about 1.1 times too often at 10%, and 1.2-1.3
+still give false alarms up to about 1.2 times too often at 10%, and 1.2-1.4
 times at 1%. The reason is the promise that a candidate never costs more than
 in a blind search. Most cells of the grid are far enough from the prediction
 that
