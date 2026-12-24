@@ -1,1 +1,1 @@
-Import the Numba tools (``njit``, ``prange``, ``vectorize``) from Stingray and remove ``hendrics.compat``.
+Import the Numba tools (``njit``, ``prange``, ``vectorize``) from Stingray and remove ``hendrics.compat``, including an unused copy of the ``xselect.mdb`` mission database (Stingray has its own).
