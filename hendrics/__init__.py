@@ -21,10 +21,6 @@ except ImportError:
 
 HEN_FILE_EXTENSION = ".h5"
 
-import warnings
-
-warnings.filterwarnings("ignore", message=".*Errorbars on cross.*")
-
 from stingray.utils import (
     HAS_NUMBA,
     float32,

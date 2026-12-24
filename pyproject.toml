@@ -178,20 +178,10 @@ filterwarnings = [
     "error:.*Casting complex values:",
     "ignore:.*ERFA function:",
     "ignore:.*data are not sorted. :UserWarning:stingray",
-    "ignore:.*extended precision floating-point:RuntimeWarning:pint",
-    "ignore:.*pyfftw not installed:UserWarning",
-    "ignore:`product` is deprecated as of NumPy 1.25.0:DeprecationWarning",
     "ignore:.*n_ave is below 30:UserWarning",
     "ignore:.*Some error bars in the Averaged Crossspectrum:UserWarning",
     "ignore:.*This platform does not support extended precision.*:RuntimeWarning:pint",
     "ignore:.*function is deprecated. Set self.value.*:DeprecationWarning:pint",
-    "ignore:.*distutils Version classes are deprecated.*:DeprecationWarning:astropy",
-    "ignore:SIMON says. Errorbars on cross spectra are not thoroughly tested.:UserWarning",
-    "ignore:SIMON says. Stingray only uses poisson err_dist at the moment.:UserWarning",
-    "ignore:SIMON says. Looks like your lightcurve:UserWarning",
-    "ignore:Matplotlib is currently using agg, which is a:UserWarning",
-    "ignore:Using or importing the ABCs from 'collections':DeprecationWarning",
-    "ignore:elementwise == comparison failed and returning scalar instead:FutureWarning:astropy",
     "ignore:unclosed file:ResourceWarning",
     "ignore:numpy.ufunc size changed:RuntimeWarning",
     "ignore:numpy.ndarray size changed:RuntimeWarning",
@@ -202,15 +192,9 @@ filterwarnings = [
     "ignore:table path was not set via the path= argument; using default path:UserWarning",
     "ignore:Beware! For cpds and derivatives, I assume that:UserWarning",
     "ignore:SIMON says. Lightcurves have different statistics:UserWarning",
-    "ignore: SIMON says. Coherence is not ideal:UserWarning",
-    "ignore:SIMON says. The excess variance in the:UserWarning",
     "ignore:SIMON says. Number of segments used in averaging:UserWarning",
     "ignore:.*deprecated alias for.*:DeprecationWarning",
     "ignore:.*namespace is deprecated.*:DeprecationWarning",
-    # scipy sparse matrix -> array migration, triggered from stingray.utils._als
-    # (baseline_als), not from HENDRICS code. Remove once stingray follows scipy's
-    # sparse array API. https://github.com/StingraySoftware/stingray/issues
-    "ignore:.*is being replaced by.*\\..*:DeprecationWarning:stingray",
     "ignore:Setting the shape on a NumPy array has been deprecated.*:DeprecationWarning",
 ]
 
