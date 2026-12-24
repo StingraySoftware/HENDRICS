@@ -738,6 +738,30 @@ once: with ``--mean-fdot``, ``_fast_phase_fdot`` took 0.4 s the first time and w
 loaded from the cache afterwards.
 
 
+Weighted light curves
+---------------------
+
+``HENlcurve --weight-on ATTR`` gives each photon a weight :math:`w`, for example
+the probability that it comes from the source and not from the background. Each
+bin of the light curve contains the sum of the weights of its photons,
+
+.. math::
+
+    C = \sum_i w_i ,
+
+and its error bar is
+
+.. math::
+
+    \sigma_C = \sqrt{\sum_i w_i^2} .
+
+The reason is that the number of photons in the bin follows Poisson statistics:
+a source that emits on average :math:`N` photons of weight :math:`w` per bin
+gives a sum with mean :math:`w N` and variance :math:`w^2 N`. Photons with
+different weights are independent, so their variances add up. If all weights are
+1, this is the usual :math:`\sqrt{N}`. Energy and PI selections apply to the
+photons and to their weights.
+
 .. _file-format:
 
 File format

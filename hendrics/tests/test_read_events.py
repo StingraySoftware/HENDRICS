@@ -25,6 +25,17 @@ from . import cleanup_test_dir
 STINGRAY_LT_2_0 = not minversion(np, "2.0.0.dev")
 
 
+def test_split_at_mjd_keeps_all_events(tmp_path):
+    """Splitting at an MJD must not lose events, in particular the last one."""
+    times = np.arange(10) + 0.5
+    evfile = str(tmp_path / ("split_ev" + HEN_FILE_EXTENSION))
+    save_events(EventList(times, gti=[[0, 10]], mjdref=55000), evfile)
+
+    before, after = read_events.split_eventlist_at_mjd(evfile, 55000 + 4 / 86400)
+    assert np.allclose(load_events(before).time, times[:4])
+    assert np.allclose(load_events(after).time, times[4:])
+
+
 class TestMergeEvents:
     @classmethod
     def setup_class(cls):

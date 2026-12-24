@@ -447,7 +447,7 @@ def split_eventlist_at_mjd(fname, mjd):
     idx = np.searchsorted(event_times, met)
 
     ev_before = ev.apply_mask(slice(0, idx))
-    ev_after = ev.apply_mask(slice(idx, -1))
+    ev_after = ev.apply_mask(slice(idx, None))
 
     GTI = ev.gti
     ev_before.gti = cross_two_gtis(GTI, [[GTI[0, 0], met]])

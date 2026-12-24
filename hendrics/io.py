@@ -714,6 +714,11 @@ def load_lcurve(fname):
             vals = data[key]
             if key == "mask":
                 key = "_mask"
+            # Stingray calculates some values (e.g. ``tstart`` and ``tseg``, since version
+            # 3.0) from the times. They cannot be set, but existing files contain them.
+            descriptor = getattr(Lightcurve, key, None)
+            if isinstance(descriptor, property) and descriptor.fset is None:
+                continue
             setattr(lcurve, key, vals)
 
     if "mission" not in list(data.keys()):

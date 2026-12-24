@@ -410,6 +410,31 @@ class TestIO:
         assert lcurve2.mission == "bububu"
         assert lcurve.instr == lcurve2.instr
 
+    @pytest.mark.parametrize("fmt", [".nc", ".h5", ".p"])
+    def test_load_lcurve_with_calculated_attributes(self, fmt):
+        """Files listing values that Stingray calculates must load with all versions.
+
+        HENDRICS files made with Stingray < 3.0 contain ``tstart`` and ``tseg``. Stingray
+        3.0 calculates them from the times and does not allow setting them. For
+        ``meanrate``, this is true in older versions as well.
+        """
+        if fmt == ".nc" and not HAS_NETCDF:
+            pytest.skip("netCDF4 is not installed")
+        lcurve = Lightcurve(np.arange(10) + 0.5, np.arange(10), dt=1.0, gti=[[0, 10]])
+        lcdict = lcurve.dict()
+        lcdict.update({"tstart": 0.0, "tseg": 10.0, "meanrate": 4.5})
+        lcdict["__sr__class__type__"] = "Lightcurve"
+        fname = "bubu_calculated" + fmt
+        save_data(lcdict, fname)
+
+        lcurve2 = load_lcurve(fname)
+        assert np.allclose(lcurve2.time, lcurve.time)
+        assert np.allclose(lcurve2.counts, lcurve.counts)
+        assert np.allclose(lcurve2.gti, lcurve.gti)
+        assert np.isclose(lcurve2.tstart, 0)
+        assert np.isclose(lcurve2.tseg, 10)
+        assert np.isclose(lcurve2.meanrate, 4.5)
+
     @pytest.mark.parametrize("dtype", ["int32", "int64", "uint32", "uint64"])
     def test_load_and_save_lcurve_integer_counts(self, dtype):
         """Integer arrays must round-trip as plain ndarrays.

@@ -6,6 +6,7 @@ import re
 
 import numpy as np
 import pytest
+from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
 
 from astropy import log
@@ -24,7 +25,7 @@ from hendrics import (
     rebin,
 )
 from hendrics.io import HEN_FILE_EXTENSION, get_file_type
-from hendrics.lcurve import lcurve_from_events
+from hendrics.lcurve import filter_lc_gtis, lcurve_from_events
 from hendrics.read_events import treat_event_file
 from hendrics.tests import _dummy_par
 
@@ -36,6 +37,44 @@ except NameError:
     FileNotFoundError = IOError
 
 log.setLevel("DEBUG")
+
+
+@pytest.mark.parametrize("e_interval", [None, [3, 6]])
+def test_weighted_lcurve_counts_and_errors(tmp_path, e_interval):
+    """Each bin contains the sum of the weights, with error ``sqrt(sum(weights**2))``.
+
+    The weights follow the energy, so using those of the wrong events changes the result.
+    """
+    rng = np.random.default_rng(1234)
+    times = np.sort(rng.uniform(0, 100, 5000))
+    energy = rng.uniform(3, 10, times.size)
+    events = EventList(times, gti=[[0, 100]], energy=energy, mjdref=55000)
+    events.prob = energy / 10
+    evfile = str(tmp_path / ("weighted_ev" + HEN_FILE_EXTENSION))
+    io.save_events(events, evfile)
+
+    (lcfile,) = lcurve_from_events(evfile, bintime=1, e_interval=e_interval, weight_on="prob")
+    lc = io.load_lcurve(lcfile)
+
+    good = np.ones(times.size, dtype=bool)
+    if e_interval is not None:
+        good = (energy > e_interval[0]) & (energy <= e_interval[1])
+    expected, _ = np.histogram(times[good], bins=100, range=(0, 100), weights=energy[good] / 10)
+    variance, _ = np.histogram(
+        times[good], bins=100, range=(0, 100), weights=(energy[good] / 10) ** 2
+    )
+    assert np.allclose(lc.counts, expected)
+    assert np.allclose(lc.counts_err, np.sqrt(variance))
+
+
+def test_filter_lc_gtis_does_not_modify_input():
+    """The bins outside GTIs are set to zero in the output, not in the input light curve."""
+    lc = Lightcurve(np.arange(100) + 0.5, np.full(100, 5), dt=1, gti=[[0, 40], [60, 100]])
+    newlc = filter_lc_gtis(lc, safe_interval=10)
+    assert np.all(lc.counts == 5)
+    assert np.allclose(lc.gti, [[0, 40], [60, 100]])
+    assert np.sum(newlc.counts) == 5 * 40
+    assert np.allclose(newlc.gti, [[10, 30], [70, 90]])
 
 
 class TestLcurve:
