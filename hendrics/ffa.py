@@ -322,8 +322,17 @@ def ffa_step(array, step, ntables):
 
 @njit(cache=True)
 def _ffa(array_reshaped, bin_period, ntables, z_n_n=2):
-    """Fast folding algorithm search."""
-    periods = np.array([bin_period + n / (ntables - 1) for n in range(ntables)])
+    """Fast folding algorithm search.
+
+    The periods are corrected for a systematic error of the FFA. Each trial row
+    is labelled with ``bin_period + x``, where ``x`` is its fractional part in
+    bins, but the algorithm's whole-bin bookkeeping makes the row respond to a
+    period that is longer by about ``x**2 / bin_period`` bins. The correction
+    adds that amount to the label. It is empirical: see the "fast folding
+    algorithm" section of the technical details (``docs/technical_details.rst``).
+    """
+    frac = np.arange(ntables) / (ntables - 1)
+    periods = bin_period + frac + frac**2 / bin_period
 
     for step in range(int(np.log2(ntables))):
         array_reshaped = ffa_step(array_reshaped, step, ntables)

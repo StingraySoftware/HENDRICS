@@ -150,6 +150,37 @@ in trials; the default of ``2 * N`` points per resolution element for
     averaged over signal frequencies. The horizontal lines are the accelerated
     search, with and without interbinning.
 
+The fast folding algorithm (``HENzsearch --ffa``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The fast folding algorithm (FFA) searches a range of trial periods by folding
+the binned light curve once, then combining partial sums of neighbouring
+periods instead of folding from scratch for each one. Each trial period is
+scored with :math:`Z^2_n`. The FFA is much faster than a direct search, but
+its peak is not exactly at the true period, and the error grows with the
+number of cycles in the data.
+
+The cause is the bookkeeping. The algorithm moves the partial sums by whole
+bins only. A trial row labelled :math:`b + x` bins, where :math:`b` is the
+whole-bin part of the period and :math:`x` the fractional part (between 0
+and 1), is therefore best matched by a signal that is longer by about
+:math:`x^2 / b` bins. The FFA adds that amount to the label of each row. This
+correction is empirical: it was measured on noise-free sinusoids sampled on
+exact bins, and it was not derived from the algorithm.
+
+The correction removes most of the error, but not all of it. For 16 bins per
+period and a period with :math:`x = 0.5`, the peak was 9.2/:math:`T` away from
+the true frequency over :math:`10^4` cycles (a 1000 s observation of a 0.1 s
+period; :math:`T` is the length of the data), and 0.29/:math:`T` away with the
+correction. Over :math:`10^5` cycles
+with :math:`x = 0.53`, the error went from about 90/:math:`T` to about
+3/:math:`T`. The leftover error is about 3% of the uncorrected one. With 32,
+64 or 128 bins per period, the uncorrected error at :math:`10^5` cycles is
+already below 0.25/:math:`T`, and the correction reduces it to about
+0.01/:math:`T`. For long observations with only 16 bins per period, use the
+FFA only to find candidates, and confirm the frequency with the standard
+search on a fine grid.
+
 The accelerated search (``HENaccelsearch``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
