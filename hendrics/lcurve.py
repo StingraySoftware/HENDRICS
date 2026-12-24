@@ -7,6 +7,7 @@ import warnings
 
 import numpy as np
 from stingray.gti import contiguous_regions, create_gti_mask, cross_gtis
+from stingray.io import lcurve_from_fits as read_fits_lightcurve
 from stingray.lightcurve import Lightcurve
 from stingray.utils import assign_value_if_none
 
@@ -14,7 +15,6 @@ from astropy import log
 from astropy.logger import AstropyUserWarning
 
 from .base import (
-    _look_for_array_in_array,
     deorbit_events,
     hen_root,
     histogram,
@@ -25,7 +25,6 @@ from .base import (
 from .io import (
     HEN_FILE_EXTENSION,
     get_file_type,
-    high_precision_keyword_read,
     load_events,
     load_lcurve,
     save_lcurve,
@@ -505,6 +504,11 @@ def lcurve_from_fits(
         FITS light curve handling is still under testing.
         Absolute times might be incorrect depending on the light curve format.
 
+    The error bars in the file (column ``ERROR``, or ``ERROR1`` for the rates in
+    ``RATE1``) are used to calculate the noise in the light curve. If there are none, or
+    if they are the square root of the counts, the light curve is assumed to contain photon
+    counts, with Poisson noise.
+
     Parameters
     ----------
     fits_file : str
@@ -533,18 +537,6 @@ def lcurve_from_fits(
     noclobber : bool
         If True, do not overwrite existing files
     """
-    warnings.warn(
-        """WARNING! FITS light curve handling is still under testing.
-        Absolute times might be incorrect."""
-    )
-    # TODO: treat consistently TDB, UTC, TAI, etc. This requires some documentation
-    # reading. For now, we assume TDB
-    import numpy as np
-    from stingray.gti import create_gti_from_condition
-
-    from astropy.io import fits as pf
-    from astropy.time import Time
-
     outfile = assign_value_if_none(outfile, hen_root(fits_file) + "_lc")
     outfile = outfile.replace(HEN_FILE_EXTENSION, "") + HEN_FILE_EXTENSION
     outdir = assign_value_if_none(outdir, os.path.dirname(os.path.abspath(fits_file)))
@@ -560,128 +552,24 @@ def lcurve_from_fits(
         )
         return [outfile]
 
-    lchdulist = pf.open(fits_file)
-    lctable = lchdulist[ratehdu].data
-
-    # Units of header keywords
-    tunit = lchdulist[ratehdu].header["TIMEUNIT"]
-
-    try:
-        mjdref = high_precision_keyword_read(lchdulist[ratehdu].header, "MJDREF")
-        mjdref = Time(mjdref, scale="tdb", format="mjd")
-    except Exception:
-        mjdref = None
-
-    try:
-        instr = lchdulist[ratehdu].header["INSTRUME"]
-    except Exception:
-        instr = "EXTERN"
-
-    # ----------------------------------------------------------------
-    # Trying to comply with all different formats of fits light curves.
-    # It's a madness...
-    try:
-        tstart = high_precision_keyword_read(lchdulist[ratehdu].header, "TSTART")
-        tstop = high_precision_keyword_read(lchdulist[ratehdu].header, "TSTOP")
-    except Exception:
-        raise (Exception("TSTART and TSTOP need to be specified"))
-
-    # For nulccorr lcs this would work
-
-    timezero = high_precision_keyword_read(lchdulist[ratehdu].header, "TIMEZERO")
-    # Sometimes timezero is "from tstart", sometimes it's an absolute time.
-    # This tries to detect which case is this, and always consider it
-    # referred to tstart
-    timezero = assign_value_if_none(timezero, 0)
-
-    # for lcurve light curves this should instead work
-    if tunit == "d":
-        # TODO: Check this. For now, I assume TD (JD - 2440000.5).
-        # This is likely wrong
-        timezero = Time(2440000.5 + timezero, scale="tdb", format="jd")
-        tstart = Time(2440000.5 + tstart, scale="tdb", format="jd")
-        tstop = Time(2440000.5 + tstop, scale="tdb", format="jd")
-        # if None, use NuSTAR default MJDREF
-        mjdref = assign_value_if_none(
-            mjdref,
-            Time(np.longdouble("55197.00076601852"), scale="tdb", format="mjd"),
-        )
-
-        timezero = (timezero - mjdref).to("s").value
-        tstart = (tstart - mjdref).to("s").value
-        tstop = (tstop - mjdref).to("s").value
-
-    if timezero > tstart:
-        timezero -= tstart
-
-    time = np.array(lctable.field(timecolumn), dtype=np.longdouble)
-    if time[-1] < tstart:
-        time += timezero + tstart
-    else:
-        time += timezero
-
-    try:
-        dt = high_precision_keyword_read(lchdulist[ratehdu].header, "TIMEDEL")
-        if tunit == "d":
-            dt *= 86400
-    except Exception:
-        warnings.warn(
-            "Assuming that TIMEDEL is the median difference between the light curve times",
-            AstropyUserWarning,
-        )
-        dt = np.median(np.diff(time))
-
-    # ----------------------------------------------------------------
-    ratecolumn = assign_value_if_none(
-        ratecolumn,
-        _look_for_array_in_array(["RATE", "RATE1", "COUNTS"], lctable.names),
+    data = read_fits_lightcurve(
+        fits_file,
+        gtistring=gtistring,
+        timecolumn=timecolumn,
+        ratecolumn=ratecolumn,
+        ratehdu=ratehdu,
+        fracexp_limit=fracexp_limit,
     )
 
-    rate = np.array(lctable.field(ratecolumn), dtype=float)
+    # Without error bars in the file, Stingray returns None (or zeros, before version 3.0)
+    err = data.pop("err")
+    err = np.zeros_like(data["counts"]) if err is None else err
+    # In empty bins, the error can be NaN. Stingray sets their rate to 0: do the same.
+    err[~np.isfinite(err)] = 0
 
-    try:
-        rate_e = np.array(lctable.field("ERROR"), dtype=np.longdouble)
-    except Exception:
-        rate_e = np.zeros_like(rate)
-
-    if "RATE" in ratecolumn:
-        rate *= dt
-        rate_e *= dt
-
-    try:
-        fracexp = np.array(lctable.field("FRACEXP"), dtype=np.longdouble)
-    except Exception:
-        fracexp = np.ones_like(rate)
-
-    good_intervals = (rate == rate) * (fracexp >= fracexp_limit) * (fracexp <= 1)
-
-    rate[good_intervals] /= fracexp[good_intervals]
-    rate_e[good_intervals] /= fracexp[good_intervals]
-
-    rate[np.logical_not(good_intervals)] = 0
-
-    try:
-        gtitable = lchdulist[gtistring].data
-        gti_list = np.array(
-            [[a, b] for a, b in zip(gtitable.field("START"), gtitable.field("STOP"))],
-            dtype=np.longdouble,
-        )
-    except Exception:
-        gti_list = create_gti_from_condition(time, good_intervals)
-
-    lchdulist.close()
-
-    lc = Lightcurve(
-        time=time,
-        counts=rate,
-        err=rate_e,
-        gti=gti_list,
-        mjdref=mjdref.mjd,
-        dt=dt,
-    )
-
-    lc.instr = instr
-    lc.header = lchdulist[ratehdu].header.tostring()
+    # Error bars equal to the square root of the counts mean that these are photon counts
+    is_poisson = not np.any(err) or np.allclose(err**2, data["counts"], rtol=1e-3, atol=1e-3)
+    lc = Lightcurve(**data, err=err, err_dist="poisson" if is_poisson else "gauss")
 
     log.info(f"Saving light curve to {outfile}")
     save_lcurve(lc, outfile)

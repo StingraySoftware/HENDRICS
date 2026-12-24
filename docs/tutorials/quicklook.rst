@@ -183,6 +183,9 @@ or
 
 respectively.
 
+If the FITS file contains error bars, HENDRICS uses them to calculate the noise in the
+light curve. This is important if the background was subtracted.
+
 Joining, summing and "scrunching" light curves
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
