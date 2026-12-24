@@ -1,0 +1,1 @@
+The tests of the Fast Folding Algorithm check the period found from the data, instead of starting the fit from the right answer.
