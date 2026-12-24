@@ -10,7 +10,9 @@ from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
 
 from astropy import log
+from astropy.io import fits
 from astropy.logger import AstropyUserWarning
+from astropy.table import Table
 from hendrics import (
     base,
     calibrate,
@@ -287,6 +289,67 @@ class TestFullRun:
         diff = lc_mp[:goodlen] - lc_ftools[:goodlen]
 
         assert np.all(np.abs(diff) <= 1e-3), "Light curve data do not coincide between FITS and HEN"
+
+    def _convert_and_get_power(self, tmp_path, columns, dt=0.5):
+        """Convert a FITS light curve with HENlcurve; return it and its mean Leahy power."""
+        nbin = columns["RATE" if "RATE" in columns else "RATE1"].size
+        columns = {"TIME": np.arange(nbin) * dt, **columns}
+        hdu = fits.BinTableHDU(Table(columns), name="RATE")
+        hdu.header.update(
+            TIMEUNIT="s", TSTART=0.0, TSTOP=nbin * dt, TIMEZERO=0.0, TIMEDEL=dt, MJDREF=55000.0
+        )
+        gti = Table({"START": [-dt / 2], "STOP": [(nbin - 0.5) * dt]})
+        gti_hdu = fits.BinTableHDU(gti, name="GTI")
+        fits_file = str(tmp_path / "input.fits")
+        fits.HDUList([fits.PrimaryHDU(), hdu, gti_hdu]).writeto(fits_file)
+
+        lc_file = str(tmp_path / ("out_lc" + HEN_FILE_EXTENSION))
+        lcurve.main(["--fits-input", fits_file, "--outfile", lc_file])
+        fspec.main([lc_file, "-f", "64", "-k", "PDS", "--norm", "leahy"])
+        (pds_file,) = tmp_path.glob("out_*_pds" + HEN_FILE_EXTENSION)
+        pds = io.load_pds(str(pds_file))
+        return io.load_lcurve(lc_file), np.mean(pds.power)
+
+    @pytest.mark.parametrize("suffix", ["", "1"])
+    def test_fits_lcurve_uses_error_bars(self, tmp_path, suffix):
+        """The noise level comes from the error bars in the file, also with empty (NaN) bins.
+
+        In a background-subtracted light curve, the net counts underestimate the noise.
+        """
+        rng = np.random.default_rng(4321)
+        total, background = rng.poisson(40, 8192), rng.poisson(30, 8192)
+        rate, error = (total - background) / 0.5, np.sqrt(total + background) / 0.5
+        rate[100:103] = error[100:103] = np.nan
+
+        lc, power = self._convert_and_get_power(
+            tmp_path, {"RATE" + suffix: rate, "ERROR" + suffix: error}
+        )
+        assert lc.err_dist == "gauss"
+        good = np.isfinite(error)
+        assert np.allclose(np.asarray(lc.counts_err, dtype=float)[good], error[good] * 0.5)
+        # With 4000 independent powers, the uncertainty on the mean is 0.03
+        assert np.isclose(power, 2, atol=0.15)
+
+    @pytest.mark.parametrize("has_errors", [False, True])
+    def test_fits_lcurve_of_photon_counts_is_poisson(self, tmp_path, has_errors):
+        """Without error bars, or if they are sqrt(counts), the noise is Poisson.
+
+        Stingray < 3.0 underestimates the noise if it uses error bars with few photons per bin.
+        """
+        counts = np.random.default_rng(4321).poisson(1, 8192)
+        columns = {"RATE": counts / 0.5}
+        if has_errors:
+            columns["ERROR"] = np.sqrt(counts) / 0.5
+        lc, power = self._convert_and_get_power(tmp_path, columns)
+        assert lc.err_dist == "poisson"
+        assert np.allclose(lc.counts, counts)
+        assert np.isclose(power, 2, atol=0.15)
+
+    def test_fits_lcurve_negative_without_error_bars(self, tmp_path):
+        """Negative rates, from background subtraction, do not stop the conversion."""
+        rate = np.random.default_rng(4321).normal(1, 1, 1024)
+        lc, _ = self._convert_and_get_power(tmp_path, {"RATE": rate})
+        assert np.allclose(lc.counts, rate * 0.5)
 
     def test_txt_lcurve(self):
         """Test light curves from txt."""

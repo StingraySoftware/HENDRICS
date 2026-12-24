@@ -793,6 +793,31 @@ different weights are independent, so their variances add up. If all weights are
 1, this is the usual :math:`\sqrt{N}`. Energy and PI selections apply to the
 photons and to their weights.
 
+Light curves from FITS files
+----------------------------
+
+``HENlcurve --fits-input`` reads the error bars from the file, from the column
+``ERROR`` (or ``ERROR1``, if the rates are in ``RATE1``). HENDRICS then uses them
+to calculate how much noise there is in the light curve.
+
+This matters when the background has been subtracted. Imagine a source that gives
+10 photons per bin, on top of a background of 30. We measure 40 photons, with an
+uncertainty of :math:`\sqrt{40}`. After subtracting the background, 10 photons
+per bin are left, but the uncertainty is still at least :math:`\sqrt{40}`: the
+noise of the background does not go away. If we calculated the noise from the 10
+photons that are left, as one does for photon counts, its variance would be at
+least 4 times too small, and the noise in the power spectrum 4 times too high
+with respect to the expected level.
+
+If the file has no error bars, or if they are just the square root of the counts,
+HENDRICS assumes that the light curve contains photon counts, with no background
+subtracted.
+
+With few photons per bin, versions of Stingray older than 3.0 underestimate the
+noise calculated from the error bars: by about 3% with 10 photons per bin, and 40%
+with 1 (here, all photons count, also those of the background). Use longer bins if
+this is a problem.
+
 .. _file-format:
 
 File format
