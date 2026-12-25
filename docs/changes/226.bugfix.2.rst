@@ -1,0 +1,1 @@
+``HENsplitevents -l`` and ``HENjoinevents`` with three or more files now keep all the information in the event lists. Before, the detector number, among others, was lost when splitting, and the names of the mission and the instrument when joining.

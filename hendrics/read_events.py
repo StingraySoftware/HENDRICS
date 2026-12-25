@@ -8,10 +8,8 @@ from collections.abc import Iterable
 import numpy as np
 from stingray.events import EventList
 from stingray.gti import (
-    check_separate,
     create_gti_from_condition,
     create_gti_mask,
-    cross_gtis,
     cross_two_gtis,
 )
 
@@ -199,14 +197,12 @@ def _wrap_fun(arglist):
 def multiple_event_concatenate(event_lists):
     """Join multiple :class:`EventList` objects into one.
 
-    If both are empty, an empty :class:`EventList` is returned.
+    This uses :meth:`stingray.events.EventList.join`. If all the event lists cover a
+    common time interval, only the good time intervals in common are kept. Otherwise, the
+    good time intervals of the output are the ones covered by at least one event list.
 
-    GTIs are crossed if the event lists are over a common time interval,
-    and appended otherwise.
-
-    ``pi`` and ``pha`` remain ``None`` if they are ``None`` in both.
-    Otherwise, 0 is used as a default value for the :class:`EventList` where
-    they were None.
+    Times are referred to the ``mjdref`` of the first event list. The FITS header of the
+    output is the one of the first event list.
 
     Parameters
     ----------
@@ -229,35 +225,19 @@ def multiple_event_concatenate(event_lists):
     >>> assert np.allclose(ev_new.energy, [3, 4, 3, 4, 3, 4])
     >>> assert ev_new.pi is None
     """
-    ev_new = EventList()
+    mjdref = event_lists[0].mjdref
+    same_mjdref = []
+    for ev in event_lists:
+        # Stingray 3.0 only does this if the difference is larger than about half a day.
+        # Here, we tolerate 1 microsecond
+        if abs(ev.mjdref - mjdref) > 1e-6 / 86400:
+            warnings.warn("Different MJDREF in the event lists; changing MJDREF")
+            ev = ev.change_mjdref(mjdref)
+        same_mjdref.append(ev)
 
-    if check_separate(event_lists[0].gti, event_lists[1].gti):
-        gti = np.concatenate([ev.gti for ev in event_lists])
-    else:
-        gti = cross_gtis([ev.gti for ev in event_lists])
-
-    order = np.argsort(gti[:, 0])
-    gti = gti[order]
-
-    ev_new.time = np.concatenate([ev.time for ev in event_lists])
-    order = np.argsort(ev_new.time)
-    ev_new.time = ev_new.time[order]
-
-    for attr in event_lists[0].array_attrs():
-        if attr == "time":
-            continue
-        if getattr(event_lists[0], attr) is not None:
-            setattr(
-                ev_new,
-                attr,
-                np.concatenate([getattr(ev, attr) for ev in event_lists])[order],
-            )
-        else:
-            setattr(ev_new, attr, None)
-
-    ev_new.mjdref = event_lists[0].mjdref
-    ev_new.gti = gti
-
+    ev_new = same_mjdref[0].join(same_mjdref[1:])
+    if hasattr(event_lists[0], "header"):
+        ev_new.header = event_lists[0].header
     return ev_new
 
 
@@ -297,27 +277,7 @@ def join_eventlists(event_file1, event_file2, new_event_file=None, ignore_instr=
         warnings.warn(f"{event_file2} has no good events")
         return None
 
-    if events2.mjdref != events1.mjdref:
-        warnings.warn("Different missions detected; changing MJDREF")
-        time_diff = (events1.mjdref - events2.mjdref) * 86400
-        events2.time -= time_diff
-        events2.mjdref = events1.mjdref
-        events2.gti -= time_diff
-
-    events = events1.join(events2)
-    if hasattr(events2, "header"):
-        events.header = events1.header
-    if events1.instr.lower() != events2.instr.lower():
-        events.instr = ",".join([e.instr.lower() for e in [events1, events2]])
-    for attr in ["mission", "instr"]:
-        if getattr(events1, attr) != getattr(events2, attr):
-            setattr(
-                events,
-                attr,
-                getattr(events1, attr) + "," + getattr(events2, attr),
-            )
-        else:
-            setattr(events, attr, getattr(events1, attr))
+    events = multiple_event_concatenate([events1, events2])
 
     save_events(events, new_event_file)
 
@@ -325,7 +285,7 @@ def join_eventlists(event_file1, event_file2, new_event_file=None, ignore_instr=
 
 
 def join_many_eventlists(eventfiles, new_event_file=None, ignore_instr=False):
-    """Join two event files.
+    """Join three or more event files.
 
     Parameters
     ----------
@@ -351,18 +311,12 @@ def join_many_eventlists(eventfiles, new_event_file=None, ignore_instr=False):
     log.info(f"Reading {eventfiles[0]} ({1}/{N})")
     first_events = load_events(eventfiles[0])
     all_events = [first_events]
-    instr = first_events.instr
-    for i, event_file in enumerate(eventfiles[1:]):
-        log.info(f"Reading {event_file} ({i + 1}/{N})")
+    for i, event_file in enumerate(eventfiles[1:], start=2):
+        log.info(f"Reading {event_file} ({i}/{N})")
         events = load_events(event_file)
-        if not np.isclose(events.mjdref, first_events.mjdref):
-            warnings.warn(f"{event_file} has a different MJDREF")
-            continue
         if hasattr(events, "instr") and not events.instr == first_events.instr and not ignore_instr:
             warnings.warn(f"{event_file} is from a different instrument")
             continue
-        elif ignore_instr:
-            instr += "," + events.instr
 
         if (
             events.time.size == 0
@@ -379,10 +333,12 @@ def join_many_eventlists(eventfiles, new_event_file=None, ignore_instr=False):
 
         all_events.append(events)
 
-    events = multiple_event_concatenate(all_events)
     if ignore_instr:
-        events.instr = instr
+        instr = ",".join([ev.instr for ev in all_events])
+        for ev in all_events:
+            ev.instr = instr
 
+    events = multiple_event_concatenate(all_events)
     save_events(events, new_event_file)
     return new_event_file
 
@@ -399,14 +355,8 @@ def _split_events(ev, max_length, overlap=0):
         idx_stop = np.searchsorted(event_times, t1)
         gti_local = cross_two_gtis(GTI, [[t0, t1]])
 
-        local_times = event_times[idx_start:idx_stop]
-        new_ev = EventList(time=local_times, gti=gti_local)
-        for attr in ["pi", "energy", "cal_pi"]:
-            if hasattr(ev, attr) and getattr(ev, attr) is not None:
-                setattr(new_ev, attr, getattr(ev, attr)[idx_start:idx_stop])
-        for attr in ["mission", "instr", "mjdref", "header"]:
-            if hasattr(ev, attr) and getattr(ev, attr) is not None:
-                setattr(new_ev, attr, getattr(ev, attr))
+        new_ev = ev.apply_mask(slice(idx_start, idx_stop))
+        new_ev.gti = gti_local
         t0 = t0 + max_length * (1.0 - overlap)
         yield new_ev
 

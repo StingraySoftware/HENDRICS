@@ -1,0 +1,1 @@
+``HENjoinevents`` with three or more files now works whichever files overlap in time. Before, it only checked the first two: with other combinations, it stopped with an error or wrote overlapping good time intervals. If only the first file has good events, it is now saved, instead of giving an error.
