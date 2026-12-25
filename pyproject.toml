@@ -42,7 +42,7 @@ dependencies = [
     "scipy>=1.13",
     "matplotlib>=3.8.4",
     # TODO: >=3.0 once it is on PyPI. Do not release HENDRICS before that.
-    "stingray>=3.0.dev0",
+    "stingray>=3.0rc1",
     "tqdm",
     "h5py",
     "pyyaml",
