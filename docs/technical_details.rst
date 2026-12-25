@@ -690,8 +690,7 @@ first time, Numba saves the compiled code to disk, and later Python sessions loa
 it instead of compiling again. The code loaded from the cache is the same, so the
 results do not change.
 
-The histograms come from Stingray, which does not save the compiled code. Compiling
-them takes about 0.3 s at each run of ``HENzsearch --fast`` (measured on 2026-12-25).
+The histograms come from Stingray, which saves its compiled code in the same way.
 
 * **Where.** The cache files (``.nbi`` and ``.nbc``) are written to the
   ``__pycache__`` folders next to the HENDRICS source files. If these folders
@@ -834,9 +833,8 @@ the number of photons without weights that would give the same relative noise,
 
     N_{\rm eff} = \frac{\left(\sum_i w_i\right)^2}{\sum_i w_i^2} .
 
-Each trial takes about 25 times longer than without weights (1.9 ms instead of
-0.07 ms, for the 5200 photons above). The ``--fast``, ``--ffa`` and
-``--transient`` searches do not support weights.
+If Numba is installed, a search with weights takes the same time as one without. The
+``--fast``, ``--ffa`` and ``--transient`` searches do not support weights.
 
 H test in the phaseogram
 ------------------------
