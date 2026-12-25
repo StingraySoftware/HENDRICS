@@ -680,46 +680,25 @@ model = models.Const1D()
         with pytest.raises(ValueError, match="Invalid number of frequencies specified"):
             modeling.main_model(command.split())
 
-    def test_savexspec(self):
-        """Test save as Xspec 1."""
-        data = (
-            os.path.join(
-                self.datadir, "monol_testA_nustar_fpma_0d000244141_128_leahy_3-50keV_pds_rebin2"
-            )
-            + HEN_FILE_EXTENSION
+    def test_savexspec(self, monkeypatch):
+        """The text file for Xspec is written also without HEASOFT, needed for the rest."""
+        root = os.path.join(
+            self.datadir, "monol_testA_nustar_fpma_0d000244141_128_leahy_3-50keV_pds_rebin2"
         )
-        command = f"{data}"
-        save_as_xspec.main(command.split())
-        os.path.exists(
-            os.path.join(
-                self.datadir, "monol_testA_nustar_fpmb_0d000244141_128_leahy_3-50keV_pds_rebin2.pha"
-            )
-        )
+        monkeypatch.setenv("PATH", "")
+        save_as_xspec.main([root + HEN_FILE_EXTENSION])
+        assert os.path.exists(root + "_xsp.dat")
+        with pytest.raises(RuntimeError, match="HEASOFT"):
+            save_as_xspec.main([root + HEN_FILE_EXTENSION, "--flx2xsp"])
 
-    def test_savexspec_geom(self):
-        """Test save as Xspec 2."""
-        data = (
-            os.path.join(
-                self.datadir, "monol_test_nustar_fpm_0d000244141_128_leahy_3-50keV_cpds_rebin1.03"
-            )
-            + HEN_FILE_EXTENSION
+    def test_savexspec_cpds(self):
+        """From a cross spectrum, the lags are also written."""
+        root = os.path.join(
+            self.datadir, "monol_test_nustar_fpm_0d000244141_128_leahy_3-50keV_cpds_rebin1.03"
         )
-
-        command = f"{data}"
-        save_as_xspec.main(command.split())
-
-        os.path.exists(
-            os.path.join(
-                self.datadir,
-                "monol_test_nustar_fpm_0d000244141_128_leahy_3-50keV_cpds_rebin1.03.pha",
-            )
-        )
-        os.path.exists(
-            os.path.join(
-                self.datadir,
-                "monol_test_nustar_fpm_0d000244141_128_leahy_3-50keV_cpds_rebin1.03_lags.pha",
-            )
-        )
+        save_as_xspec.main([root + HEN_FILE_EXTENSION])
+        assert os.path.exists(root + "_xsp.dat")
+        assert os.path.exists(root + "_lags_xsp.dat")
 
     def test_plot_lin(self):
         """Test plotting with linear axes."""

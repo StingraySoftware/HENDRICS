@@ -1,0 +1,1 @@
+``HEN2xspec --flx2xsp`` now calls ``ftflx2xsp`` through Stingray, and says clearly if HEASOFT is missing.
