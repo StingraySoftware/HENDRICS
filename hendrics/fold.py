@@ -734,28 +734,16 @@ def run_folding(
     )
     err_low, err_high = poisson_conf_interval(smooth, interval="frequentist-confidence", sigma=3)
 
-    try:
-        ax0.fill_between(
-            meanbins,
-            err_low,
-            err_high,
-            color="grey",
-            zorder=1,
-            alpha=0.5,
-            label="3-sigma confidence",
-            step="mid",
-        )
-    except AttributeError:
-        # MPL < 2
-        ax0.fill_between(
-            meanbins,
-            err_low,
-            err_high,
-            color="grey",
-            zorder=1,
-            alpha=0.5,
-            label="3-sigma confidence",
-        )
+    ax0.fill_between(
+        meanbins,
+        err_low,
+        err_high,
+        color="grey",
+        zorder=1,
+        alpha=0.5,
+        label="3-sigma confidence",
+        step="mid",
+    )
 
     ax0.axhline(smooth_max, lw=1, color="k")
     ax0.axhline(smooth_min, lw=1, color="k")

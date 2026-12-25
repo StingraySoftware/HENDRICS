@@ -561,7 +561,7 @@ def lcurve_from_fits(
         fracexp_limit=fracexp_limit,
     )
 
-    # Without error bars in the file, Stingray returns None (or zeros, before version 3.0)
+    # Without error bars in the file, Stingray returns None
     err = data.pop("err")
     err = np.zeros_like(data["counts"]) if err is None else err
     # In empty bins, the error can be NaN. Stingray sets their rate to 0: do the same.

@@ -1,0 +1,1 @@
+Removed the old names of two Stingray functions, which were only needed with versions before 3.0.

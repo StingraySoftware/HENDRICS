@@ -184,10 +184,13 @@ search on a fine grid.
 The accelerated search (``HENaccelsearch``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Stingray searches :math:`n_{\rm freq}` Fourier bins for each of the
-:math:`n_z` rows of ``np.arange(-zmax, zmax, delta_z)``, where :math:`z` is the
-drift in Fourier bins over the observation. The calibrated number of trials is
-:math:`n_{\rm freq} \times \max(n_z, 1) \times c`, with :math:`c` from:
+Stingray searches :math:`n_{\rm freq}` Fourier bins for each of :math:`n_z`
+values of :math:`z`, the drift in Fourier bins over the observation. These
+values go from ``-zmax`` to ``zmax`` in steps of ``delta_z``, and include zero and
+both ends (e.g. 21 values for ``zmax`` 10 and ``delta_z`` 1). HENDRICS gets them
+from the same function that the search uses, ``stingray.pulse.accelsearch.zvalues``.
+The calibrated number of trials is :math:`n_{\rm freq} \times n_z \times c`,
+with :math:`c` from:
 
 .. list-table:: Trials per frequency bin per z row
     :header-rows: 1
@@ -207,7 +210,7 @@ drift in Fourier bins over the observation. The calibrated number of trials is
 
 Steps between 0.5 and 1 are interpolated linearly, finer steps use the 0.5
 value, and coarser steps count the rows as independent. For the default search
-(``zmax`` 100, ``delta_z`` 1) this is 180 trials per frequency bin, which raises
+(``zmax`` 100, ``delta_z`` 1) this is 181 trials per frequency bin, which raises
 the detection threshold by about 10 in Leahy power compared with the old count
 of one trial per frequency bin. The numbers were measured with 10000
 simulations, with ``zmax`` 0, 10 and 100.
@@ -321,7 +324,7 @@ The table below shows the rate of false alarms measured on 10000 simulations of
 pure noise, relative to the nominal false alarm probability (1 is exact, less
 is conservative), with the calibrated number of trials of each tool:
 2 harmonics, ``--oversample 4`` and a frequency derivative search for
-``HENzsearch --fast`` (5632 trials), ``zmax`` 10 for ``HENaccelsearch`` (18000
+``HENzsearch --fast`` (5632 trials), ``zmax`` 10 for ``HENaccelsearch`` (18900
 trials).
 
 .. list-table:: False alarms relative to nominal, at 10%, 1% and 0.1%
@@ -344,25 +347,25 @@ trials).
       - 0.79, 0.85, 1.2
     * - ``HENaccelsearch``
       - 1
-      - 3.9, 5.3, 6.1
-      - 1.05, 1.29, 1.4
-      - 0.79, 1.0, 1.1
+      - 4.0, 5.8, 6.4
+      - 1.09, 1.29, 1.2
+      - 0.83, 0.92, 0.5
     * - ``HENaccelsearch``
       - 100
-      - 3.4, 4.3, 4.8
-      - 1.13, 1.34, 1.5
-      - 0.79, 1.0, 1.1
+      - 3.5, 5.0, 5.0
+      - 1.18, 1.39, 0.8
+      - 0.83, 0.92, 0.5
 
 The figures at 0.1% rest on about ten events each, and are uncertain by
 :math:`\pm 0.4`.
 
 A floor of 10 would give exactly the same numbers as a floor of 1. With no
 prior on the fdot, the smallest charge available anywhere is a whole frequency
-cell across the fdot axis: 22 trials on the ``HENzsearch`` grid above, 18 on
+cell across the fdot axis: 22 trials on the ``HENzsearch`` grid above, 19 on
 the ``HENaccelsearch`` one. A floor only bites once it exceeds that.
 
 ``p_value_best`` removes most of the excess, but not all of it: both tools
-still give false alarms up to about 1.1 times too often at 10%, and 1.2-1.3
+still give false alarms up to about 1.2 times too often at 10%, and 1.2-1.4
 times at 1%. The reason is the promise that a candidate never costs more than
 in a blind search. Most cells of the grid are far enough from the prediction
 that
@@ -813,11 +816,6 @@ If the file has no error bars, or if they are just the square root of the counts
 HENDRICS assumes that the light curve contains photon counts, with no background
 subtracted.
 
-With few photons per bin, versions of Stingray older than 3.0 underestimate the
-noise calculated from the error bars: by about 3% with 10 photons per bin, and 40%
-with 1 (here, all photons count, also those of the background). Use longer bins if
-this is a problem.
-
 .. _file-format:
 
 File format
@@ -854,10 +852,7 @@ exactly, as decimal text. Other quantities (e.g. powers) are saved in double
 precision.
 
 The functions that do this, ``to_portable_table`` and ``from_portable_table``,
-are part of ``stingray.io`` since Stingray 3.0. With older Stingray versions,
-HENDRICS adds its own copy of them to ``stingray.io`` when it is imported
-(``hendrics/compat/stingray_io.py``), so the files are the same with any
-supported Stingray version.
+are part of ``stingray.io``.
 
 **Older files.** Files from earlier versions are still read: ``.nc`` (NetCDF)
 files need the optional ``netCDF4`` package, and ``.p`` (pickle) files give a

@@ -14,3 +14,10 @@ coverage:
   round: nearest
   # rounds the coverage percentage to the nearest value,
   # instead of always rounding down (former default behaviour)
+  status:
+    project:
+      default:
+        threshold: 0.1%
+        # accept small drops of the total coverage: removing code that is tested
+        # lowers it, even if no test is missing. The check on the changed lines
+        # (codecov/patch) has no tolerance.

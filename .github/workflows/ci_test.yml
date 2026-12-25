@@ -59,10 +59,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            python: '3.11'
+            python: '3.12'
             tox_env: 'build_docs'
           - os: ubuntu-latest
-            python: '3.11'
+            python: '3.12'
             tox_env: 'linkcheck'
     steps:
       - name: Check out repository
@@ -79,14 +79,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install tox
-          pip install -e ".[docs]"
       - name: Install system dependencies
         run: sudo apt-get -y install graphviz pandoc
-      - name: Print Python, pip, setuptools, and tox versions
+      - name: Print Python, pip, and tox versions
         run: |
           python -c "import sys; print(f'Python {sys.version}')"
           python -c "import pip; print(f'pip {pip.__version__}')"
-          python -c "import setuptools; print(f'setuptools {setuptools.__version__}')"
           python -c "import tox; print(f'tox {tox.__version__}')"
       - name: Run tests
         run: tox -e ${{ matrix.tox_env }}
@@ -110,8 +108,8 @@ jobs:
             python: '3.13'
             tox_env: 'py313-test-mpi-cov'
           - os: ubuntu-latest
-            python: '3.11'
-            tox_env: 'py311-test-cov'
+            python: '3.12'
+            tox_env: 'py312-test-cov'
           - os: ubuntu-latest
             python: '3.13'
             tox_env: 'py313-test-alldeps-cov'
@@ -127,8 +125,8 @@ jobs:
             use_remote_data: true
             continue-on-error: true
           - os: ubuntu-latest
-            python: '3.11'
-            tox_env: 'py311-test-oldestdeps-cov'
+            python: '3.12'
+            tox_env: 'py312-test-oldestdeps-cov'
             use_remote_data: true
           - os: windows-latest
             python: '3.13'

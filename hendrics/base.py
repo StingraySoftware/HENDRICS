@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter
+from stingray.pulse.pulsar import load_and_prepare_TOAs
 from stingray.stats import (
     fold_detection_level,
     fold_profile_probability,
@@ -29,12 +30,6 @@ from stingray.stats import (
 from astropy import log
 from astropy.io.registry import identify_format
 from astropy.table import Table
-
-try:
-    from stingray.pulse.pulsar import load_and_prepare_TOAs
-except ImportError:
-    # The name of this function before Stingray 3.0
-    from stingray.pulse.pulsar import _load_and_prepare_TOAs as load_and_prepare_TOAs
 
 try:
     from pint.models import get_model
@@ -51,13 +46,7 @@ try:
 except ImportError:
     HAS_SKIMAGE = False
 
-try:
-    from tqdm import tqdm as show_progress
-except ImportError:
-
-    def show_progress(a):
-        return a
-
+from tqdm import tqdm as show_progress
 
 from . import (
     HAS_NUMBA,
@@ -69,7 +58,6 @@ from .gpu import histogram2d_gpu, histogram_gpu
 __all__ = [
     "_add_default_args",
     "_assign_value_if_none",
-    "_look_for_array_in_array",
     "_order_list_of_arrays",
     "adjust_dt_for_power_of_two",
     "adjust_dt_for_small_power",
@@ -240,19 +228,6 @@ def _assign_value_if_none(value, default):
     if value is None:
         return default
     return value
-
-
-def _look_for_array_in_array(array1, array2):
-    """
-    Examples
-    --------
-    >>> assert _look_for_array_in_array([1, 2], [2, 3, 4]) == 2
-    >>> assert _look_for_array_in_array([1, 2], [3, 4, 5]) is None
-    """
-    for a1 in array1:
-        if a1 in array2:
-            return a1
-    return None
 
 
 def is_string(s):

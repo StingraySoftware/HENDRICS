@@ -7,6 +7,7 @@ import tempfile
 
 import numpy as np
 import pytest
+from stingray.pulse.accelsearch import zvalues
 
 from hendrics.base import HAS_PINT
 from hendrics.known_ephemeris import (
@@ -463,24 +464,24 @@ class TestAccelCalibratedNtrial:
         [(1, False, 0.9), (1, True, 1.1), (0.5, False, 0.7), (0.5, True, 0.9)],
     )
     def test_tabulated_steps(self, delta_z, interbin, per_cell):
-        n_z = np.arange(-10, 10, delta_z).size
+        n_z = zvalues(10, delta_z).size
         ntrial = accel_calibrated_ntrial(1000, zmax=10, delta_z=delta_z, interbin=interbin)
         assert np.isclose(ntrial, 1000 * n_z * per_cell)
 
     def test_linear_between_tabulated_steps(self):
-        n_z = np.arange(-10, 10, 0.75).size
+        n_z = zvalues(10, 0.75).size
         ntrial = accel_calibrated_ntrial(1000, zmax=10, delta_z=0.75, interbin=False)
         assert np.isclose(ntrial, 1000 * n_z * 0.8)
 
     def test_finer_steps_use_the_finest_calibration(self):
         # Finer steps are more correlated: this overestimates the trials
-        n_z = np.arange(-10, 10, 0.25).size
+        n_z = zvalues(10, 0.25).size
         ntrial = accel_calibrated_ntrial(1000, zmax=10, delta_z=0.25, interbin=True)
         assert np.isclose(ntrial, 1000 * n_z * 0.9)
 
     @pytest.mark.parametrize("interbin, per_cell", [(False, 1.0), (True, 2.1)])
     def test_coarser_steps_count_rows_as_independent(self, interbin, per_cell):
-        n_z = np.arange(-10, 10, 2).size
+        n_z = zvalues(10, 2).size
         ntrial = accel_calibrated_ntrial(1000, zmax=10, delta_z=2, interbin=interbin)
         assert np.isclose(ntrial, 1000 * n_z * per_cell)
 
@@ -494,6 +495,25 @@ class TestAccelCalibratedNtrial:
 
     def test_never_below_one(self):
         assert accel_calibrated_ntrial(1, zmax=1, delta_z=0.5, interbin=False) >= 1
+
+    @pytest.mark.parametrize("zmax, delta_z", [(0, 1), (3, 1), (3, 0.5), (2, 0.75)])
+    def test_counts_the_rows_stingray_searches(self, monkeypatch, zmax, delta_z):
+        """The trials are charged for the same z rows that ``accelsearch`` really searches."""
+        from stingray.pulse import accelsearch as accel
+
+        rows = []
+        create_responses = accel.create_responses
+        monkeypatch.setattr(
+            accel, "create_responses", lambda z: rows.extend(z) or create_responses(z)
+        )
+        times = np.arange(0, 32, 0.125)
+        accel.accelsearch(
+            times, np.ones_like(times), fmin=1, fmax=2, zmax=zmax, delta_z=delta_z, nproc=1
+        )
+        independent = accel_calibrated_ntrial(1000, zmax=0, delta_z=1, interbin=False)
+        coarse = accel_calibrated_ntrial(1000, zmax=zmax, delta_z=delta_z, interbin=False)
+        per_row = 1 if zmax == 0 else np.interp(delta_z, [0.5, 1], [0.7, 0.9])
+        assert np.isclose(coarse, independent * len(rows) * per_row)
 
 
 class TestBestCandidateNtrial:
@@ -1125,7 +1145,7 @@ class TestTargetedAccelSearch:
         # stingray reports the number of frequency bins it searched
         n_freq = int(table["ntrial"][0])
         # --zmax 10, default --delta-z 1
-        n_z = np.arange(-10, 10, 1).size
+        n_z = zvalues(10, 1).size
         n_f_cells = 2 * n_freq - 1 if interbin else n_freq
         return uncertainty_ntrial(
             f_err,

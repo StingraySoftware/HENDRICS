@@ -193,11 +193,15 @@ class BasePhaseogram:
         self.colorbar = plt.colorbar(self.pcolor, cax=colorbax, orientation="horizontal")
         ax.set_xlabel("Phase")
 
+        # Normal precision is enough here, and Matplotlib 3.8 cannot draw numbers
+        # in extended precision.
+        pepoch_met = float(self.pepoch)
+
         def s2d(x):
-            return (x - self.pepoch) / 86400
+            return (x - pepoch_met) / 86400
 
         def d2s(x):
-            return (x - self.mjdref) * 86400
+            return x * 86400 + pepoch_met
 
         secax = ax.secondary_yaxis("left", functions=(s2d, d2s))
         secax.set_ylabel(f"d from MJD {self.pepoch / 86400 + self.mjdref}")

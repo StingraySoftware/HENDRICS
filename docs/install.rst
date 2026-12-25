@@ -4,10 +4,10 @@ Installation Instructions
 Prerequisites
 -------------
 
-You'll need a recent python 3.11+ installation.
+You'll need a recent python 3.12+ installation.
 The main dependency is
 
-1. `Stingray <https://github.com/stingraysoftware/stingray>`__,
+1. `Stingray <https://github.com/stingraysoftware/stingray>`__ 3.0 or later,
 
 which in turn depends on
 
@@ -89,6 +89,12 @@ information if this doesn't work the first time).
 
 Installation
 ~~~~~~~~~~~~
+
+Until Stingray 3.0 is released, install its development version first:
+
+::
+
+    $ pip install git+https://github.com/StingraySoftware/stingray.git
 
 Install the dependencies above; then, enter the distribution directory and run
 

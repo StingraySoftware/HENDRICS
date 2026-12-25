@@ -1,0 +1,1 @@
+Remove the code that worked around old versions of Stingray, Matplotlib and tqdm.

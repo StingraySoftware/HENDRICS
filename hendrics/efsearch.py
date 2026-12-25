@@ -2819,7 +2819,7 @@ def main_z2vspf(args=None):
 
 
 def main_accelsearch(args=None):
-    from stingray.pulse.accelsearch import accelsearch
+    from stingray.pulse.accelsearch import accelsearch, zvalues
 
     from .base import _add_default_args, check_negative_numbers_in_args
 
@@ -3022,7 +3022,7 @@ def main_accelsearch(args=None):
     # The frequency bins and z rows that ``accelsearch`` will search
     fft_length = times.size * dt
     n_freq = max(int(np.rint((fmax - fmin) * fft_length)), 1)
-    range_z = np.arange(-zmax, zmax, delta_z)
+    range_z = zvalues(zmax, delta_z)
     ntrial = accel_calibrated_ntrial(n_freq, zmax=zmax, delta_z=delta_z, interbin=interbin)
     # det_p_value is the false alarm probability of the whole blind search,
     # charged the calibrated number of trials. A targeted search instead needs

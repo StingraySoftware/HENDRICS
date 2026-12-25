@@ -1,0 +1,1 @@
+When the reference band of ``HENvarenergy --lag`` or ``--covariance`` is separate from the energy bands, the error bars now describe the scatter between energy bands, without the uncertainty that all bands have in common. In simulations of a bright source, they are about 15% smaller for the lags, and half as large for the covariance. This comes from Stingray 3.0.

@@ -172,6 +172,22 @@ class TestPhaseogram:
         evfile = self.dum
         main_phaseogram([evfile, "-f", "9.9", "--test", "--pepoch", "57000"])
 
+    def test_phaseogram_day_axis(self):
+        """The axis in days must convert to seconds and back, in normal precision.
+
+        Matplotlib 3.8 cannot draw numbers in extended precision.
+        """
+        ip = run_interactive_phaseogram(
+            self.real_event_file, 9.9, test=True, nbin=16, nt=8, pepoch=57000
+        )
+        (day_axis,) = ip.pcolor.axes.child_axes
+        days_to_seconds = day_axis.yaxis.get_transform()
+        days = np.array([0.0, 1.0])
+        seconds = days_to_seconds.transform(days)
+        assert seconds.dtype == np.float64
+        assert np.allclose(seconds, float(ip.pepoch) + days * 86400, rtol=0, atol=1e-3)
+        assert np.allclose(days_to_seconds.inverted().transform(seconds), days)
+
     def test_phaseogram_input_real_data(self):
         evfile = self.real_event_file
         main_phaseogram([evfile, "-f", "9.9", "--test", "--pepoch", "57000"])
