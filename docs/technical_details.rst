@@ -494,7 +494,7 @@ When the array module is NumPy, ``_FastSearchOnDevice`` falls back to the Numba
 histograms of HENDRICS (:func:`hendrics.base.histogram` and
 :func:`hendrics.base.histogram2d`) use NumPy with the same bin arithmetic,
 the same treatment of the upper edge and the same output types as the Numba
-versions, so histograms and sub-profiles are identical with or without Numba, and
+versions, which come from :mod:`stingray.utils`, so histograms and sub-profiles are identical with or without Numba, and
 on the GPU. ``_fast_step`` then runs as plain Python, where NumPy adds the Z^2
 terms in a different order: Z^2 values can differ from the Numba (and GPU) ones in
 the last digits.
@@ -689,6 +689,9 @@ All the ``njit`` functions of HENDRICS are compiled with ``cache=True``: the
 first time, Numba saves the compiled code to disk, and later Python sessions load
 it instead of compiling again. The code loaded from the cache is the same, so the
 results do not change.
+
+The histograms come from Stingray, which does not save the compiled code. Compiling
+them takes about 0.3 s at each run of ``HENzsearch --fast`` (measured on 2026-12-25).
 
 * **Where.** The cache files (``.nbi`` and ``.nbc``) are written to the
   ``__pycache__`` folders next to the HENDRICS source files. If these folders

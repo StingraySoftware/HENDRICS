@@ -249,18 +249,18 @@ def benchmark_histogram(n_events, bins, repeat):
     x = np.random.default_rng(0).uniform(0, 1, n_events)
     ranges = [0.0, 1.0]
 
-    candidates = {"numba CPU": lambda: hist1d_numba_seq(x, bins=bins, ranges=ranges)}
+    candidates = {"numba CPU": lambda: hist1d_numba_seq(x, bins=bins, range=ranges)}
     if HAS_CUDA:
         candidates["numba.cuda kernel"] = lambda: hist1d_numba_gpu(x, bins, ranges)
     if HAS_CUPY:
         candidates["cupy.histogram"] = lambda: histogram_gpu(x, bins, ranges)
-    expected = hist1d_numba_seq(x, bins=bins, ranges=ranges)
+    expected = hist1d_numba_seq(x, bins=bins, range=ranges)
     _run(f"1D histogram, {n_events} events, {bins} bins", candidates, expected, repeat)
 
     if not HAS_CUPY:
         return
     candidates = {
-        "numba CPU + numpy FFT": lambda: np.fft.fft(hist1d_numba_seq(x, bins=bins, ranges=ranges)),
+        "numba CPU + numpy FFT": lambda: np.fft.fft(hist1d_numba_seq(x, bins=bins, range=ranges)),
         "cupy.histogram + cupy FFT": lambda: cp.asnumpy(
             cp.fft.fft(cp.histogram(cp.asarray(x), bins=bins, range=ranges)[0].astype(cp.float64))
         ),

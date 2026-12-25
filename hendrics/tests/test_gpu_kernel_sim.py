@@ -38,7 +38,7 @@ assert benchmark.HAS_CUDA, "The CUDA simulator is not active"
 rng = np.random.default_rng(0)
 x = np.concatenate([rng.uniform(0, 1, 997), [0.0, 0.5, 1.0]])
 result = benchmark.hist1d_numba_gpu(x, 17, [0.0, 1.0])
-expected = hist1d_numba_seq(x, bins=17, ranges=[0.0, 1.0])
+expected = hist1d_numba_seq(x, bins=17, range=[0.0, 1.0])
 assert result.dtype == np.float64, result.dtype
 assert np.array_equal(result, expected), (result, expected)
 

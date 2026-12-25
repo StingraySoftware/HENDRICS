@@ -26,6 +26,18 @@ from stingray.stats import (
     z2_n_detection_level,
     z2_n_probability,
 )
+from stingray.utils import (
+    compute_bin,
+    hist1d_numba_seq,
+    hist1d_numba_seq_weight,
+    hist2d_numba_seq,
+    hist2d_numba_seq_weight,
+    hist3d_numba_seq,
+    hist3d_numba_seq_weight,
+    histnd_numba_seq,
+)
+from stingray.utils import histogram as stingray_histogram
+from stingray.utils import histogram2d as stingray_histogram2d
 
 from astropy import log
 from astropy.io.registry import identify_format
@@ -72,6 +84,7 @@ __all__ = [
     "gti_len",
     "hen_root",
     "hist1d_numba_seq",
+    "hist1d_numba_seq_weight",
     "hist2d_numba_seq",
     "hist2d_numba_seq_weight",
     "hist3d_numba_seq",
@@ -79,8 +92,6 @@ __all__ = [
     "histnd_numba_seq",
     "histogram",
     "histogram2d",
-    "index_arr",
-    "index_set_arr",
     "interpret_bintime",
     "is_string",
     "log_x",
@@ -551,20 +562,8 @@ def interpret_bintime(bintime):
     raise ValueError("Bin time cannot be = 0")
 
 
-@njit(nogil=True, parallel=False, cache=True)
-def _get_bin_edges(a, bins, a_min, a_max):
-    bin_edges = np.zeros(bins + 1, dtype=np.float64)
-
-    delta = (a_max - a_min) / bins
-    for i in range(bin_edges.size):
-        bin_edges[i] = a_min + i * delta
-
-    bin_edges[-1] = a_max  # Avoid roundoff error on last point
-    return bin_edges
-
-
 def get_bin_edges(a, bins):
-    """
+    """Edges of ``bins`` equal bins going from the minimum to the maximum of an array.
 
     Examples
     --------
@@ -572,117 +571,7 @@ def get_bin_edges(a, bins):
     >>> bins = 2
     >>> assert np.allclose(get_bin_edges(array, bins), [0, 5, 10])
     """
-    a_min = np.min(a)
-    a_max = np.max(a)
-    return _get_bin_edges(a, bins, a_min, a_max)
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def compute_bin(x, bin_edges):
-    """
-
-    Examples
-    --------
-    >>> bin_edges = np.array([0, 5, 10])
-    >>> assert compute_bin(1, bin_edges) == 0
-    >>> assert compute_bin(5, bin_edges) == 1
-    >>> assert compute_bin(10, bin_edges) == 1
-    """
-    # assuming uniform bins for now
-    n = bin_edges.shape[0] - 1
-    a_min = bin_edges[0]
-    a_max = bin_edges[-1]
-
-    # special case to mirror NumPy behavior for last bin
-    if x == a_max:
-        return n - 1  # a_max always in last bin
-
-    bin = int(n * (x - a_min) / (a_max - a_min))
-
-    if bin < 0 or bin >= n:
-        return None
-    else:
-        return bin
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def _hist1d_numba_seq(H, tracks, bins, ranges):
-    delta = 1 / ((ranges[1] - ranges[0]) / bins)
-
-    for t in range(tracks.size):
-        i = (tracks[t] - ranges[0]) * delta
-        if 0 <= i < bins:
-            H[int(i)] += 1
-
-    return H
-
-
-def hist1d_numba_seq(a, bins, ranges, use_memmap=False, tmp=None):
-    """
-    Examples
-    --------
-    >>> import shutil
-    >>> tmpdir = tempfile.mkdtemp()
-    >>> tmpfile = os.path.join(tmpdir, 'out.npy')
-    >>> x = np.random.uniform(0., 1., 100)
-    >>> H, xedges = np.histogram(x, bins=5, range=[0., 1.])
-    >>> Hn = hist1d_numba_seq(x, bins=5, ranges=[0., 1.], tmp=tmpfile,
-    ...                       use_memmap=True)
-    >>> assert np.all(H == Hn)
-    >>> # The number of bins is small, memory map was not used!
-    >>> assert not os.path.exists(tmpfile)
-    >>> nbin = 10**7 + 1  # just above the threshold for using a memory map
-    >>> H, xedges = np.histogram(x, bins=nbin, range=[0., 1.])
-    >>> Hn = hist1d_numba_seq(x, bins=nbin, ranges=[0., 1.], tmp=tmpfile,
-    ...                       use_memmap=True)
-    >>> assert np.all(H == Hn)
-    >>> assert os.path.exists(tmpfile)
-    >>> # Now use memmap but do not specify a tmp file
-    >>> Hn = hist1d_numba_seq(x, bins=nbin, ranges=[0., 1.],
-    ...                       use_memmap=True)
-    >>> assert np.all(H == Hn)
-    >>> shutil.rmtree(tmpdir)
-    """
-    if bins > 10**7 and use_memmap:
-        if tmp is None:
-            tmp = tempfile.NamedTemporaryFile("w+").name
-        hist_arr = np.lib.format.open_memmap(tmp, mode="w+", dtype=np.double, shape=(bins,))
-    else:
-        hist_arr = np.zeros((bins,), dtype=np.double)
-
-    return _hist1d_numba_seq(hist_arr, a, bins, np.asarray(ranges))
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def _hist2d_numba_seq(H, x, y, bins, ranges):
-    delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
-
-    for t in range(x.size):
-        i = (x[t] - ranges[0, 0]) * delta[0]
-        j = (y[t] - ranges[1, 0]) * delta[1]
-        if 0 <= i < bins[0] and 0 <= j < bins[1]:
-            H[int(i), int(j)] += 1
-
-    return H
-
-
-def hist2d_numba_seq(x, y, bins, ranges):
-    """
-    Examples
-    --------
-    >>> x = np.random.uniform(0., 1., 100)
-    >>> y = np.random.uniform(2., 3., 100)
-    >>> H, xedges, yedges = np.histogram2d(x, y, bins=(5, 5),
-    ...                                    range=[(0., 1.), (2., 3.)])
-    >>> Hn = hist2d_numba_seq(x, y, bins=(5, 5),
-    ...                       ranges=[[0., 1.], [2., 3.]])
-    >>> assert np.all(H == Hn)
-    """
-    H = np.zeros((bins[0], bins[1]), dtype=np.uint64)
-    # x and y are passed separately: stacking them would copy both arrays at each call
-    return _hist2d_numba_seq(
-        H, _as_float_array(x), _as_float_array(y), np.asarray(list(bins)), np.asarray(ranges)
-    )
+    return np.linspace(np.min(a), np.max(a), bins + 1)
 
 
 def _as_float_array(a):
@@ -690,235 +579,12 @@ def _as_float_array(a):
     return np.asarray(a, dtype=np.float64).ravel()
 
 
-@njit(nogil=True, parallel=False, cache=True)
-def _hist3d_numba_seq(H, tracks, bins, ranges):
-    delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
-
-    for t in range(tracks.shape[1]):
-        i = (tracks[0, t] - ranges[0, 0]) * delta[0]
-        j = (tracks[1, t] - ranges[1, 0]) * delta[1]
-        k = (tracks[2, t] - ranges[2, 0]) * delta[2]
-        if 0 <= i < bins[0] and 0 <= j < bins[1] and 0 <= k < bins[2]:
-            H[int(i), int(j), int(k)] += 1
-
-    return H
-
-
-def hist3d_numba_seq(tracks, bins, ranges):
-    """
-    Examples
-    --------
-    >>> x = np.random.uniform(0., 1., 100)
-    >>> y = np.random.uniform(2., 3., 100)
-    >>> z = np.random.uniform(4., 5., 100)
-    >>> H, _ = np.histogramdd((x, y, z), bins=(5, 6, 7),
-    ...                       range=[(0., 1.), (2., 3.), (4., 5)])
-    >>> Hn = hist3d_numba_seq((x, y, z), bins=(5, 6, 7),
-    ...                       ranges=[[0., 1.], [2., 3.], [4., 5.]])
-    >>> assert np.all(H == Hn)
-    """
-    H = np.zeros((bins[0], bins[1], bins[2]), dtype=np.uint64)
-    return _hist3d_numba_seq(H, np.asarray(tracks), np.asarray(list(bins)), np.asarray(ranges))
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def _hist1d_numba_seq_weight(H, tracks, weights, bins, ranges):
-    delta = 1 / ((ranges[1] - ranges[0]) / bins)
-
-    for t in range(tracks.size):
-        i = (tracks[t] - ranges[0]) * delta
-        if 0 <= i < bins:
-            H[int(i)] += weights[t]
-
-    return H
-
-
-def hist1d_numba_seq_weight(a, weights, bins, ranges, use_memmap=False, tmp=None):
-    """
-    Examples
-    --------
-    >>> import shutil
-    >>> tmpdir = tempfile.mkdtemp()
-    >>> tmpfile = os.path.join(tmpdir, 'out.npy')
-    >>> x = np.random.uniform(0., 1., 100)
-    >>> weights = np.random.uniform(0, 1, 100)
-    >>> H, xedges = np.histogram(x, bins=5, range=[0., 1.], weights=weights)
-    >>> Hn = hist1d_numba_seq_weight(x, weights, bins=5, ranges=[0., 1.], tmp=tmpfile,
-    ...                              use_memmap=True)
-    >>> assert np.all(H == Hn)
-    >>> # The number of bins is small, memory map was not used!
-    >>> assert not os.path.exists(tmpfile)
-    >>> nbin = 10**7 + 1  # just above the threshold for using a memory map
-    >>> H, xedges = np.histogram(x, bins=nbin, range=[0., 1.], weights=weights)
-    >>> Hn = hist1d_numba_seq_weight(x, weights, bins=nbin, ranges=[0., 1.], tmp=tmpfile,
-    ...                              use_memmap=True)
-    >>> assert np.all(H == Hn)
-    >>> assert os.path.exists(tmpfile)
-    >>> # Now use memmap but do not specify a tmp file
-    >>> Hn = hist1d_numba_seq_weight(x, weights, bins=nbin, ranges=[0., 1.],
-    ...                              use_memmap=True)
-    >>> assert np.all(H == Hn)
-    >>> shutil.rmtree(tmpdir)
-    """
-    if bins > 10**7 and use_memmap:
-        if tmp is None:
-            tmp = tempfile.NamedTemporaryFile("w+").name
-        hist_arr = np.lib.format.open_memmap(tmp, mode="w+", dtype=np.double, shape=(bins,))
-    else:
-        hist_arr = np.zeros((bins,), dtype=np.double)
-
-    return _hist1d_numba_seq_weight(hist_arr, a, weights, bins, np.asarray(ranges))
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def _hist2d_numba_seq_weight(H, x, y, weights, bins, ranges):
-    delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
-
-    for t in range(x.size):
-        i = (x[t] - ranges[0, 0]) * delta[0]
-        j = (y[t] - ranges[1, 0]) * delta[1]
-        if 0 <= i < bins[0] and 0 <= j < bins[1]:
-            H[int(i), int(j)] += weights[t]
-
-    return H
-
-
-def hist2d_numba_seq_weight(x, y, weights, bins, ranges):
-    """
-    Examples
-    --------
-    >>> x = np.random.uniform(0., 1., 100)
-    >>> y = np.random.uniform(2., 3., 100)
-    >>> weight = np.random.uniform(0, 1, 100)
-    >>> H, xedges, yedges = np.histogram2d(x, y, bins=(5, 5),
-    ...                                    range=[(0., 1.), (2., 3.)],
-    ...                                    weights=weight)
-    >>> Hn = hist2d_numba_seq_weight(x, y, bins=(5, 5),
-    ...                              ranges=[[0., 1.], [2., 3.]],
-    ...                              weights=weight)
-    >>> assert np.all(H == Hn)
-    """
-    H = np.zeros((bins[0], bins[1]), dtype=np.double)
-    return _hist2d_numba_seq_weight(
-        H,
-        _as_float_array(x),
-        _as_float_array(y),
-        weights,
-        np.asarray(list(bins)),
-        np.asarray(ranges),
-    )
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def _hist3d_numba_seq_weight(H, tracks, weights, bins, ranges):
-    delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
-
-    for t in range(tracks.shape[1]):
-        i = (tracks[0, t] - ranges[0, 0]) * delta[0]
-        j = (tracks[1, t] - ranges[1, 0]) * delta[1]
-        k = (tracks[2, t] - ranges[2, 0]) * delta[2]
-        if 0 <= i < bins[0] and 0 <= j < bins[1] and 0 <= k < bins[2]:
-            H[int(i), int(j), int(k)] += weights[t]
-
-    return H
-
-
-def hist3d_numba_seq_weight(tracks, weights, bins, ranges):
-    """
-    Examples
-    --------
-    >>> x = np.random.uniform(0., 1., 100)
-    >>> y = np.random.uniform(2., 3., 100)
-    >>> z = np.random.uniform(4., 5., 100)
-    >>> weights = np.random.uniform(0, 1., 100)
-    >>> H, _ = np.histogramdd((x, y, z), bins=(5, 6, 7),
-    ...                       range=[(0., 1.), (2., 3.), (4., 5)],
-    ...                       weights=weights)
-    >>> Hn = hist3d_numba_seq_weight(
-    ...    (x, y, z), weights, bins=(5, 6, 7),
-    ...    ranges=[[0., 1.], [2., 3.], [4., 5.]])
-    >>> assert np.all(H == Hn)
-    """
-    H = np.zeros((bins[0], bins[1], bins[2]), dtype=np.double)
-    return _hist3d_numba_seq_weight(
-        H,
-        np.asarray(tracks),
-        weights,
-        np.asarray(list(bins)),
-        np.asarray(ranges),
-    )
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def index_arr(a, ix_arr):
-    strides = np.array(a.strides) / a.itemsize
-    ix = int((ix_arr * strides).sum())
-    # ``reshape``, not ``ravel``: the flat index above is only meaningful for a
-    # contiguous array, and ``ravel`` would silently hand back a copy of a
-    # non-contiguous one -- in ``index_set_arr`` the write would then go to
-    # that copy and be thrown away. ``reshape(-1)`` raises instead.
-    return a.reshape(-1)[ix]
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def index_set_arr(a, ix_arr, val):
-    strides = np.array(a.strides) / a.itemsize
-    ix = int((ix_arr * strides).sum())
-    a.reshape(-1)[ix] = val
-
-
-@njit(nogil=True, parallel=False, cache=True)
-def _histnd_numba_seq(H, tracks, bins, ranges, slice_int):
-    delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
-
-    for t in range(tracks.shape[1]):
-        slicearr = np.array(
-            [(tracks[dim, t] - ranges[dim, 0]) * delta[dim] for dim in range(tracks.shape[0])]
-        )
-
-        good = np.all((slicearr < bins) & (slicearr >= 0))
-        slice_int[:] = slicearr
-
-        if good:
-            curr = index_arr(H, slice_int)
-            index_set_arr(H, slice_int, curr + 1)
-
-    return H
-
-
-def histnd_numba_seq(tracks, bins, ranges):
-    """
-    Examples
-    --------
-    >>> x = np.random.uniform(0., 1., 100)
-    >>> y = np.random.uniform(2., 3., 100)
-    >>> z = np.random.uniform(4., 5., 100)
-    >>> # 2d example
-    >>> H, _, _ = np.histogram2d(x, y, bins=np.array((5, 5)),
-    ...                          range=[(0., 1.), (2., 3.)])
-    >>> alldata = np.array([x, y])
-    >>> Hn = histnd_numba_seq(alldata, bins=np.array([5, 5]),
-    ...                       ranges=np.array([[0., 1.], [2., 3.]]))
-    >>> assert np.all(H == Hn)
-    >>> # 3d example
-    >>> H, _ = np.histogramdd((x, y, z), bins=np.array((5, 6, 7)),
-    ...                       range=[(0., 1.), (2., 3.), (4., 5)])
-    >>> alldata = np.array([x, y, z])
-    >>> Hn = histnd_numba_seq(alldata, bins=np.array((5, 6, 7)),
-    ...                       ranges=np.array([[0., 1.], [2., 3.], [4., 5.]]))
-    >>> assert np.all(H == Hn)
-    """
-    H = np.zeros(tuple(bins), dtype=np.uint64)
-    slice_int = np.zeros(len(bins), dtype=np.uint64)
-
-    return _histnd_numba_seq(H, tracks, bins, ranges, slice_int)
-
-
 def _histogram_like_numba(a, bins, ranges, weights=None):
     """Compute a 1D histogram with NumPy, with the same results as the Numba one.
 
     Used when Numba is not installed. The bin of each value is computed with the
-    same arithmetic as `hist1d_numba_seq`, values on the upper edge of the range are
+    same arithmetic as
+    :func:`stingray.utils.hist1d_numba_seq`, values on the upper edge of the range are
     excluded (unlike :func:`numpy.histogram`), and the weights are added in the same
     order, so the results are identical.
 
@@ -953,7 +619,7 @@ def _histogram_like_numba(a, bins, ranges, weights=None):
 def _histogram2d_like_numba(x, y, bins, ranges, weights=None):
     """Compute a 2D histogram with NumPy, with the same results as the Numba one.
 
-    Used when Numba is not installed. As `hist2d_numba_seq`: same bin arithmetic,
+    Used when Numba is not installed. As :func:`stingray.utils.hist2d_numba_seq`: same bin arithmetic,
     values on the upper edge of either range excluded (unlike
     :func:`numpy.histogram2d`), and the same output types.
 
@@ -991,133 +657,94 @@ def _histogram2d_like_numba(x, y, bins, ranges, weights=None):
     return hist.reshape(nx, ny)
 
 
-if HAS_NUMBA:
-
-    def _histogram2d_cpu(*args, **kwargs):
-        """
-        Examples
-        --------
-        >>> x = np.random.uniform(0., 1., 100)
-        >>> y = np.random.uniform(2., 3., 100)
-        >>> weight = np.random.uniform(0, 1, 100)
-        >>> H, xedges, yedges = np.histogram2d(x, y, bins=(5, 5),
-        ...                                    range=[(0., 1.), (2., 3.)],
-        ...                                    weights=weight)
-        >>> Hn = histogram2d(x, y, bins=(5, 5),
-        ...                  ranges=[[0., 1.], [2., 3.]],
-        ...                  weights=weight)
-        >>> assert np.all(H == Hn)
-        >>> Hn1 = histogram2d(x, y, bins=(5, 5),
-        ...                   ranges=[[0., 1.], [2., 3.]],
-        ...                   weights=None)
-        >>> Hn2 = histogram2d(x, y, bins=(5, 5),
-        ...                   ranges=[[0., 1.], [2., 3.]])
-        >>> assert np.all(Hn1 == Hn2)
-        """
-        if "range" in kwargs:
-            kwargs["ranges"] = kwargs.pop("range")
-
-        if "weights" not in kwargs:
-            return hist2d_numba_seq(*args, **kwargs)
-
-        weights = kwargs.pop("weights")
-
-        if weights is not None:
-            return hist2d_numba_seq_weight(*args, weights, **kwargs)
-
-        return hist2d_numba_seq(*args, **kwargs)
-
-    def _histogram_cpu(*args, **kwargs):
-        """
-        Examples
-        --------
-        >>> tmpfile = os.path.join(tempfile.mkdtemp(), 'out.npy')
-        >>> x = np.random.uniform(0., 1., 100)
-        >>> weights = np.random.uniform(0, 1, 100)
-        >>> H, xedges = np.histogram(x, bins=5, range=[0., 1.], weights=weights)
-        >>> Hn = histogram(x, weights=weights, bins=5, ranges=[0., 1.], tmp=tmpfile,
-        ...                use_memmap=True)
-        >>> assert np.all(H == Hn)
-        >>> Hn1 = histogram(x, weights=None, bins=5, ranges=[0., 1.])
-        >>> Hn2 = histogram(x, bins=5, ranges=[0., 1.])
-        >>> assert np.all(Hn1 == Hn2)
-        """
-        if "range" in kwargs:
-            kwargs["ranges"] = kwargs.pop("range")
-
-        if "weights" not in kwargs:
-            return hist1d_numba_seq(*args, **kwargs)
-
-        weights = kwargs.pop("weights")
-
-        if weights is not None:
-            return hist1d_numba_seq_weight(*args, weights, **kwargs)
-
-        return hist1d_numba_seq(*args, **kwargs)
-
-else:
-
-    def _histogram2d_cpu(*args, **kwargs):
-        """Fall back to NumPy, with the same conventions as the Numba histograms."""
-        if "range" in kwargs:
-            kwargs["ranges"] = kwargs.pop("range")
-        return _histogram2d_like_numba(*args, **kwargs)
-
-    def _histogram_cpu(*args, **kwargs):
-        """Fall back to NumPy, with the same conventions as the Numba histograms."""
-        if "range" in kwargs:
-            kwargs["ranges"] = kwargs.pop("range")
-        # Memory-mapped output is only implemented with Numba
-        kwargs.pop("use_memmap", None)
-        kwargs.pop("tmp", None)
-        return _histogram_like_numba(*args, **kwargs)
-
-
-def _gpu_histogram_kwargs(kwargs):
-    """Adapt the keywords accepted by the CPU histograms to the GPU ones."""
-    if "range" in kwargs:
-        kwargs["ranges"] = kwargs.pop("range")
-    # Memory mapping only applies to host memory
-    kwargs.pop("use_memmap", None)
-    kwargs.pop("tmp", None)
-    return kwargs
-
-
-def histogram2d(*args, use_gpu=False, **kwargs):
+def histogram2d(x, y, bins, ranges=None, weights=None, use_gpu=False, **kwargs):
     """Compute a 2D histogram, returning only the histogram values.
 
-    Accepts ``x, y, bins, ranges`` (or ``range``) and ``weights`` as keywords.
-    With Numba or on the GPU, values equal to the upper edge of the range are
-    excluded; the NumPy fallback includes them.
+    On the CPU, this is :func:`stingray.utils.histogram2d`. Values equal to the upper
+    edge of the range are excluded (unlike in :func:`numpy.histogram2d`), with or without
+    Numba and on the GPU.
+
+    Parameters
+    ----------
+    x, y : array-like
+        Values along the first and second axis
+    bins : (int, int)
+        Number of bins along each axis
+    ranges : [[float, float], [float, float]]
+        Lower and upper edges along each axis. Can also be called ``range``
 
     Other Parameters
     ----------------
+    weights : array-like, optional
+        Weight of each value
     use_gpu : bool, default False
         Compute the histogram on the GPU with :func:`hendrics.gpu.histogram2d_gpu`.
         Requires CuPy and a CUDA device.
+    use_memmap, tmp
+        Passed to :func:`stingray.utils.histogram2d`, ignored without Numba or on the GPU.
+
+    Examples
+    --------
+    >>> x = np.random.uniform(0., 1., 100)
+    >>> y = np.random.uniform(2., 3., 100)
+    >>> weights = np.random.uniform(0, 1, 100)
+    >>> args = {"bins": (5, 5), "range": [[0., 1.], [2., 3.]]}
+    >>> H, _, _ = np.histogram2d(x, y, weights=weights, **args)
+    >>> assert np.allclose(H, histogram2d(x, y, weights=weights, **args))
     """
+    ranges = kwargs.pop("range", ranges)
     if use_gpu:
-        return histogram2d_gpu(*args, **_gpu_histogram_kwargs(kwargs))
-    return _histogram2d_cpu(*args, **kwargs)
+        return histogram2d_gpu(x, y, bins, ranges, weights=weights)
+    if not HAS_NUMBA:
+        return _histogram2d_like_numba(x, y, bins, ranges, weights=weights)
+    return stingray_histogram2d(
+        _as_float_array(x), _as_float_array(y), bins=bins, range=ranges, weights=weights, **kwargs
+    )
 
 
-def histogram(*args, use_gpu=False, **kwargs):
+def histogram(a, bins, ranges=None, weights=None, use_gpu=False, **kwargs):
     """Compute a 1D histogram, returning only the histogram values.
 
-    Accepts ``a, bins, ranges`` (or ``range``) and ``weights`` as keywords, plus
-    ``use_memmap`` and ``tmp`` for the Numba implementation.
-    With Numba or on the GPU, values equal to the upper edge of the range are
-    excluded; the NumPy fallback includes them.
+    On the CPU, this is :func:`stingray.utils.histogram`. Values equal to the upper edge
+    of the range are excluded (unlike in :func:`numpy.histogram`), with or without Numba
+    and on the GPU.
+
+    Parameters
+    ----------
+    a : array-like
+        Input values
+    bins : int
+        Number of bins
+    ranges : (float, float)
+        Lower and upper edge of the histogram. Can also be called ``range``
 
     Other Parameters
     ----------------
+    weights : array-like, optional
+        Weight of each value
     use_gpu : bool, default False
         Compute the histogram on the GPU with :func:`hendrics.gpu.histogram_gpu`.
-        ``use_memmap`` and ``tmp`` are ignored. Requires CuPy and a CUDA device.
+        Requires CuPy and a CUDA device.
+    use_memmap, tmp
+        Passed to :func:`stingray.utils.histogram`, ignored without Numba or on the GPU.
+
+    Examples
+    --------
+    >>> x = np.random.uniform(0., 1., 100)
+    >>> weights = np.random.uniform(0, 1, 100)
+    >>> H, _ = np.histogram(x, bins=5, range=[0., 1.], weights=weights)
+    >>> assert np.allclose(H, histogram(x, weights=weights, bins=5, range=[0., 1.]))
     """
+    ranges = kwargs.pop("range", ranges)
     if use_gpu:
-        return histogram_gpu(*args, **_gpu_histogram_kwargs(kwargs))
-    return _histogram_cpu(*args, **kwargs)
+        return histogram_gpu(a, bins, ranges, weights=weights)
+    if not HAS_NUMBA:
+        return _histogram_like_numba(a, bins, ranges, weights=weights)
+    # Stingray counts using the type of the input: with 32-bit numbers, a bin would stop
+    # counting at 2**24 events
+    return stingray_histogram(
+        _as_float_array(a), bins=bins, range=ranges, weights=weights, **kwargs
+    )
 
 
 def touch(fname):
