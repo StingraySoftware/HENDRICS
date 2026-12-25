@@ -1432,12 +1432,44 @@ def folding_search(
     fdotmax=0,
     fdotstep=None,
     expocorr=False,
+    weights=None,
     **kwargs,
 ):
+    """Search for pulsations around a given frequency, folding the data at each trial value.
+
+    Parameters
+    ----------
+    events : :class:`stingray.events.EventList` or :class:`stingray.lightcurve.Lightcurve`
+        The input data
+    fmin, fmax : float
+        Minimum and maximum frequency to search
+
+    Other Parameters
+    ----------------
+    step : float
+        Frequency step. Default: 1 / ``oversample`` / observation length
+    func : function
+        The search function: ``epoch_folding_search`` or ``z_n_search``
+    oversample : float
+        Trial values per independent frequency
+    fdotmin, fdotmax, fdotstep : float
+        Minimum, maximum and step of the frequency derivative
+    expocorr : bool
+        Correct for the exposure of the profile bins
+    weights : array of floats
+        A weight for each photon, for example the probability that it comes from the
+        source. The noise in each bin of the profile is the square root of the sum of the
+        squared weights (Kerr 2011, ApJ, 732, 38).
+    **kwargs : dict
+        Other arguments of ``func``
+    """
     times = (events.time - events.gti[0, 0]).astype(np.float64)
-    weights = 1
-    if hasattr(events, "counts"):
+    if weights is not None:
+        kwargs["variances"] = weights**2
+    elif hasattr(events, "counts"):
         weights = events.counts
+    else:
+        weights = 1
 
     length = times[-1]
 
@@ -1503,6 +1535,7 @@ def dyn_folding_search(
     oversample=2,
     time_step=128,
     outfile="Dyn.png",
+    weights=None,
     **kwargs,
 ):
     """Run a folding search in consecutive chunks of an observation.
@@ -1512,6 +1545,8 @@ def dyn_folding_search(
     outfile : str
         Where to save the dynamical search image. Defaults to ``Dyn.png`` in
         the current directory.
+    weights : array of floats
+        A weight for each photon. See :func:`folding_search`.
     """
     import matplotlib.pyplot as plt
 
@@ -1534,7 +1569,11 @@ def dyn_folding_search(
     frequencies = trial_freqs
 
     for st, sp in zip(start, stop):
-        times_filt = events.time[(events.time >= st) & (events.time < sp)]
+        good = (events.time >= st) & (events.time < sp)
+        times_filt = events.time[good]
+        if weights is not None:
+            kwargs["weights"] = weights[good]
+            kwargs["variances"] = weights[good] ** 2
 
         try:
             results = func(times_filt, trial_freqs, **kwargs)
@@ -2254,6 +2293,37 @@ def _qffa_single_trial_p(input_ef_periodogram, stat):
     return fold_profile_probability(stat, int(input_ef_periodogram.nbin))
 
 
+def _get_photon_weights(events, attr):
+    """Get the photon weights from an attribute of the event list.
+
+    Examples
+    --------
+    >>> from stingray.events import EventList
+    >>> ev = EventList([1, 2], gti=[[0, 3]])
+    >>> ev.prob = [0, 1]
+    >>> assert np.array_equal(_get_photon_weights(ev, "prob"), [0.0, 1.0])
+    >>> _get_photon_weights(ev, "energy")
+    Traceback (most recent call last):
+    ...
+    ValueError: No valid weights called energy in the event list...
+    """
+    weights = getattr(events, attr, None)
+    if weights is not None:
+        weights = np.asarray(weights)
+        if (
+            weights.shape == np.shape(events.time)
+            and weights.dtype.kind in "biuf"
+            and np.all(np.isfinite(weights))
+            and np.any(weights != 0)
+        ):
+            return weights.astype(np.float64)
+
+    raise ValueError(
+        f"No valid weights called {attr} in the event list. "
+        "There should be one finite number per photon, and not all zeros"
+    )
+
+
 def _common_parser(args=None):
     from .base import _add_default_args, check_negative_numbers_in_args
 
@@ -2399,6 +2469,14 @@ def _common_parser(args=None):
     )
 
     parser.add_argument(
+        "--weight-on",
+        default=None,
+        type=str,
+        help="Use a given attribute of the event list as photon weights, for example the "
+        "probability that each photon comes from the source. Not available with --fast, --ffa "
+        "and --transient.",
+    )
+    parser.add_argument(
         "--find-candidates",
         help="Find pulsation candidates using thresholding",
         default=False,
@@ -2476,6 +2554,11 @@ def _common_main(args, func):
     if func != z_n_search and args.fast:
         raise ValueError("The fast option is only available for z searches")
 
+    if args.weight_on is not None and (args.fast or args.ffa or args.transient):
+        raise ValueError(
+            "--weight-on is not available for the --fast, --ffa and --transient searches"
+        )
+
     if args.use_gpu and not (args.fast or args.ffa or args.transient):
         warnings.warn(
             "--use-gpu only affects the --fast, --ffa and --transient searches; "
@@ -2521,6 +2604,10 @@ def _common_main(args, func):
             out_fname += "_ffa"
         if args.mean_fdot is not None and not np.isclose(args.mean_fdot * 1e10, 0):
             out_fname += f"_fd{args.mean_fdot * 1e10:g}e-10s-2"
+        if args.weight_on is not None:
+            if ftype != "events":
+                raise ValueError("--weight-on needs an event list")
+            out_fname += f"_weight{args.weight_on}"
 
         if ftype == "events":
             if hasattr(events, "mjdref"):
@@ -2530,6 +2617,13 @@ def _common_main(args, func):
 
             if args.deorbit_par is not None:
                 events = deorbit_events(events, args.deorbit_par)
+
+        weights = None
+        ncounts = events.time.size
+        if args.weight_on is not None:
+            weights = _get_photon_weights(events, args.weight_on)
+            # The number of unweighted photons with the same relative noise
+            ncounts = np.sum(weights) ** 2 / np.sum(weights**2)
 
         if args.fast:
             oversample = assign_value_if_none(args.oversample, 2 * n)
@@ -2570,6 +2664,7 @@ def _common_main(args, func):
                 fdotmin=fdotmin,
                 fdotmax=fdotmax,
                 segment_size=args.segment_size,
+                weights=weights,
                 **kwargs,
             )
             ref_time = events.gti[0, 0]
@@ -2627,6 +2722,7 @@ def _common_main(args, func):
                 oversample=oversample,
                 time_step=args.dynstep,
                 outfile=hen_root(fname) + "_dyn.png",
+                weights=weights,
                 **kwargs,
             )
 
@@ -2656,8 +2752,8 @@ def _common_main(args, func):
             known_fdot_err=known_fdot_err,
             local_fdot_err=local_fdot_err,
         )
-        efperiodogram.upperlim = pf_upper_limit(np.max(stats), events.time.size, n=args.N)
-        efperiodogram.ncounts = events.time.size
+        efperiodogram.upperlim = pf_upper_limit(np.max(stats), ncounts, n=args.N)
+        efperiodogram.ncounts = ncounts
         best_peaks = None
         if args.find_candidates:
             best_peaks, best_stat = efperiodogram.find_peaks(conflevel=args.conflevel)

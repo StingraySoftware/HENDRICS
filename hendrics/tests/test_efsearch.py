@@ -18,7 +18,9 @@ from hendrics.efsearch import (
     _shift_and_sum_numpy,
     calculate_shifts,
     decide_binary_parameters,
+    epoch_folding_search,
     folding_orbital_search,
+    folding_search,
     main_accelsearch,
     main_efsearch,
     main_z2vspf,
@@ -26,6 +28,7 @@ from hendrics.efsearch import (
     search_with_qffa,
     search_with_qffa_step,
     transient_search,
+    z_n_search,
 )
 from hendrics.fold import (
     fit_profile_with_sinusoids,
@@ -1020,3 +1023,70 @@ def test_searches_with_forced_memmap(tmp_path, monkeypatch):
     assert os.path.exists(results.stats.filename)
     assert os.path.exists(results.freqs.filename)
     assert np.all(np.isfinite(results.freqs))
+
+
+def _weighted_events(rng, pulsed=True):
+    """200 photons from a source, among 5000 of background, with a noisy estimate of which is which.
+
+    ``prob`` is the probability that a photon comes from the source.
+    """
+    n_src, n_bkg = 200, 5000
+    phase = 0.5 + 0.1 * rng.normal(size=n_src) if pulsed else rng.uniform(size=n_src)
+    times = np.concatenate([rng.integers(0, 100, n_src) + phase % 1, rng.uniform(0, 100, n_bkg)])
+    # The source is concentrated at x=0, the background is uniform in 0-1.
+    x = np.concatenate([np.abs(rng.normal(0, 0.05, n_src)), rng.uniform(size=n_bkg)])
+    src = n_src * 2 / np.sqrt(2 * np.pi) / 0.05 * np.exp(-0.5 * (x / 0.05) ** 2)
+    order = np.argsort(times)
+    ev = EventList(times[order], gti=[[0, 100]], mjdref=55000)
+    ev.prob = (src / (src + n_bkg))[order]
+    return ev
+
+
+@pytest.mark.parametrize("main,label", [(main_efsearch, "EF"), (main_zsearch, "Z22")])
+def test_weighted_search_finds_fainter_pulsations(tmp_path, monkeypatch, main, label):
+    """Photon weights reveal a pulsation hidden in the background, also in the dynamical search."""
+    monkeypatch.chdir(tmp_path)
+    fname = "weighted_ev" + HEN_FILE_EXTENSION
+    ev = _weighted_events(np.random.default_rng(1))
+    save_events(ev, fname)
+    # The default 50-s chunks also run the dynamical search
+    command = [fname, "-f", "0.99", "-F", "1.01", "-n", "16", "--dynstep", "50"]
+    plain = load_folding(main(command)[0])
+    (weighted_file,) = main([*command, "--weight-on", "prob"])
+    weighted = load_folding(weighted_file)
+
+    assert weighted_file == f"weighted_{label}_0.99-1.01Hz_weightprob{HEN_FILE_EXTENSION}"
+    assert np.max(weighted.stat) > 2 * np.max(plain.stat)
+    assert np.isclose(weighted.freq[np.argmax(weighted.stat)], 1, atol=0.005)
+    # This is the number of unweighted photons that would give the same noise
+    assert np.isclose(weighted.ncounts, np.sum(ev.prob) ** 2 / np.sum(ev.prob**2))
+
+
+@pytest.mark.parametrize(
+    "func,kwargs,mean", [(epoch_folding_search, {}, 15), (z_n_search, {"nharm": 2}, 4)]
+)
+def test_weighted_search_noise(func, kwargs, mean):
+    """Without pulsations, the weighted statistics follow the same distribution as the usual ones."""
+    ev = _weighted_events(np.random.default_rng(2), pulsed=False)
+    ev.prob *= 0.1
+    _, stats, _, _ = folding_search(
+        ev, 5, 10, func=func, oversample=1, nbin=16, weights=ev.prob, **kwargs
+    )
+    # 500 independent trials: the uncertainty on the mean is sqrt(2 * mean / 500)
+    assert np.isclose(np.mean(stats), mean, atol=4 * np.sqrt(2 * mean / 500))
+
+
+@pytest.mark.parametrize("option", ["--fast", "--ffa", "--transient"])
+def test_weighted_search_only_standard(option):
+    """The fast searches do not support weights, and say it instead of ignoring them."""
+    with pytest.raises(ValueError, match="--weight-on is not available"):
+        main_zsearch(["bubu.nc", "-f", "1", "-F", "2", option, "--weight-on", "prob"])
+
+
+@pytest.mark.parametrize("attr", ["bubu", "energy"])
+def test_weighted_search_missing_attribute(tmp_path, attr):
+    """A missing or empty attribute gives a clear error."""
+    fname = str(tmp_path / ("ev" + HEN_FILE_EXTENSION))
+    save_events(EventList([1, 2, 3], gti=[[0, 4]], mjdref=55000), fname)
+    with pytest.raises(ValueError, match=f"No valid weights called {attr}"):
+        main_zsearch([fname, "-f", "1", "-F", "2", "--weight-on", attr])

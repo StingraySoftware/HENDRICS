@@ -799,6 +799,45 @@ different weights are independent, so their variances add up. If all weights are
 1, this is the usual :math:`\sqrt{N}`. Energy and PI selections apply to the
 photons and to their weights.
 
+Weighted pulsation searches
+---------------------------
+
+``HENefsearch --weight-on ATTR`` and ``HENzsearch --weight-on ATTR`` use the same
+photon weights. Photons that probably come from the background then count less, and
+fainter pulsations become visible. ``ATTR`` is the name of a column of the event
+list, with one number per photon.
+
+Each bin of the pulse profile contains the sum of the weights, with the error bar
+above. The :math:`Z^2_n` statistic becomes (`Kerr 2011
+<https://ui.adsabs.harvard.edu/abs/2011ApJ...732...38K>`__)
+
+.. math::
+
+    Z^2_n = \frac{2}{\sum_i w_i^2} \sum_{k=1}^{n}
+    \left[\left(\sum_i w_i \cos k\phi_i\right)^2 +
+    \left(\sum_i w_i \sin k\phi_i\right)^2\right] ,
+
+where :math:`\phi_i` is the pulse phase of each photon, from 0 to :math:`2\pi`. If
+there is no pulsation, it follows the same distribution as without weights, so the
+detection levels do not change.
+
+We verified it with simulations of 200 photons from a source and 5000 from the
+background, in 100 s. Without pulsations, in 28000 trials with :math:`Z^2_2`, the
+detection levels for a false alarm probability of 10%, 1% and 0.1% were exceeded
+10.4%, 1.0% and 0.12% of the times. With a pulsed source, the average :math:`Z^2_2` at the
+pulse frequency was 16 without weights and 105 with weights.
+
+The pulsed amplitude and its upper limit refer to the *weighted* profile. They use
+the number of photons without weights that would give the same relative noise,
+
+.. math::
+
+    N_{\rm eff} = \frac{\left(\sum_i w_i\right)^2}{\sum_i w_i^2} .
+
+Each trial takes about 25 times longer than without weights (1.9 ms instead of
+0.07 ms, for the 5200 photons above). The ``--fast``, ``--ffa`` and
+``--transient`` searches do not support weights.
+
 Light curves from FITS files
 ----------------------------
 

@@ -311,8 +311,8 @@ HENefsearch
                        [--n-transient-intervals N_TRANSIENT_INTERVALS] [-n NBIN]
                        [--segment-size SEGMENT_SIZE] [--step STEP]
                        [--oversample OVERSAMPLE] [--fast] [--ffa] [--transient]
-                       [--expocorr] [--find-candidates] [--conflevel CONFLEVEL]
-                       [--fit-candidates] [--curve CURVE]
+                       [--expocorr] [--weight-on WEIGHT_ON] [--find-candidates]
+                       [--conflevel CONFLEVEL] [--fit-candidates] [--curve CURVE]
                        [--fit-frequency FIT_FREQUENCY] [-N N] [--force-memmap]
                        [--use-gpu] [--known-freq KNOWN_FREQ]
                        [--known-fdot KNOWN_FDOT] [--known-fddot KNOWN_FDDOT]
@@ -368,6 +368,11 @@ HENefsearch
                             slow pulsars, where data gaps due to occultation or
                             SAA passages can significantly alter the exposure of
                             different profile bins.
+      --weight-on WEIGHT_ON
+                            Use a given attribute of the event list as photon
+                            weights, for example the probability that each photon
+                            comes from the source. Not available with --fast,
+                            --ffa and --transient.
       --find-candidates     Find pulsation candidates using thresholding
       --conflevel CONFLEVEL
                             percent confidence level for thresholding [0-100).
@@ -1299,8 +1304,8 @@ HENzsearch
                       [--n-transient-intervals N_TRANSIENT_INTERVALS] [-n NBIN]
                       [--segment-size SEGMENT_SIZE] [--step STEP]
                       [--oversample OVERSAMPLE] [--fast] [--ffa] [--transient]
-                      [--expocorr] [--find-candidates] [--conflevel CONFLEVEL]
-                      [--fit-candidates] [--curve CURVE]
+                      [--expocorr] [--weight-on WEIGHT_ON] [--find-candidates]
+                      [--conflevel CONFLEVEL] [--fit-candidates] [--curve CURVE]
                       [--fit-frequency FIT_FREQUENCY] [-N N] [--force-memmap]
                       [--use-gpu] [--known-freq KNOWN_FREQ]
                       [--known-fdot KNOWN_FDOT] [--known-fddot KNOWN_FDDOT]
@@ -1356,6 +1361,11 @@ HENzsearch
                             slow pulsars, where data gaps due to occultation or
                             SAA passages can significantly alter the exposure of
                             different profile bins.
+      --weight-on WEIGHT_ON
+                            Use a given attribute of the event list as photon
+                            weights, for example the probability that each photon
+                            comes from the source. Not available with --fast,
+                            --ffa and --transient.
       --find-candidates     Find pulsation candidates using thresholding
       --conflevel CONFLEVEL
                             percent confidence level for thresholding [0-100).
@@ -1422,5 +1432,4 @@ HENzsearch
       --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
-
 
