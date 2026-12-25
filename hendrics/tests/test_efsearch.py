@@ -8,7 +8,7 @@ import pytest
 from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
 
-from hendrics import efsearch
+from hendrics import base, efsearch
 from hendrics.base import HAS_PINT, hen_root
 from hendrics.efsearch import (
     HAS_IMAGEIO,
@@ -1098,3 +1098,29 @@ def test_weighted_search_needs_events(tmp_path):
     save_lcurve(Lightcurve(np.arange(10), np.ones(10), gti=[[-0.5, 9.5]], dt=1), fname)
     with pytest.raises(ValueError, match="--weight-on needs an event list"):
         main_zsearch([fname, "-f", "0.1", "-F", "0.2", "--weight-on", "prob"])
+
+
+def test_accelsearch_detrend_removes_the_mean(tmp_path, monkeypatch):
+    """Detrending leaves counts around zero (plus 2), also if Stingray returns integer counts.
+
+    With integers, the smoothed light curve would be rounded down.
+    """
+    stingray_histogram = base.stingray_histogram
+    monkeypatch.setattr(
+        base, "stingray_histogram", lambda *args, **kw: stingray_histogram(*args, **kw).astype(int)
+    )
+
+    class Stop(Exception):
+        pass
+
+    def fake_accelsearch(times, counts, **kwargs):
+        # The first bin is outside the GTI
+        assert np.isclose(np.mean(counts[1:]), 2, atol=0.02)
+        raise Stop
+
+    monkeypatch.setattr("stingray.pulse.accelsearch.accelsearch", fake_accelsearch)
+    fname = str(tmp_path / ("ev" + HEN_FILE_EXTENSION))
+    times = np.sort(np.random.default_rng(3).uniform(0, 1000, 20000))
+    save_events(EventList(times, gti=[[0, 1000]], mjdref=55000), fname)
+    with pytest.warns(UserWarning, match="The accelsearch functionality"), pytest.raises(Stop):
+        main_accelsearch([fname, "--fmin", "0.5", "--fmax", "1", "--detrend", "20"])

@@ -665,6 +665,11 @@ def histogram(a, bins, ranges=None, weights=None, use_gpu=False, **kwargs):
     use_memmap, tmp
         Passed to :func:`stingray.utils.histogram`, ignored without Numba or on the GPU.
 
+    Returns
+    -------
+    hist : `np.ndarray`
+        Histogram (always float64)
+
     Examples
     --------
     >>> x = np.random.uniform(0., 1., 100)
@@ -677,11 +682,13 @@ def histogram(a, bins, ranges=None, weights=None, use_gpu=False, **kwargs):
         return histogram_gpu(a, bins, ranges, weights=weights)
     if not HAS_NUMBA:
         return _histogram_like_numba(a, bins, ranges, weights=weights)
-    # Stingray counts using the type of the input: with 32-bit numbers, a bin would stop
-    # counting at 2**24 events
-    return stingray_histogram(
+    # Some versions of Stingray count using the type of the input: with 32-bit numbers, a
+    # bin would stop counting at 2**24 events. Others return integers, that would be
+    # rounded when smoothing or subtracting the mean.
+    hist = stingray_histogram(
         _as_float_array(a), bins=bins, range=ranges, weights=weights, **kwargs
     )
+    return hist.astype(np.float64, copy=False)
 
 
 def touch(fname):
