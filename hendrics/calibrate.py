@@ -5,6 +5,8 @@ import os
 import warnings
 
 import numpy as np
+from stingray.io import pi_to_energy
+from stingray.io import read_rmf as stingray_read_rmf
 
 from astropy import log
 
@@ -55,19 +57,7 @@ def read_rmf(rmf_file=None):
     e_maxs : array-like
         the upper energy bound of each PI channel
     """
-    from astropy.io import fits as pf
-
-    if rmf_file is None or rmf_file == "":
-        rmf_file = default_nustar_rmf()
-
-    lchdulist = pf.open(rmf_file, checksum=True)
-    lchdulist.verify("warn")
-    lctable = lchdulist["EBOUNDS"].data
-    pis = np.array(lctable.field("CHANNEL"))
-    e_mins = np.array(lctable.field("E_MIN"))
-    e_maxs = np.array(lctable.field("E_MAX"))
-    lchdulist.close()
-    return pis, e_mins, e_maxs
+    return stingray_read_rmf(rmf_file or default_nustar_rmf())
 
 
 def read_calibration(pis, rmf_file=None):
@@ -83,28 +73,13 @@ def read_calibration(pis, rmf_file=None):
     rmf_file : str
         The rmf file used to read the calibration. If None or not specified,
         the one given by default_nustar_rmf() is used.
+
+    Returns
+    -------
+    energies : array-like
+        The energy at the center of each channel, or 0 for channels that are not in the rmf
     """
-    calp, calEmin, calEmax = read_rmf(rmf_file)
-    pis = np.asarray(pis)
-    es = np.zeros(pis.size, dtype=float)
-    if calp.size == 0:
-        return es
-
-    # One binary search per event, rather than one full pass over the events
-    # per RMF channel. ``calp`` is the EBOUNDS CHANNEL column, which OGIP wants
-    # increasing, but sort it here instead of trusting the file.
-    order = np.argsort(calp)
-    channels = calp[order]
-    energies = (calEmin[order] + calEmax[order]) / 2
-
-    # ``searchsorted`` returns the position a value *would* take, so channels
-    # that are not in the RMF at all have to be dropped again: they keep the
-    # zero energy the old loop left them with.
-    positions = np.searchsorted(channels, pis).clip(0, channels.size - 1)
-    found = channels[positions] == pis
-    es[found] = energies[positions[found]]
-
-    return es
+    return pi_to_energy(np.atleast_1d(pis), rmf_file or default_nustar_rmf())
 
 
 def rough_calibration(pis, mission):
