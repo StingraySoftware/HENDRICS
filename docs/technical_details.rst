@@ -838,6 +838,26 @@ Each trial takes about 25 times longer than without weights (1.9 ms instead of
 0.07 ms, for the 5200 photons above). The ``--fast``, ``--ffa`` and
 ``--transient`` searches do not support weights.
 
+H test in the phaseogram
+------------------------
+
+The window of ``HENphaseogram`` shows the H test of the pulse profile (de Jager et al.
+1989), and the probability :math:`p` that noise alone gives a value at least as high,
+
+.. math::
+
+    p = e^{-0.4 H}
+
+(`de Jager & Büsching 2010 <https://ui.adsabs.harvard.edu/abs/2010A%26A...517L...9D>`__).
+This is the probability for *one* trial. If you found the pulsation by trying many
+frequencies, multiply it by the number of independent frequencies that you tried.
+
+We verified this formula with 60000 to 365000 simulated profiles for each number of
+bins, with 100 photons per bin and no pulsation, for :math:`H` up to 15. With 32 bins
+or more, the real probability is within about 10% of the formula. With fewer bins, it
+is lower: at :math:`H=10`, it is 0.93 times the formula with 16 bins, and 0.6 times
+with 8 bins. In these cases, the pulsation is a bit more significant than the window says.
+
 Light curves from FITS files
 ----------------------------
 
