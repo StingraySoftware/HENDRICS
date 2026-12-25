@@ -59,6 +59,20 @@ which adds ``netcdf4``, ``pint-pulsar``, ``pandas``, ``imageio`` and
 ``scikit-image``. Note the quotes: without them the shell reads the square
 brackets itself.
 
+Before an important release, we publish a "release candidate", a preliminary version to
+look for the last bugs. The commands above ignore it. To try it, write its version
+explicitly, preferably in a new environment:
+
+::
+
+    $ pip install hendrics==9.0rc1
+
+With ``uv``, add the release candidate of Stingray:
+``uv pip install "hendrics==9.0rc1" "stingray>=3.0rc1"``.
+
+If something does not work, or a result looks wrong, please open a
+`new issue <https://github.com/StingraySoftware/HENDRICS/issues>`__.
+
 
 Installing the Development version
 ----------------------------------
@@ -89,12 +103,6 @@ information if this doesn't work the first time).
 
 Installation
 ~~~~~~~~~~~~
-
-Until Stingray 3.0 is released, install its development version first:
-
-::
-
-    $ pip install git+https://github.com/StingraySoftware/stingray.git
 
 Install the dependencies above; then, enter the distribution directory and run
 
