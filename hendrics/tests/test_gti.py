@@ -3,8 +3,12 @@
 
 import os
 
+import numpy as np
+import pytest
+
 from astropy import log
 from hendrics import calibrate, create_gti, io, lcurve, read_events
+from hendrics.create_gti import filter_gti_by_length
 from hendrics.tests import _dummy_par
 
 from . import cleanup_test_dir
@@ -18,6 +22,19 @@ HEN_FILE_EXTENSION = io.HEN_FILE_EXTENSION
 
 log.setLevel("DEBUG")
 # log.basicConfig(filename='HEN.log', level=log.DEBUG, filemode='w')
+
+
+@pytest.mark.parametrize("gti", [[], [[0, 1], [2, 4]]])
+def test_filter_gti_by_length_nothing_left(gti):
+    """Without any interval long enough, or any interval at all, the list is empty."""
+    assert len(filter_gti_by_length(gti, 10)) == 0
+
+
+def test_filter_gti_by_length():
+    """Intervals as long as the minimum length are kept; no minimum keeps everything."""
+    gti = [[0, 1], [2, 4], [5, 8]]
+    assert np.array_equal(filter_gti_by_length(gti, 2), [[2, 4], [5, 8]])
+    assert filter_gti_by_length(gti, None) is gti
 
 
 class TestFullRun:

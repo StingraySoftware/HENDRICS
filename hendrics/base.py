@@ -17,6 +17,8 @@ from pathlib import Path
 import numpy as np
 from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter
+from stingray.gti import get_total_gti_length as gti_len
+from stingray.io import mkdir_p
 from stingray.pulse.pulsar import load_and_prepare_TOAs
 from stingray.stats import (
     fold_detection_level,
@@ -26,6 +28,7 @@ from stingray.stats import (
     z2_n_detection_level,
     z2_n_probability,
 )
+from stingray.utils import assign_value_if_none as _assign_value_if_none
 from stingray.utils import (
     compute_bin,
     hist1d_numba_seq,
@@ -35,9 +38,12 @@ from stingray.utils import (
     hist3d_numba_seq,
     hist3d_numba_seq_weight,
     histnd_numba_seq,
+    is_string,
+    optimal_bin_time,
 )
 from stingray.utils import histogram as stingray_histogram
 from stingray.utils import histogram2d as stingray_histogram2d
+from stingray.utils import order_list_of_arrays as _order_list_of_arrays
 
 from astropy import log
 from astropy.io.registry import identify_format
@@ -235,49 +241,6 @@ def r_det(td, r_i):
     return 1.0 / (tau + td)
 
 
-def _assign_value_if_none(value, default):
-    if value is None:
-        return default
-    return value
-
-
-def is_string(s):
-    """Portable function to answer this question."""
-    return isinstance(s, str)
-
-
-def _order_list_of_arrays(data, order):
-    """
-    Examples
-    --------
-    >>> order = [1, 2, 0]
-    >>> new = _order_list_of_arrays({'a': [4, 5, 6], 'b':[7, 8, 9]}, order)
-    >>> assert np.all(new['a'] == [5, 6, 4])
-    >>> assert np.all(new['b'] == [8, 9, 7])
-    >>> new = _order_list_of_arrays([[4, 5, 6], [7, 8, 9]], order)
-    >>> assert np.all(new[0] == [5, 6, 4])
-    >>> assert np.all(new[1] == [8, 9, 7])
-    >>> assert _order_list_of_arrays(2, order) is None
-    """
-    if hasattr(data, "items"):
-        data = {i[0]: np.asarray(i[1])[order] for i in data.items()}
-    elif hasattr(data, "index"):
-        data = [np.asarray(i)[order] for i in data]
-    else:
-        data = None
-    return data
-
-
-class _empty:
-    def __init__(self):
-        pass
-
-
-def mkdir_p(path):
-    """Safe mkdir function."""
-    return os.makedirs(path, exist_ok=True)
-
-
 def common_name(str1, str2, default="common"):
     """Strip two strings of the letters not in common.
 
@@ -364,32 +327,6 @@ def hen_root(filename):
                 todo = True
 
     return fname
-
-
-def optimal_bin_time(fftlen, tbin):
-    """Vary slightly the bin time to have a power of two number of bins.
-
-    Given an FFT length and a proposed bin time, return a bin time
-    slightly shorter than the original, that will produce a power-of-two number
-    of FFT bins.
-
-    Examples
-    --------
-    >>> assert optimal_bin_time(512, 1.1) == 1.0
-    """
-    current_nbin = fftlen / tbin
-    new_nbin = 2 ** np.ceil(np.log2(current_nbin))
-    return fftlen / new_nbin
-
-
-def gti_len(gti):
-    """Return the total good time from a list of GTIs.
-
-    Examples
-    --------
-    >>> assert gti_len([[0, 1], [2, 4]]) == 3
-    """
-    return np.sum(np.diff(gti, axis=1))
 
 
 def simple_orbit_fun_from_parfile(

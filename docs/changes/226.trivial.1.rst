@@ -1,0 +1,1 @@
+Removed the copies of functions that are also in Stingray: ``filter_gti_by_length`` now uses Stingray's faster ``eliminate_short_gtis``, and ``is_string``, ``mkdir_p``, ``optimal_bin_time``, ``gti_len``, ``high_precision_keyword_read``, ``read_header_key`` and ``ref_mjd`` are the functions of Stingray. All of them can still be imported from HENDRICS.

@@ -8,12 +8,14 @@ import numpy as np
 from stingray.gti import (
     create_gti_from_condition,
     cross_gtis,
+    eliminate_short_gtis,
 )
+from stingray.utils import assign_value_if_none
 
 from astropy import log
 from astropy.logger import AstropyUserWarning
 
-from .base import _assign_value_if_none, hen_root
+from .base import hen_root
 from .io import HEN_FILE_EXTENSION, get_file_type, load_data, save_data
 
 
@@ -22,13 +24,8 @@ def filter_gti_by_length(gti, minimum_length):
     if minimum_length == 0 or minimum_length is None:
         return gti
 
-    newgti = []
-    for g in gti:
-        length = g[1] - g[0]
-        if length >= minimum_length:
-            newgti.append(g)
-
-    return np.array(newgti)
+    # An empty list of GTIs also needs two columns
+    return eliminate_short_gtis(np.reshape(gti, (-1, 2)), minimum_length)
 
 
 def create_gti(fname, filter_expr, safe_interval=[0, 0], outfile=None, minimum_length=0):
@@ -81,7 +78,7 @@ def create_gti(fname, filter_expr, safe_interval=[0, 0], outfile=None, minimum_l
 
     gti = filter_gti_by_length(gti, minimum_length)
 
-    outfile = _assign_value_if_none(outfile, hen_root(fname) + "_gti" + HEN_FILE_EXTENSION)
+    outfile = assign_value_if_none(outfile, hen_root(fname) + "_gti" + HEN_FILE_EXTENSION)
     save_data({"gti": gti, "mjdref": mjdref, "__sr__class__type__": "gti"}, outfile)
 
     return gti
@@ -108,7 +105,7 @@ def apply_gti(fname, gti, outname=None, minimum_length=0):
     data._mask = None
 
     newext = "_gtifilt" + HEN_FILE_EXTENSION
-    outname = _assign_value_if_none(outname, fname.removesuffix(HEN_FILE_EXTENSION) + newext)
+    outname = assign_value_if_none(outname, fname.removesuffix(HEN_FILE_EXTENSION) + newext)
     save_data(data, outname)
 
     return newgti

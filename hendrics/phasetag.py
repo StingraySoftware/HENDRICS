@@ -14,12 +14,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 from stingray.io import load_events_and_gtis, ref_mjd
 from stingray.pulse.pulsar import phase_exposure, pulse_phase
+from stingray.utils import assign_value_if_none
 
 import astropy.io.fits as pf
 from astropy import log
 from astropy.logger import AstropyUserWarning
 
-from .base import _assign_value_if_none, hen_root, splitext_improved
+from .base import hen_root, splitext_improved
 from .fold import fit_profile, std_fold_fit_func
 from .io import is_string, save_as_qdp
 
@@ -90,7 +91,7 @@ def phase_tag(
     ev_mjd = ev_list / 86400 + mjdref
     gti_mjd = gti / 86400 + mjdref
 
-    pepoch = _assign_value_if_none(pepoch, gti_mjd[0, 0])
+    pepoch = assign_value_if_none(pepoch, gti_mjd[0, 0])
 
     # ------ Orbital DEMODULATION --------------------
     if is_string(parameter_info):
