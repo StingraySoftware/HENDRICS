@@ -1,9 +1,10 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 """Function to sum frequency spectra."""
 
+from stingray.utils import assign_value_if_none
+
 from astropy import log
 
-from .base import _assign_value_if_none
 from .fspec import average_periodograms
 from .io import HEN_FILE_EXTENSION, get_file_type, save_pds
 
@@ -14,7 +15,7 @@ def sum_fspec(files, outname=None):
     # otherwise read it a second time.
     ftype0, contents0 = get_file_type(files[0])
     pdstype = ftype0.replace("reb", "")
-    outname = _assign_value_if_none(outname, "tot_" + ftype0 + HEN_FILE_EXTENSION)
+    outname = assign_value_if_none(outname, "tot_" + ftype0 + HEN_FILE_EXTENSION)
 
     def check_and_distribute_files(files):
         for i, f in enumerate(files):

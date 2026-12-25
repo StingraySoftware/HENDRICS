@@ -1,9 +1,8 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 """Functions to save data in a Xspec-readable format."""
 
-import subprocess as sp
-
 import numpy as np
+from stingray.io import run_flx2xsp
 
 from astropy import log
 
@@ -19,7 +18,7 @@ def save_as_xspec(fname, direct_save=False, save_lags=True):
     fname : str
         Input HENDRICS frequency spectrum file name
     direct_save : bool
-        If True, also call `flx2xsp` to produce the output .pha and .rsp files.
+        If True, also call the HEASOFT tool `ftflx2xsp` to produce the output .pha and .rsp files.
         If False (default), flx2xsp has to be called from the user
 
     Notes
@@ -44,7 +43,7 @@ def save_as_xspec(fname, direct_save=False, save_lags=True):
 
     np.savetxt(outname, np.transpose([flo, fhi, power, power_err]))
     if direct_save:
-        sp.check_call(f"flx2xsp {outname} {outroot}.pha {outroot}.rsp".split())
+        run_flx2xsp(outname, outroot)
 
     if save_lags and ftype == "cpds":
         lags, lags_err = contents.time_lag()
@@ -53,7 +52,7 @@ def save_as_xspec(fname, direct_save=False, save_lags=True):
             np.transpose([flo, fhi, lags * contents.df, lags_err * contents.df]),
         )
         if direct_save:
-            sp.check_call(f"flx2xsp {outname_lags} {outroot_lags}.pha {outroot_lags}.rsp".split())
+            run_flx2xsp(outname_lags, outroot_lags)
 
 
 def main(args=None):

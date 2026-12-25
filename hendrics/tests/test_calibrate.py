@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from hendrics import calibrate, fake, io, read_events
-from hendrics.calibrate import default_nustar_rmf, read_calibration
+from hendrics.calibrate import default_nustar_rmf, read_calibration, read_rmf
 from hendrics.io import load_events, save_events
 from hendrics.tests import _dummy_par
 
@@ -33,31 +33,22 @@ def test_default_nustar_rmf_without_caldb_raises(monkeypatch):
             default_nustar_rmf()
 
 
-def test_read_calibration_channels_missing_from_rmf(monkeypatch):
-    """Channels absent from the RMF get no energy, not a neighbour's energy.
-
-    ``read_calibration`` looks the channels up with ``searchsorted``, which
-    returns the position a value *would* take; unmatched channels have to be
-    dropped again afterwards.
-    """
+def test_read_calibration_channels_missing_from_rmf():
+    """Channels absent from the RMF get no energy, not a neighbour's energy."""
     curdir = os.path.abspath(os.path.dirname(__file__))
     rmf = os.path.join(curdir, "data", "test.rmf")
 
     # test.rmf covers channels 0-4095
-    pis = np.array([0, 10, 4095, 4096, 100000, -3])
-    es = read_calibration(pis, rmf)
+    es = read_calibration([0, 10, 4095, 4096, 100000, -3], rmf)
 
     assert np.all(es[:3] > 0)
     assert np.all(es[3:] == 0)
-
-    # An RMF with no EBOUNDS at all: everything stays at zero
-    monkeypatch.setattr(
-        "hendrics.calibrate.read_rmf",
-        lambda _: (np.array([]), np.array([]), np.array([])),
-    )
-    es = read_calibration(pis, rmf)
-    assert es.shape == pis.shape
-    assert np.all(es == 0)
+    # The energy is the center of the channel
+    channels, e_mins, e_maxs = read_rmf(rmf)
+    assert channels[10] == 10
+    assert np.isclose(es[1], (e_mins[10] + e_maxs[10]) / 2)
+    # A single channel also works
+    assert np.array_equal(read_calibration(10, rmf), es[1:2])
 
 
 class TestCalibrate:

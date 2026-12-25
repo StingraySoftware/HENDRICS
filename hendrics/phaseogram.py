@@ -11,6 +11,7 @@ from matplotlib.gridspec import GridSpec
 from matplotlib.widgets import Button, Slider
 from scipy.interpolate import interp1d
 from stingray.pulse.search import phaseogram
+from stingray.stats import htest_probability
 from stingray.utils import assign_value_if_none
 
 from astropy import log
@@ -27,12 +28,24 @@ DEFAULT_COLORMAP = "cubehelix"
 
 
 def get_H_label(phas, prof):
+    """Text with the H test of a pulse profile, and the probability that it is due to noise.
+
+    The probability is for a single trial: it does not know how many frequencies were
+    tried before this one.
+
+    Parameters
+    ----------
+    phas : array of floats
+        The pulse phases of the profile. Only the ones below 1 are used
+    prof : array of floats
+        The number of photons in each phase bin
+    """
     good = phas < 1
     nmax = max(len(prof[good]) // 3, 1)
     prof_h, prof_m = h_test(prof[good], nmax=nmax)
-    # z2_detlev = z2_n_detection_level(n=2)
-    h_label = f"H test = {prof_h:.1f} (M={prof_m})"
-    return h_label
+    prob = float(htest_probability(prof_h))
+    prob_label = "p < 1e-300" if prob < 1e-300 else f"p = {prob:.2g}"
+    return f"H test = {prof_h:.1f} (M={prof_m}), {prob_label}"
 
 
 def sec_to_mjd(time, mjdref):

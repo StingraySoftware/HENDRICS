@@ -1,6 +1,5 @@
 import os
 import re
-import tracemalloc
 
 import numpy as np
 import pytest
@@ -13,11 +12,8 @@ from hendrics.base import (
     _histogram2d_like_numba,
     _histogram_like_numba,
     deorbit_events,
-    hist2d_numba_seq,
-    hist2d_numba_seq_weight,
-    hist3d_numba_seq,
-    hist3d_numba_seq_weight,
-    histnd_numba_seq,
+    histogram,
+    histogram2d,
     memmapped_arange,
     normalize_dyn_profile,
 )
@@ -94,25 +90,15 @@ def test_numpy_histogram2d_follows_numba_conventions(use_weights):
 @pytest.mark.skipif(not HAS_NUMBA, reason="Numba not installed")
 @pytest.mark.parametrize("use_weights", [False, True])
 def test_numpy_histograms_identical_to_numba(use_weights):
-    from hendrics.base import (
-        hist1d_numba_seq,
-        hist1d_numba_seq_weight,
-        hist2d_numba_seq,
-        hist2d_numba_seq_weight,
-    )
-
+    """With Numba (from Stingray) and without it, the histograms are exactly the same."""
     rng = np.random.default_rng(11)
     # Values on (or next to) many bin edges, and on the upper edge of the range
     x = np.concatenate([rng.uniform(-0.1, 1.1, 10_000), np.arange(0, 1.001, 1 / 91)])
     y = np.concatenate([rng.uniform(2, 3, 10_000), 2 + np.arange(0, 1.001, 1 / 91)])
     weights = rng.uniform(0, 1, x.size) if use_weights else None
     ranges1d, ranges2d, bins = [0.0, 1.0], [[0.0, 1.0], [2.0, 3.0]], (13, 7)
-    if use_weights:
-        expected1d = hist1d_numba_seq_weight(x, weights, bins=13, ranges=ranges1d)
-        expected2d = hist2d_numba_seq_weight(x, y, weights, bins=bins, ranges=ranges2d)
-    else:
-        expected1d = hist1d_numba_seq(x, bins=13, ranges=ranges1d)
-        expected2d = hist2d_numba_seq(x, y, bins=bins, ranges=ranges2d)
+    expected1d = histogram(x, bins=13, ranges=ranges1d, weights=weights)
+    expected2d = histogram2d(x, y, bins=bins, ranges=ranges2d, weights=weights)
     result1d = _histogram_like_numba(x, bins=13, ranges=ranges1d, weights=weights)
     result2d = _histogram2d_like_numba(x, y, bins=bins, ranges=ranges2d, weights=weights)
     assert result1d.dtype == expected1d.dtype
@@ -121,37 +107,19 @@ def test_numpy_histograms_identical_to_numba(use_weights):
     assert np.array_equal(result2d, expected2d)
 
 
-@pytest.mark.skipif(not HAS_NUMBA, reason="Numba not installed")
-@pytest.mark.parametrize("use_weights", [False, True])
-def test_hist2d_numba_does_not_copy_inputs(use_weights):
-    # The 2D histograms are called at every step of the searches, with millions of
-    # events: they must not stack x and y into a new (2, N) array
-    rng = np.random.default_rng(0)
-    x = rng.uniform(0, 1, 1_000_000)
-    y = rng.uniform(2, 3, 1_000_000)
-    kwargs = {"bins": (5, 7), "ranges": [[0.0, 1.0], [2.0, 3.0]]}
-    if use_weights:
-        weights = rng.uniform(0, 1, 1_000_000)
-        expected = np.histogram2d(x, y, weights=weights, range=kwargs["ranges"], bins=(5, 7))[0]
+@pytest.mark.parametrize("dtype", [np.float32, np.int64, np.longdouble])
+def test_histogram_does_not_depend_on_input_type(dtype):
+    """Counts are 64-bit numbers for all input types.
 
-        def func():
-            return hist2d_numba_seq_weight(x, y, weights, **kwargs)
-
-    else:
-        expected = np.histogram2d(x, y, range=kwargs["ranges"], bins=(5, 7))[0]
-
-        def func():
-            return hist2d_numba_seq(x, y, **kwargs)
-
-    func()  # Compile first
-    tracemalloc.start()
-    try:
-        result = func()
-        _, peak = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
-    assert np.allclose(result, expected)
-    assert peak < x.nbytes / 2, peak
+    Stingray counts using the type of the input: in 32 bits, a bin cannot go over 2**24.
+    """
+    x = np.array([0, 1, 2, 2, 4], dtype=dtype)
+    hist1d = histogram(x, bins=4, range=[0, 4])
+    assert hist1d.dtype == np.float64
+    # The last value is on the upper edge
+    assert np.array_equal(hist1d, [1, 1, 2, 0])
+    hist2d = histogram2d(x, x, bins=(4, 4), range=[[0, 4], [0, 4]])
+    assert np.array_equal(hist2d, np.diag([1, 1, 2, 0]))
 
 
 @pytest.mark.parametrize("args", [(1, 2, 0.25), (0, 10, 3), (5, 0, -1), (-1, 1, 0.5)])
@@ -218,53 +186,3 @@ def test_deorbit_run():
     _ = deorbit_events(ev, par)
 
     os.remove("bububu.par")
-
-
-class TestHistograms:
-    """Regression tests for the numba histogram kernels.
-
-    Because the kernels are compiled in ``nopython`` mode there is no bounds
-    checking at runtime, so a missing guard on one of the axes writes to
-    arbitrary memory instead of raising.
-    """
-
-    @classmethod
-    def setup_class(cls):
-        rng = np.random.default_rng(20260908)
-        # Deliberately generate data that spill out of ``ranges`` on every axis
-        cls.x = rng.uniform(-1.0, 2.0, 1000)
-        cls.y = rng.uniform(1.0, 4.0, 1000)
-        cls.z = rng.uniform(3.0, 6.0, 1000)
-        cls.weights = rng.uniform(0.0, 1.0, 1000)
-        cls.bins = (5, 6, 7)
-        cls.ranges = [[0.0, 1.0], [2.0, 3.0], [4.0, 5.0]]
-
-    def test_hist3d_out_of_range(self):
-        H, _ = np.histogramdd(
-            (self.x, self.y, self.z), bins=self.bins, range=[tuple(r) for r in self.ranges]
-        )
-        Hn = hist3d_numba_seq((self.x, self.y, self.z), bins=self.bins, ranges=self.ranges)
-        assert np.all(H == Hn)
-
-    def test_hist3d_weight_out_of_range(self):
-        H, _ = np.histogramdd(
-            (self.x, self.y, self.z),
-            bins=self.bins,
-            range=[tuple(r) for r in self.ranges],
-            weights=self.weights,
-        )
-        Hn = hist3d_numba_seq_weight(
-            (self.x, self.y, self.z), self.weights, bins=self.bins, ranges=self.ranges
-        )
-        assert np.allclose(H, Hn)
-
-    def test_histnd_out_of_range(self):
-        H, _ = np.histogramdd(
-            (self.x, self.y, self.z), bins=self.bins, range=[tuple(r) for r in self.ranges]
-        )
-        Hn = histnd_numba_seq(
-            np.array([self.x, self.y, self.z]),
-            bins=np.array(self.bins),
-            ranges=np.array(self.ranges),
-        )
-        assert np.all(H == Hn)

@@ -13,7 +13,7 @@ from hendrics.base import HAS_NUMBA
 
 pytestmark = pytest.mark.skipif(not HAS_NUMBA, reason="Caching is a Numba feature")
 
-MODULES = ["hendrics.base", "hendrics.efsearch", "hendrics.ffa", "hendrics.ml_timing"]
+MODULES = ["hendrics.efsearch", "hendrics.ffa", "hendrics.ml_timing"]
 
 
 def _njit_functions(module_name):
@@ -44,7 +44,7 @@ import sys
 
 import numpy as np
 
-from hendrics import base, efsearch
+from hendrics import efsearch
 
 rng = np.random.default_rng(1)
 times = np.sort(rng.uniform(0, 1000, 20000))
@@ -63,7 +63,6 @@ functions = {
     "_fast_phase": efsearch._fast_phase,
     "_fast_phase_fdot": efsearch._fast_phase_fdot,
     "_fast_phase_fddot": efsearch._fast_phase_fddot,
-    "_hist2d_numba_seq": base._hist2d_numba_seq,
 }
 print(json.dumps({name: sum(func.stats.cache_hits.values()) for name, func in functions.items()}))
 """

@@ -36,6 +36,58 @@ def test_split_at_mjd_keeps_all_events(tmp_path):
     assert np.allclose(load_events(after).time, times[4:])
 
 
+def _save_event_lists(tmp_path, *event_lists):
+    fnames = [str(tmp_path / f"in{i}_ev{HEN_FILE_EXTENSION}") for i in range(len(event_lists))]
+    for ev, fname in zip(event_lists, fnames):
+        save_events(ev, fname)
+    return fnames
+
+
+@pytest.mark.parametrize("starts", [(0, 0, 200), (0, 200, 0)])
+def test_join_many_events_with_only_some_overlapping(tmp_path, starts):
+    """Joining works whichever files overlap, not only by looking at the first two."""
+    evs = [
+        EventList(np.arange(10.0) + t0 + 0.1 * i, gti=[[t0, t0 + 100]], mjdref=55000)
+        for i, t0 in enumerate(starts)
+    ]
+    out = str(tmp_path / ("out_ev" + HEN_FILE_EXTENSION))
+    read_events.join_many_eventlists(_save_event_lists(tmp_path, *evs), out)
+    joined = load_events(out)
+    assert np.allclose(joined.gti, [[0, 100], [200, 300]])
+    assert np.allclose(joined.time, np.sort(np.concatenate([ev.time for ev in evs])))
+
+
+def test_join_many_events_changes_mjdref(tmp_path):
+    """Times are referred to the MJDREF of the first file, even for small differences."""
+    evs = [
+        EventList([t], gti=[[t - 1, t + 1]], mjdref=mjdref)
+        for t, mjdref in [(10, 55000), (20, 55000.25), (30, 55000)]
+    ]
+    out = str(tmp_path / ("out_ev" + HEN_FILE_EXTENSION))
+    with pytest.warns(UserWarning, match="changing MJDREF"):
+        read_events.join_many_eventlists(_save_event_lists(tmp_path, *evs), out)
+    joined = load_events(out)
+    assert np.allclose(joined.time, [10, 30, 21620])
+    assert np.allclose(joined.gti, [[9, 11], [29, 31], [21619, 21621]])
+
+
+def test_join_many_events_only_one_good(tmp_path):
+    """If only the first file is good, the output contains its events."""
+    evs = [EventList([1, 2], gti=[[0, 3]], mjdref=55000)]
+    evs += [EventList([1, 2], gti=[[5, 6]], mjdref=55000) for _ in range(2)]
+    out = str(tmp_path / ("out_ev" + HEN_FILE_EXTENSION))
+    with pytest.warns(UserWarning, match="has no good events"):
+        read_events.join_many_eventlists(_save_event_lists(tmp_path, *evs), out)
+    assert np.allclose(load_events(out).time, [1, 2])
+
+
+def test_split_events_keeps_all_columns(tmp_path):
+    """Each part of a split event list keeps all the columns, for example the detector."""
+    ev = EventList(np.arange(10) + 0.5, gti=[[0, 10]], mjdref=55000, detector_id=np.arange(10))
+    files = read_events.split_eventlist(*_save_event_lists(tmp_path, ev), max_length=5)
+    assert [list(load_events(f).detector_id) for f in files] == [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]
+
+
 class TestMergeEvents:
     @classmethod
     def setup_class(cls):
@@ -162,13 +214,6 @@ class TestMergeEvents:
 
     def test_merge_many_events_warnings(self):
         out = os.path.join(self.datadir, "monol_merg_many_ev" + HEN_FILE_EXTENSION)
-        with pytest.warns(
-            UserWarning,
-            match=f"{os.path.split(self.f1)[1]}.* has a different MJDREF",
-        ):
-            read_events.main_join([self.f0, self.f1, self.f2, "-o", out])
-        assert os.path.exists(out)
-        os.unlink(out)
         with pytest.warns(
             UserWarning,
             match=f"{os.path.split(self.f3)[1]}.* is from a different",

@@ -10,6 +10,7 @@ import matplotlib.colors as colors
 import numpy as np
 from stingray.gti import create_gti_mask
 from stingray.power_colors import plot_hues, plot_power_colors
+from stingray.utils import assign_value_if_none
 
 from astropy import log
 from astropy.modeling import Model
@@ -17,7 +18,7 @@ from astropy.modeling.models import Const1D
 from astropy.stats import poisson_conf_interval
 from astropy.table import Table
 
-from .base import _assign_value_if_none, deorbit_events
+from .base import deorbit_events
 from .base import pds_detection_level as detection_level
 from .efsearch import analyze_qffa_results
 from .fold import filter_energy, fold_events
@@ -116,7 +117,7 @@ def plot_generic(
 
     if is_string(fnames):
         fnames = [fnames]
-    figname = _assign_value_if_none(figname, f"{vars[1]} vs {vars[0]}")
+    figname = assign_value_if_none(figname, f"{vars[1]} vs {vars[0]}")
     plt.figure(figname)
     ax = plt.gca()
     if xlog:
@@ -238,14 +239,14 @@ def plot_pds(
             pds_obj.df = pds_obj.freq[1] - pds_obj.freq[0]
         if np.allclose(np.diff(pds_obj.freq), pds_obj.df):
             freq = pds_obj.freq
-            xlog = _assign_value_if_none(xlog, False)
-            ylog = _assign_value_if_none(ylog, False)
+            xlog = assign_value_if_none(xlog, False)
+            ylog = assign_value_if_none(ylog, False)
         else:
             flo = pds_obj.freq - pds_obj.df / 2
             fhi = pds_obj.freq + pds_obj.df / 2
             freq = (fhi + flo) / 2
-            xlog = _assign_value_if_none(xlog, True)
-            ylog = _assign_value_if_none(ylog, True)
+            xlog = assign_value_if_none(xlog, True)
+            ylog = assign_value_if_none(ylog, True)
 
         models = []
         if hasattr(pds_obj, "best_fits") and pds_obj.best_fits is not None:
@@ -362,14 +363,14 @@ def plot_cospectrum(fnames, figname=None, xlog=None, ylog=None, output_data_file
 
         if np.allclose(np.diff(pds_obj.freq), pds_obj.df):
             freq = pds_obj.freq
-            xlog = _assign_value_if_none(xlog, False)
-            ylog = _assign_value_if_none(ylog, False)
+            xlog = assign_value_if_none(xlog, False)
+            ylog = assign_value_if_none(ylog, False)
         else:
             flo = pds_obj.freq - pds_obj.df / 2
             fhi = pds_obj.freq + pds_obj.df / 2
             freq = (fhi + flo) / 2
-            xlog = _assign_value_if_none(xlog, True)
-            ylog = _assign_value_if_none(ylog, True)
+            xlog = assign_value_if_none(xlog, True)
+            ylog = assign_value_if_none(ylog, True)
 
         cpds = pds_obj.power
 

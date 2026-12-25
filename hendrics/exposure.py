@@ -11,10 +11,11 @@ import numpy as np
 from stingray.gti import create_gti_mask
 from stingray.io import load_events_and_gtis
 from stingray.lightcurve import Lightcurve
+from stingray.utils import assign_value_if_none
 
 from astropy import log
 
-from .base import _assign_value_if_none, hen_root
+from .base import hen_root
 from .io import HEN_FILE_EXTENSION, get_file_type, save_lcurve
 
 
@@ -47,7 +48,7 @@ def get_livetime_per_bin(times, events, priors, dt=None, gti=None):
     """
     assert len(events) == len(priors), "`events` and `priors` must be of the same length"
 
-    dt = _assign_value_if_none(dt, np.median(np.diff(times)))
+    dt = assign_value_if_none(dt, np.median(np.diff(times)))
 
     try:
         len(dt)
@@ -213,7 +214,7 @@ def get_exposure_from_uf(time, uf_file, dt=None, gti=None):
     dt : float
         If time array is not sampled uniformly, dt can be specified here.
     """
-    dt = _assign_value_if_none(dt, np.median(np.diff(time)))
+    dt = assign_value_if_none(dt, np.median(np.diff(time)))
 
     additional_columns = ["PRIOR"]
 
@@ -277,7 +278,7 @@ def correct_lightcurve(lc_file, uf_file, outname=None, expo_limit=1e-7):
     outname : str
         Output file name
     """
-    outname = _assign_value_if_none(outname, hen_root(lc_file) + "_lccorr" + HEN_FILE_EXTENSION)
+    outname = assign_value_if_none(outname, hen_root(lc_file) + "_lccorr" + HEN_FILE_EXTENSION)
 
     ftype, contents = get_file_type(lc_file)
 
@@ -341,7 +342,7 @@ def main(args=None):
     lc_file = args.lcfile
     uf_file = args.uffile
 
-    outroot = _assign_value_if_none(args.outroot, hen_root(lc_file))
+    outroot = assign_value_if_none(args.outroot, hen_root(lc_file))
 
     outname = outroot + "_lccorr" + HEN_FILE_EXTENSION
 

@@ -1,0 +1,1 @@
+``HENefsearch`` and ``HENzsearch`` have a new option, ``--weight-on``, to give each photon a weight, for example the probability that it comes from the source and not from the background. This makes fainter pulsations visible. It is not available with ``--fast``, ``--ffa`` and ``--transient``.

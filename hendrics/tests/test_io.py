@@ -35,8 +35,6 @@ from hendrics.io import (
     main,
     main_filter_events,
     read_from_netcdf,
-    read_header_key,
-    ref_mjd,
     remove_pds,
     save_as_ascii,
     save_as_netcdf,
@@ -81,19 +79,6 @@ def test_find_files_in_allowed_paths(capsys):
     os.unlink("bu")
 
 
-def test_high_precision_keyword():
-    """Test high precision FITS keyword read."""
-    from hendrics.io import high_precision_keyword_read
-
-    hdr = {
-        "MJDTESTI": 100,
-        "MJDTESTF": np.longdouble(0.5),
-        "CIAO": np.longdouble(0.0),
-    }
-    assert high_precision_keyword_read(hdr, "MJDTEST") == np.longdouble(100.5)
-    assert high_precision_keyword_read(hdr, "CIAO") == np.longdouble(0.0)
-
-
 class TestIO:
     """Real unit tests."""
 
@@ -106,16 +91,6 @@ class TestIO:
     def test_readfile_event(self):
         fname = os.path.join(self.datadir, "monol_testA.evt")
         main([fname])
-
-    def test_read_header_key(self):
-        fname = os.path.join(self.datadir, "monol_testA.evt")
-        val = read_header_key(fname, "TSTART")
-        assert val == 80000000.0
-
-    def test_ref_mjd(self):
-        fname = os.path.join(self.datadir, "monol_testA.evt")
-        val = ref_mjd([fname])
-        assert np.isclose(val, 55197.00076601852, atol=0.00000000001)
 
     def test_save_dict_data(self):
         struct = {

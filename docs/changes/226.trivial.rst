@@ -1,0 +1,1 @@
+HENDRICS now uses the functions of Stingray to read the calibration files (RMF) and convert channels to energies. The results do not change.

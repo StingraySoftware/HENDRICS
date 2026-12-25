@@ -14,6 +14,7 @@ from hendrics.io import HEN_FILE_EXTENSION, load_folding, save_events
 from hendrics.phaseogram import (
     BinaryPhaseogram,
     InteractivePhaseogram,
+    get_H_label,
     main_phaseogram,
     run_interactive_phaseogram,
 )
@@ -49,6 +50,20 @@ def create_parfile(parfile, withfX=False, withbt=False, withell1=False):
         print("EPHEM  DE200", file=fobj)
         print("RAJ  00:55:01", file=fobj)
         print("DECJ 12:00:40.2", file=fobj)
+
+
+@pytest.mark.parametrize(
+    "amplitude,expected",
+    [
+        (0, "H test = 0.0 (M=1), p = 1"),
+        (10, "H test = 32.0 (M=1), p = 2.8e-06"),
+        (100, "H test = 3200.0 (M=1), p < 1e-300"),
+    ],
+)
+def test_h_label_shows_probability(amplitude, expected):
+    """The H test comes with the probability, exp(-0.4 H), that it is due to noise."""
+    phase = np.arange(0, 2, 1 / 64)
+    assert get_H_label(phase, 100 + amplitude * np.sin(2 * np.pi * phase)) == expected
 
 
 class TestPhaseogram:

@@ -18,12 +18,20 @@ import numpy as np
 from stingray.base import StingrayObject, StingrayTimeseries
 from stingray.crossspectrum import AveragedCrossspectrum, Crossspectrum
 from stingray.events import EventList
-from stingray.io import TIME_LIKE_ATTRS, from_portable_table, to_portable_table
+from stingray.io import (
+    TIME_LIKE_ATTRS,
+    from_portable_table,
+    high_precision_keyword_read,
+    mkdir_p,
+    read_header_key,  # noqa: F401 (kept for scripts that import it from here)
+    ref_mjd,  # noqa: F401 (kept for scripts that import it from here)
+    to_portable_table,
+)
 from stingray.lightcurve import Lightcurve
 from stingray.powerspectrum import AveragedPowerspectrum, Powerspectrum
 from stingray.pulse.modeling import SincSquareModel
 from stingray.pulse.search import search_best_peaks
-from stingray.utils import assign_value_if_none, is_sorted
+from stingray.utils import assign_value_if_none, is_sorted, is_string
 
 from astropy import log
 from astropy.logger import AstropyUserWarning
@@ -31,7 +39,7 @@ from astropy.modeling.core import Model
 from astropy.table import Table
 from hendrics.base import get_file_format, splitext_improved
 
-from .base import find_peaks_in_image, hen_root, is_string
+from .base import find_peaks_in_image, hen_root
 
 # netCDF4 is optional: it is only needed to read (or write) old .nc products
 try:
@@ -258,98 +266,6 @@ def _get_key(dict_like, key):
         return dict_like[key]
     except KeyError:
         return ""
-
-
-def high_precision_keyword_read(hdr, keyword):
-    """Read FITS header keywords, also if split in two.
-
-    In the case where the keyword is split in two, like
-
-        MJDREF = MJDREFI + MJDREFF
-
-    in some missions, this function returns the summed value. Otherwise, the
-    content of the single keyword
-
-    Parameters
-    ----------
-    hdr : dict_like
-        The header structure, or a dictionary
-    keyword : str
-        The key to read in the header
-
-    Returns
-    -------
-    value : long double
-        The value of the key, or None if keyword not present
-
-    Examples
-    --------
-    >>> hdr = dict(keywordS=1.25)
-    >>> assert high_precision_keyword_read(hdr, 'keywordS') == 1.25
-    >>> hdr = dict(keywordI=1, keywordF=0.25)
-    >>> assert high_precision_keyword_read(hdr, 'keywordS') == 1.25
-    """
-    if keyword in hdr:
-        return np.longdouble(hdr[keyword])
-
-    if len(keyword) == 8:
-        keyword = keyword[:7]
-
-    if keyword + "I" in hdr and keyword + "F" in hdr:
-        value_i = np.longdouble(hdr[keyword + "I"])
-        value_f = np.longdouble(hdr[keyword + "F"])
-        return value_i + value_f
-    else:
-        return None
-
-
-def read_header_key(fits_file, key, hdu=1):
-    """Read the header key ``key`` from HDU ``hdu`` of a fits file.
-
-    Parameters
-    ----------
-    fits_file: str
-    key: str
-        The keyword to be read
-
-    Other Parameters
-    ----------------
-    hdu : int
-    """
-    from astropy.io import fits as pf
-
-    hdulist = pf.open(fits_file)
-    try:
-        value = hdulist[hdu].header[key]
-    except KeyError:  # pragma: no cover
-        value = ""
-    hdulist.close()
-    return value
-
-
-def ref_mjd(fits_file, hdu=1):
-    """Read MJDREFF+ MJDREFI or, if failed, MJDREF, from the FITS header.
-
-    Parameters
-    ----------
-    fits_file : str
-
-    Returns
-    -------
-    mjdref : numpy.longdouble
-        the reference MJD
-
-    Other Parameters
-    ----------------
-    hdu : int
-    """
-    from astropy.io import fits as pf
-
-    if isinstance(fits_file, Iterable) and not is_string(fits_file):
-        fits_file = fits_file[0]
-        log.info("opening %s", fits_file)
-    with pf.open(fits_file) as hdul:
-        return high_precision_keyword_read(hdul[hdu].header, "MJDREF")
 
 
 # ---- Base function to save NetCDF4 files
@@ -774,8 +690,6 @@ def load_folding(fname):
 # ---- Functions to save PDSs
 def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_lcs=False):
     """Save PDS in a file."""
-    from .base import mkdir_p
-
     if os.path.exists(fname):
         os.unlink(fname)
     cpds = copy.deepcopy(cpds)

@@ -494,7 +494,7 @@ When the array module is NumPy, ``_FastSearchOnDevice`` falls back to the Numba
 histograms of HENDRICS (:func:`hendrics.base.histogram` and
 :func:`hendrics.base.histogram2d`) use NumPy with the same bin arithmetic,
 the same treatment of the upper edge and the same output types as the Numba
-versions, so histograms and sub-profiles are identical with or without Numba, and
+versions, which come from :mod:`stingray.utils`, so histograms and sub-profiles are identical with or without Numba, and
 on the GPU. ``_fast_step`` then runs as plain Python, where NumPy adds the Z^2
 terms in a different order: Z^2 values can differ from the Numba (and GPU) ones in
 the last digits.
@@ -690,6 +690,8 @@ first time, Numba saves the compiled code to disk, and later Python sessions loa
 it instead of compiling again. The code loaded from the cache is the same, so the
 results do not change.
 
+The histograms come from Stingray, which saves its compiled code in the same way.
+
 * **Where.** The cache files (``.nbi`` and ``.nbc``) are written to the
   ``__pycache__`` folders next to the HENDRICS source files. If these folders
   cannot be written (for example, in a system-wide installation), Numba uses a
@@ -795,6 +797,64 @@ gives a sum with mean :math:`w N` and variance :math:`w^2 N`. Photons with
 different weights are independent, so their variances add up. If all weights are
 1, this is the usual :math:`\sqrt{N}`. Energy and PI selections apply to the
 photons and to their weights.
+
+Weighted pulsation searches
+---------------------------
+
+``HENefsearch --weight-on ATTR`` and ``HENzsearch --weight-on ATTR`` use the same
+photon weights. Photons that probably come from the background then count less, and
+fainter pulsations become visible. ``ATTR`` is the name of a column of the event
+list, with one number per photon.
+
+Each bin of the pulse profile contains the sum of the weights, with the error bar
+above. The :math:`Z^2_n` statistic becomes (`Kerr 2011
+<https://ui.adsabs.harvard.edu/abs/2011ApJ...732...38K>`__)
+
+.. math::
+
+    Z^2_n = \frac{2}{\sum_i w_i^2} \sum_{k=1}^{n}
+    \left[\left(\sum_i w_i \cos k\phi_i\right)^2 +
+    \left(\sum_i w_i \sin k\phi_i\right)^2\right] ,
+
+where :math:`\phi_i` is the pulse phase of each photon, from 0 to :math:`2\pi`. If
+there is no pulsation, it follows the same distribution as without weights, so the
+detection levels do not change.
+
+We verified it with simulations of 200 photons from a source and 5000 from the
+background, in 100 s. Without pulsations, in 28000 trials with :math:`Z^2_2`, the
+detection levels for a false alarm probability of 10%, 1% and 0.1% were exceeded
+10.4%, 1.0% and 0.12% of the times. With a pulsed source, the average :math:`Z^2_2` at the
+pulse frequency was 16 without weights and 105 with weights.
+
+The pulsed amplitude and its upper limit refer to the *weighted* profile. They use
+the number of photons without weights that would give the same relative noise,
+
+.. math::
+
+    N_{\rm eff} = \frac{\left(\sum_i w_i\right)^2}{\sum_i w_i^2} .
+
+If Numba is installed, a search with weights takes the same time as one without. The
+``--fast``, ``--ffa`` and ``--transient`` searches do not support weights.
+
+H test in the phaseogram
+------------------------
+
+The window of ``HENphaseogram`` shows the H test of the pulse profile (de Jager et al.
+1989), and the probability :math:`p` that noise alone gives a value at least as high,
+
+.. math::
+
+    p = e^{-0.4 H}
+
+(`de Jager & Büsching 2010 <https://ui.adsabs.harvard.edu/abs/2010A%26A...517L...9D>`__).
+This is the probability for *one* trial. If you found the pulsation by trying many
+frequencies, multiply it by the number of independent frequencies that you tried.
+
+We verified this formula with 60000 to 365000 simulated profiles for each number of
+bins, with 100 photons per bin and no pulsation, for :math:`H` up to 15. With 32 bins
+or more, the real probability is within about 10% of the formula. With fewer bins, it
+is lower: at :math:`H=10`, it is 0.93 times the formula with 16 bins, and 0.6 times
+with 8 bins. In these cases, the pulsation is a bit more significant than the window says.
 
 Light curves from FITS files
 ----------------------------
