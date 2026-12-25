@@ -1090,3 +1090,11 @@ def test_weighted_search_missing_attribute(tmp_path, attr):
     save_events(EventList([1, 2, 3], gti=[[0, 4]], mjdref=55000), fname)
     with pytest.raises(ValueError, match=f"No valid weights called {attr}"):
         main_zsearch([fname, "-f", "1", "-F", "2", "--weight-on", attr])
+
+
+def test_weighted_search_needs_events(tmp_path):
+    """Light curves have no photons to give a weight to."""
+    fname = str(tmp_path / ("lc" + HEN_FILE_EXTENSION))
+    save_lcurve(Lightcurve(np.arange(10), np.ones(10), gti=[[-0.5, 9.5]], dt=1), fname)
+    with pytest.raises(ValueError, match="--weight-on needs an event list"):
+        main_zsearch([fname, "-f", "0.1", "-F", "0.2", "--weight-on", "prob"])

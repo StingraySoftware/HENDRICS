@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from hendrics import calibrate, fake, io, read_events
-from hendrics.calibrate import default_nustar_rmf, read_calibration
+from hendrics.calibrate import default_nustar_rmf, read_calibration, read_rmf
 from hendrics.io import load_events, save_events
 from hendrics.tests import _dummy_par
 
@@ -43,6 +43,10 @@ def test_read_calibration_channels_missing_from_rmf():
 
     assert np.all(es[:3] > 0)
     assert np.all(es[3:] == 0)
+    # The energy is the center of the channel
+    channels, e_mins, e_maxs = read_rmf(rmf)
+    assert channels[10] == 10
+    assert np.isclose(es[1], (e_mins[10] + e_maxs[10]) / 2)
     # A single channel also works
     assert np.array_equal(read_calibration(10, rmf), es[1:2])
 
