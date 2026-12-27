@@ -8,6 +8,9 @@ import numpy as np
 from stingray.io import pi_to_energy
 from stingray.io import read_rmf as stingray_read_rmf
 
+# rough_calibration is not used here, but it can still be imported from this module
+from stingray.mission_support import get_rough_conversion_function, rough_calibration  # noqa: F401
+
 from astropy import log
 
 from .base import get_file_extension
@@ -82,44 +85,6 @@ def read_calibration(pis, rmf_file=None):
     return pi_to_energy(np.atleast_1d(pis), rmf_file or default_nustar_rmf())
 
 
-def rough_calibration(pis, mission):
-    """
-
-    Parameters
-    ----------
-    pis: float or array of floats
-        PI channels in data
-    mission: str
-        Mission name
-
-    Returns
-    -------
-    energies : float or array of floats
-        Energy values
-
-    Examples
-    --------
-    >>> assert rough_calibration(0, 'nustar') == 1.6
-    >>> assert rough_calibration(0.0, 'ixpe') == 0.0
-    >>> # It's case-insensitive
-    >>> assert rough_calibration(1200, 'XMm') == 1.2
-    >>> rough_calibration(10, 'asDf')
-    Traceback (most recent call last):
-        ...
-    ValueError: Mission asdf not recognized
-    >>> assert rough_calibration(100, 'nicer') == 1.0
-    """
-    if mission.lower() == "nustar":
-        return pis * 0.04 + 1.6
-    elif mission.lower() == "xmm":
-        return pis * 0.001
-    elif mission.lower() == "nicer":
-        return pis * 0.01
-    elif mission.lower() == "ixpe":
-        return pis / 375 * 15
-    raise ValueError(f"Mission {mission.lower()} not recognized")
-
-
 def calibrate(fname, outname, rmf_file=None, rough=False):
     """Do calibration of an event list.
 
@@ -135,6 +100,9 @@ def calibrate(fname, outname, rmf_file=None, rough=False):
     rmf_file : str
         The rmf file used to read the calibration. If None or not specified,
         the one given by default_nustar_rmf() is used.
+    rough : bool, default False
+        Do not use an rmf file, but the approximate energies that Stingray knows for the
+        mission. In RXTE, they depend on the date and on the detector.
     """
     # Read event file
     log.info(f"Loading file {fname}...")
@@ -146,7 +114,11 @@ def calibrate(fname, outname, rmf_file=None, rough=False):
         cal_pis = evdata.pi
         if hasattr(evdata, "cal_pi") and evdata.cal_pi is not None:
             cal_pis = evdata.cal_pi
-        es = rough_calibration(cal_pis, evdata.mission)
+        epoch = evdata.mjdref + evdata.gti[0, 0] / 86400
+        convert = get_rough_conversion_function(
+            evdata.mission, instrument=evdata.instr, epoch=epoch
+        )
+        es = convert(cal_pis, detector_id=evdata.detector_id)
     else:
         if evdata.mission.lower() == "xmm":
             raise RuntimeError(
@@ -191,7 +163,7 @@ def main(args=None):
     parser.add_argument(
         "--rough",
         help="Rough calibration, without rmf file "
-        "(only for NuSTAR, XMM, and NICER). Only for compatibility purposes. "
+        "(only for the missions known to Stingray). Only for compatibility purposes. "
         "This is done automatically by HENreadevents",
         default=False,
         action="store_true",
