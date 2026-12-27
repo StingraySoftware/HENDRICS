@@ -32,7 +32,9 @@ def prepare_notebooks():
         script.write_text(
             f"#!{sys.executable}\n"
             f"import sys\nsys.path.insert(0, {str(DOCS.parent)!r})\n"
-            f"from {module} import {name}\n{name}()\n"
+            f"from {module} import {name}\n"
+            # Without this line, multiprocessing would run the command again in each process
+            f"if __name__ == '__main__':\n    {name}()\n"
         )
         script.chmod(script.stat().st_mode | stat.S_IXUSR)
 
@@ -72,3 +74,5 @@ if "get_ipython" in globals():
     # We are in a notebook, in a temporary folder
     shutil.copy(Path(os.environ["HENDRICS_TUTORIALS"]) / "simulate_observation.py", ".")
     get_ipython().system = run_command  # noqa: F821
+    # Show the figures made in Python in the page (the commands save them in files instead)
+    get_ipython().run_line_magic("matplotlib", "inline")  # noqa: F821
