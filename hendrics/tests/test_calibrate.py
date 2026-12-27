@@ -2,6 +2,8 @@ import os
 
 import numpy as np
 import pytest
+from stingray import EventList
+from stingray.mission_support import get_rough_conversion_function
 
 from hendrics import calibrate, fake, io, read_events
 from hendrics.calibrate import default_nustar_rmf, read_calibration, read_rmf
@@ -121,6 +123,25 @@ class TestCalibrate:
         assert hasattr(ev, "gti")
         gti_to_test = io.load_events(self.ev_fileA).gti
         assert np.allclose(gti_to_test, ev.gti)
+
+    def test_rough_calibration_gives_channel_centers(self):
+        """Channel 0 of NuSTAR goes from 1.60 to 1.64 keV, and we want its center."""
+        calibrate.main([self.ev_fileA, "--rough"])
+        ev = load_events(self.ev_fileA.replace("_ev", "_ev_rough_calib"))
+        assert np.allclose(ev.energy, 0.04 * ev.pi + 1.62)
+
+    def test_rough_calibration_uses_date_and_detector(self, tmp_path):
+        """In RXTE, the energy also depends on the date and on the detector."""
+        infile, outfile = (str(tmp_path / (name + HEN_FILE_EXTENSION)) for name in ("in", "out"))
+        pi, detector_id = np.array([25, 25, 100]), np.array([0, 3, 3])
+        ev = EventList([1.0, 2.0, 3.0], pi=pi, gti=[[0, 4]], mjdref=54478, detector_id=detector_id)
+        ev.mission, ev.instr = "xte", "pca"
+        save_events(ev, infile)
+        calibrate.calibrate(infile, outfile, rough=True)
+        energy = load_events(outfile).energy
+        assert energy[0] > energy[1]
+        func = get_rough_conversion_function("xte", instrument="pca", epoch=54478)
+        assert np.allclose(energy, func(pi, detector_id=detector_id))
 
     def test_calibrate_xmm_raises(self):
         """Test event file calibration."""

@@ -198,9 +198,9 @@ HENcalibrate
       -h, --help           show this help message and exit
       -r, --rmf RMF        rmf file used for calibration. Not working with XMM
                            data
-      --rough              Rough calibration, without rmf file (only for NuSTAR,
-                           XMM, and NICER). Only for compatibility purposes. This
-                           is done automatically by HENreadevents
+      --rough              Rough calibration, without rmf file (only for the
+                           missions known to Stingray). Only for compatibility
+                           purposes. This is done automatically by HENreadevents
       -o, --overwrite      Overwrite; default: no
       --nproc NPROC        Number of processors to use
       --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,

@@ -1,0 +1,1 @@
+``HENcalibrate --rough`` uses the approximate energies of Stingray, instead of a separate copy: NuSTAR energies are now at the center of the channel (20 eV higher), and RXTE/PCA is supported.
