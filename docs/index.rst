@@ -55,6 +55,9 @@ the result.
 
 :ref:`quicklook-tutorial` explains each step, and :ref:`commands` lists all of them.
 
+If you already use HENDRICS, read :ref:`whats-new-9`: some results change, and a few should
+be calculated again.
+
 The spectra only use data inside the GTIs. When a satellite goes behind the Earth, for
 example, the gap in the data does not enter the calculation and leaves no spurious signal in
 the spectrum.
@@ -67,6 +70,7 @@ Getting started
 
    install
    tutorials/quicklook
+   whats_new_9
 
 Tutorials
 ---------

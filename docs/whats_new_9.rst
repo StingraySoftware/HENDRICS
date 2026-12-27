@@ -1,0 +1,102 @@
+.. _whats-new-9:
+
+What changes in version 9.0
+===========================
+
+This page is for people who already used HENDRICS. It says what you need to install, which
+results change, and what to calculate again. The :ref:`changelog` has the full list.
+
+What you need
+-------------
+
+- Python 3.12 or later;
+- Stingray 3.0 or later, which ``pip`` installs automatically;
+- NumPy 2.0, SciPy 1.13, Astropy 6.1 and Matplotlib 3.8.4, or later.
+
+If other programs need older versions of these packages, install HENDRICS in its own
+environment (see :ref:`install`).
+
+What to calculate again
+-----------------------
+
+- **Lag-energy spectra** (``HENvarenergy --lag``). This is the most important change. The lags
+  were underestimated, above all for faint sources. We simulated a faint source, with 10
+  photons per second in each energy band, and a source 10 times brighter, and compared the
+  measured lags with the true ones:
+
+  ====================  =================  =================
+  Version of Stingray   Faint source       Brighter source
+  ====================  =================  =================
+  Before 2.4            29% of the lag     about 80%
+  2.4 and 2.5           73%                98%
+  3.0                   right on average   right on average
+  ====================  =================  =================
+
+- **Event files joined with** ``HENjoinevents``, if they were three or more and had different
+  reference dates (the keyword ``MJDREF``: the date from which the arrival times are
+  counted). If the dates differed by less than about half a day, the times were not
+  corrected, and there was no warning. If they differed by more, some files were left out.
+  With files of the same mission this is usually not a problem, because the reference date
+  is the same.
+
+- **Light curves read from FITS files** with ``HENlcurve --fits-input``, if the background was
+  subtracted. Before version 8.6.1, the noise was calculated from the counts, and not from
+  the error bars in the file. The power spectra had too much noise.
+
+What changes a little
+---------------------
+
+- The error bars of ``HENvarenergy --lag`` and ``--covariance`` are smaller when the reference
+  band is separate from the energy bands: about 15% for the lags, and a factor of 2 for the
+  covariance, in simulations of a bright source. They now only describe the scatter from one
+  energy band to the other, and not the uncertainty that all the bands have in common.
+- If you used Stingray 2.3 or older, the error bars of ``HENvarenergy --rms`` are now about
+  1.4 times larger, and the results of ``HENexcvar``, ``HENefsearch`` and ``HENzsearch``
+  (without ``--fast``) change by a few percent.
+- ``HENaccelsearch`` counts a few more trials (0.5% with the default options), so the
+  candidates are very slightly less significant.
+- ``HENcalibrate --rough`` gives NuSTAR energies 0.02 keV higher, at the center of each energy
+  channel.
+
+What is new
+-----------
+
+- ``HENzsearch --weight-on`` and ``HENefsearch --weight-on`` give each photon a weight, for
+  example the probability that it comes from the source and not from the background. This
+  makes fainter pulsations visible. See :ref:`weights-and-errors`.
+- The window of ``HENphaseogram`` shows the probability that the pulsation is due to noise.
+- ``HENcalibrate --rough`` works with RXTE/PCA too.
+- ``HENsplitevents`` and ``HENjoinevents`` keep all the information in the event files, such
+  as the detector number.
+
+If you come from version 8.5 or older
+-------------------------------------
+
+- **The files have a different format**, HDF5, with extension ``.h5`` instead of ``.nc``. The
+  new commands can still read the old files, if you install ``netCDF4``. Change the
+  names of the files in your scripts.
+- ``HENzsearch --fast --oversample`` **has a different meaning**: it is the number of trial
+  frequencies in each interval 1/T, where T is the length of the observation. To repeat a
+  search made with ``--oversample 16``, use ``--oversample 4``.
+- **The significance of pulsations has changed.** ``HENzsearch --fast`` and
+  ``HENaccelsearch`` used to count too few trials, so noise looked more significant than it
+  is. Check your weak candidates again. See :ref:`search-significance`.
+- ``HENlcurve --weight-on`` calculated wrong error bars, and so did the power spectra of these
+  light curves. Please make them again.
+- ``HENzsearch --ffa`` gave slightly wrong frequencies, above all in long observations. If you
+  measured a frequency in this way, measure it again.
+- ``HENdumpdyn`` and ``HENfspec --nproc`` no longer exist: they never did anything. To use many
+  processors, use ``HENparfspec``.
+- In ``HENfspec``, ``-k cospectrum`` and ``-k lag`` no longer exist. Use ``-k CPDS`` for the
+  cross spectrum: ``HENplot`` plots the cospectrum, and ``HENlags`` calculates the lags.
+- ``HENzsearch`` and ``HENaccelsearch`` can look for a pulsation close to a known frequency,
+  and find much fainter signals (see :ref:`targeted-searches-tutorial`).
+
+If you write Python programs with HENDRICS
+------------------------------------------
+
+- The compiled histogram functions, such as ``hist2d_numba_seq``, now come from Stingray. They
+  can still be imported from ``hendrics.base``, but their argument ``ranges`` is now called
+  ``range``.
+- ``hendrics.compat`` no longer exists. Import ``njit``, ``prange`` and ``vectorize`` from
+  ``stingray.utils``.
