@@ -182,6 +182,7 @@ man_pages = [("index", project.lower(), project + " Documentation", [author], 1)
 
 # Trust the links from these sites, even if they might have Client errors or other minor issues
 linkcheck_ignore = [
+    r"https://join.slack.com/.*",  # Refuses automatic visits
     r"https://doi.org/",
     r"https://arxiv.org/",
     r"https://.*adsabs.harvard.edu/",

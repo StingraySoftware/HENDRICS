@@ -1,120 +1,74 @@
-Installation Instructions
-=========================
+.. _install:
 
-Prerequisites
--------------
+Installation
+============
 
-You'll need a recent python 3.12+ installation.
-The main dependency is
-
-1. `Stingray <https://github.com/stingraysoftware/stingray>`__ 3.0 or later,
-
-which in turn depends on
-
-2. `Numpy <https://numpy.org/>`__;
-
-3. `Matplotlib <https://matplotlib.org/>`__;
-
-4. `Scipy <https://scipy.org/>`__;
-
-5. `Astropy <https://www.astropy.org/>`__;
-
-6. `h5py <https://www.h5py.org/>`__ and `PyYAML <https://pyyaml.org/>`__, to save
-   products as HDF5 files.
-
-**Optional but recommended** dependencies are:
-
-7. `Numba <https://numba.pydata.org>`__;
-
-8. `pint <https://github.com/nanograv/pint/>`__;
-
-9. the `netCDF4 python bindings <https://github.com/Unidata/netcdf4-python>`__, only
-   to read the ``.nc`` files produced by HENDRICS before version 8.6.
-
-You should also
-have a working `HEASoft <https://heasarc.gsfc.nasa.gov/lheasoft/>`__
-installation to produce the cleaned event files and to use
-`XSpec <https://heasarc.gsfc.nasa.gov/xanadu/xspec/>`__.
-
-Installing releases
--------------------
-::
-
-    $ pip install hendrics
-
-The optional dependencies above are grouped into two extras, so that they do
-not have to be listed by hand:
+You need Python 3.12 or later. We recommend installing HENDRICS in its own environment (a
+separate folder with its own Python packages), so that it cannot conflict with other
+programs:
 
 ::
 
+    $ python -m venv hendrics_env
+    $ source hendrics_env/bin/activate
     $ pip install "hendrics[recommended]"
 
-for ``numba``, or
+This also installs the packages that HENDRICS needs, such as `Stingray
+<https://docs.stingray.science>`__, and `Numba <https://numba.pydata.org>`__, which makes
+many calculations much faster. The quotes are needed, because many shells give a meaning to
+square brackets.
+
+To check that it works, ask for the help of a command:
 
 ::
 
-    $ pip install "hendrics[all]"
+    $ HENreadevents --help
 
-which adds ``netcdf4``, ``pint-pulsar``, ``pandas``, ``imageio`` and
-``scikit-image``. Note the quotes: without them the shell reads the square
-brackets itself.
+HENDRICS starts from cleaned event files. To make them, and to use `XSpec
+<https://heasarc.gsfc.nasa.gov/xanadu/xspec/>`__, you also need `HEASoft
+<https://heasarc.gsfc.nasa.gov/lheasoft/>`__.
 
-Before an important release, we publish a "release candidate", a preliminary version to
-look for the last bugs. The commands above ignore it. To try it, write its version
-explicitly, preferably in a new environment:
+Optional packages
+-----------------
 
-::
+Some features need other packages. The names in square brackets install them together with
+HENDRICS:
 
-    $ pip install hendrics==9.0rc1
+==================================  ==========================================================
+Command                             What it adds
+==================================  ==========================================================
+``pip install hendrics``            Only the necessary packages
+``"hendrics[recommended]"``         Numba, for speed
+``"hendrics[all]"``                 Numba, and:
 
-With ``uv``, add the release candidate of Stingray:
-``uv pip install "hendrics==9.0rc1" "stingray>=3.0rc1"``.
+                                    - `PINT <https://github.com/nanograv/pint/>`__
+                                      (``pint-pulsar``), to use pulsar parameter files
+                                    - ``scikit-image``, to find better the peaks of the searches
+                                      over frequency and frequency derivative
+                                    - ``imageio``, for the animations of
+                                      ``HENzsearch --transient``
+                                    - ``pandas``, for two experimental Python functions
+                                    - ``netCDF4``, to read the ``.nc`` files written by
+                                      HENDRICS before version 8.6
+``"hendrics[gpu]"``                 CuPy, to run some pulsation searches on an NVIDIA graphics
+                                    card. It is often better to install CuPy separately: see
+                                    :ref:`gpu`
+==================================  ==========================================================
 
-If something does not work, or a result looks wrong, please open a
-`new issue <https://github.com/StingraySoftware/HENDRICS/issues>`__.
+``HENparfspec --method mpi``, to use many computers of a cluster together, also needs
+``mpi4py`` (``pip install mpi4py``) and an installation of MPI, the system that lets the
+computers communicate.
 
+Development version
+-------------------
 
-Installing the Development version
-----------------------------------
-
-Download
-~~~~~~~~
-
-Download the distribution directory:
-
-::
-
-    $ git clone git@github.com:StingraySoftware/HENDRICS
-
-Or
+To use the latest changes, before they are released:
 
 ::
 
     $ git clone https://github.com/StingraySoftware/HENDRICS
+    $ cd HENDRICS
+    $ pip install -e ".[recommended]"
 
-To update the software, just run
-
-::
-
-    $ git pull
-
-from the source directory (usually, the command gives troubleshooting
-information if this doesn't work the first time).
-
-Installation
-~~~~~~~~~~~~
-
-Install the dependencies above; then, enter the distribution directory and run
-
-::
-
-    $ pip install .
-
-this will check for the existing dependencies and install the files in a
-proper way. From that point on, executables will be somewhere in your
-PATH and python libraries will be available in python scripts with the
-usual
-
-.. code-block :: python
-
-    import hendrics
+With ``-e``, the commands use the files in this folder, so ``git pull`` is enough to update
+them. If you want to change the code, see :doc:`developers/contributing`.
