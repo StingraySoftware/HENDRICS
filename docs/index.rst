@@ -27,12 +27,7 @@ analysis** of X-ray data. Among the
 features already implemented are power density and cross spectra, time
 lags, pulsar searches with the Epoch folding and the Z\_n^2 statistics,
 color-color and color-intensity diagrams, rms-energy, lag-energy,
-covariance-energy spectra. The
-analysis done in HENDRICS will be compatible with the graphical user
-interface `DAVE <https://github.com/StingraySoftware/dave>`__, so that
-users will have the choice to analyze single datasets with an easy
-interactive interface, and continue the analysis in batch mode with
-HENDRICS. The periodograms produced by HENDRICS (like a power density
+covariance-energy spectra. The periodograms produced by HENDRICS (like a power density
 spectrum or a cospectrum), can be saved in a format compatible with
 ``XSpec`` or ``ISIS``, for
 those who are familiar with those fitting packages. Despite its original
@@ -46,7 +41,7 @@ What's new
 Since HENDRICS 8.0
 ~~~~~~~~~~~~~~~~~~
 
-- ``HENfspec`` can calculate power spectra in parallel, over MPI or Python
+- ``HENparfspec`` can calculate power spectra in parallel, over MPI or Python
   multiprocessing (see :mod:`hendrics.parallel`), which makes long observations
   tractable on a cluster or on all the cores of a laptop
 - ``HENfake`` accepts a ``--seed``, so simulated data sets are reproducible
@@ -71,10 +66,10 @@ vs POWSPEC
 
 HENDRICS does a better job than POWSPEC from several points of view:
 
-- **Good time intervals** (GTIs) are completely avoided in the
-  computation. No gaps dirtying up the power spectrum! (This is
-  particularly important for NuSTAR, as orbital gaps are always present
-  in typical observation timescales)
+- The gaps between the **good time intervals** (GTIs) are completely
+  avoided in the computation. No gaps dirtying up the power spectrum!
+  (This is particularly important for NuSTAR, as orbital gaps are always
+  present in typical observation timescales)
 
 - The number of bins used in the power spectrum (or the cospectrum)
   need not be a power of two! No padding needed.

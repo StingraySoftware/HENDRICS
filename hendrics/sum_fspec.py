@@ -41,7 +41,7 @@ def main(args=None):
     description = "Sum (C)PDSs contained in different files"
     parser = argparse.ArgumentParser(description=description)
 
-    parser.add_argument("files", help="List of light curve files", nargs="+")
+    parser.add_argument("files", help="List of (C)PDS files", nargs="+")
 
     parser.add_argument(
         "-o",

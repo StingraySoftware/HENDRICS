@@ -416,9 +416,7 @@ def main_join(args=None):
     """Main function called by the `HENjoinevents` command line script."""
     import argparse
 
-    description = (
-        "Read a cleaned event files and saves the relevant information in a standard format"
-    )
+    description = "Join two or more event files, in HENDRICS format, into a single one"
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("files", help="Files to join", type=str, nargs="+")
     parser.add_argument("-o", "--output", type=str, help="Name of output file", default=None)
@@ -450,15 +448,15 @@ def main_splitevents(args=None):
     import argparse
 
     description = (
-        "Reads a cleaned event files and splits the file into "
-        "overlapping multiple chunks of fixed length"
+        "Split an event file, in HENDRICS format, into chunks of fixed length "
+        "(that can overlap), or into two parts at a given MJD"
     )
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("fname", help="File 1", type=str)
+    parser.add_argument("fname", help="File to split", type=str)
     parser.add_argument(
         "-l",
         "--length-split",
-        help="Split event list by GTI",
+        help="Length of the chunks, in seconds",
         default=None,
         type=float,
     )
@@ -489,9 +487,7 @@ def main(args=None):
 
     from .base import _add_default_args, check_negative_numbers_in_args
 
-    description = (
-        "Read a cleaned event files and saves the relevant information in a standard format"
-    )
+    description = "Read cleaned event files and save the relevant information in a standard format"
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("files", help="List of files", nargs="+")
     parser.add_argument(

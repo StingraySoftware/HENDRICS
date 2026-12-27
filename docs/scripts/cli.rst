@@ -50,8 +50,10 @@ HENaccelsearch
     options:
       -h, --help            show this help message and exit
       --outfile OUTFILE     Output file name
-      --emin EMIN           Minimum energy (or PI if uncalibrated) to plot
-      --emax EMAX           Maximum energy (or PI if uncalibrated) to plot
+      --emin EMIN           Minimum energy (or PI if uncalibrated) of the events
+                            to use
+      --emax EMAX           Maximum energy (or PI if uncalibrated) of the events
+                            to use
       --fmin FMIN           Minimum frequency to search, in Hz
       --fmax FMAX           Maximum frequency to search, in Hz
       --nproc NPROC         Number of processors to use
@@ -332,8 +334,10 @@ HENefsearch
       -h, --help            show this help message and exit
       -f, --fmin FMIN       Minimum frequency to fold
       -F, --fmax FMAX       Maximum frequency to fold
-      --emin EMIN           Minimum energy (or PI if uncalibrated) to plot
-      --emax EMAX           Maximum energy (or PI if uncalibrated) to plot
+      --emin EMIN           Minimum energy (or PI if uncalibrated) of the events
+                            to use
+      --emax EMAX           Maximum energy (or PI if uncalibrated) of the events
+                            to use
       --mean-fdot MEAN_FDOT
                             Mean fdot to fold (only useful when using --fast)
       --mean-fddot MEAN_FDDOT
@@ -550,8 +554,10 @@ HENfiltevents
 
     options:
       -h, --help           show this help message and exit
-      --emin EMIN          Minimum energy (or PI if uncalibrated) to plot
-      --emax EMAX          Maximum energy (or PI if uncalibrated) to plot
+      --emin EMIN          Minimum energy (or PI if uncalibrated) of the events to
+                           use
+      --emax EMAX          Maximum energy (or PI if uncalibrated) of the events to
+                           use
       --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
                            ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug              set DEBUG logging level
@@ -583,8 +589,10 @@ HENfold
       --tref TREF           Reference time (same unit as time array)
       -n, --nbin NBIN       Number of phase bins (X axis) of the profile
       --nebin NEBIN         Number of energy bins (Y axis) of the profile
-      --emin EMIN           Minimum energy (or PI if uncalibrated) to plot
-      --emax EMAX           Maximum energy (or PI if uncalibrated) to plot
+      --emin EMIN           Minimum energy (or PI if uncalibrated) of the events
+                            to use
+      --emax EMAX           Maximum energy (or PI if uncalibrated) of the events
+                            to use
       --out-file-root OUT_FILE_ROOT
                             Root of the output files (plots and csv tables)
       --pepoch PEPOCH       Reference epoch for timing parameters (MJD)
@@ -622,12 +630,12 @@ HENfspec
                     [--loglevel LOGLEVEL] [--debug]
                     files [files ...]
 
-    Create frequency spectra (PDS, CPDS, cospectrum) starting from well-defined
-    input ligthcurves. Files are processed one after the other; use HENparfspec to
-    split a single long observation over several processors
+    Create frequency spectra (PDS, CPDS, cospectrum) starting from light curves or
+    event lists. Files are processed one after the other; use HENparfspec to split
+    a single long observation over several processors
 
     positional arguments:
-      files                 List of light curve files
+      files                 List of light curve or event files
 
     options:
       -h, --help            show this help message and exit
@@ -661,8 +669,10 @@ HENfspec
                             light curves.
       --no-auxil            Do not save auxiliary spectra (e.g. pds1 and pds2 of
                             cross spectrum)
-      --emin EMIN           Minimum energy (or PI if uncalibrated) to plot
-      --emax EMAX           Maximum energy (or PI if uncalibrated) to plot
+      --emin EMIN           Minimum energy (or PI if uncalibrated) of the events
+                            to use
+      --emax EMAX           Maximum energy (or PI if uncalibrated) of the events
+                            to use
       --lombscargle         Use Lomb-Scargle periodogram or cross spectrum (will
                             ignore segment_size)
       --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
@@ -677,8 +687,7 @@ HENjoinevents
 
     usage: HENjoinevents [-h] [-o OUTPUT] [--ignore-instr] files [files ...]
 
-    Read a cleaned event files and saves the relevant information in a standard
-    format
+    Join two or more event files, in HENDRICS format, into a single one
 
     positional arguments:
       files                Files to join
@@ -775,7 +784,7 @@ HENmodel
     Fit frequency spectra (PDS, CPDS, cospectrum) with user-defined models
 
     positional arguments:
-      files                 List of light curve files
+      files                 List of (C)PDS files
 
     options:
       -h, --help            show this help message and exit
@@ -806,11 +815,11 @@ HENparfspec
                        fname
 
     Compute the Leahy-normalized power spectrum of an event list in parallel. The
-    MPI version needs to be run with mpiexec, as follows: mpiexec -n 10 python
+    MPI version needs to be run with mpiexec, as follows: mpiexec -n 10
     HENparfspec filename.fits --method mpi To run the algorithm in parallel using
-    multiprocessing, use: python HENparfspec filename.fits --method
-    multiprocessing --nproc 10 To run the algorithm sequentially, for testing
-    purposes, just execute HENparfspec filename.fits
+    multiprocessing, use: HENparfspec filename.fits --method multiprocessing
+    --nproc 10 To run the algorithm sequentially, for testing purposes, just
+    execute HENparfspec filename.fits
 
     positional arguments:
       fname                 Input FITS file name
@@ -868,8 +877,10 @@ HENphaseogram
                             derivatives
       --binary-parameters BINARY_PARAMETERS BINARY_PARAMETERS BINARY_PARAMETERS
                             Initial values for binary parameters
-      --emin EMIN           Minimum energy (or PI if uncalibrated) to plot
-      --emax EMAX           Maximum energy (or PI if uncalibrated) to plot
+      --emin EMIN           Minimum energy (or PI if uncalibrated) of the events
+                            to use
+      --emax EMAX           Maximum energy (or PI if uncalibrated) of the events
+                            to use
       --plot-only           Only plot the phaseogram
       --get-toa             Only calculate TOAs
       --pepoch PEPOCH       Reference epoch for timing parameters (MJD)
@@ -904,15 +915,18 @@ HENphasetag
                        [--pepoch PEPOCH]
                        file
 
+    Calculate the pulse phase of each event of a FITS event file, and save it in
+    the Phase column of a copy of the file
+
     positional arguments:
-      file                  Event file
+      file                  Event file, in FITS format
 
     options:
       -h, --help            show this help message and exit
       --parfile PARFILE     Parameter file
       -f, --freqs FREQS [FREQS ...]
-                            Frequency derivatives
-      -n, --nbin NBIN       Nbin
+                            Pulse frequency, followed by its derivatives (if any)
+      -n, --nbin NBIN       Number of phase bins of the profile
       --plot                Plot profile
       --tomax               Refer phase to pulse max
       --test                Only for unit tests! Do not use
@@ -1017,7 +1031,7 @@ HENreadevents
                          [--loglevel LOGLEVEL] [--debug] [--nproc NPROC]
                          files [files ...]
 
-    Read a cleaned event files and saves the relevant information in a standard
+    Read cleaned event files and save the relevant information in a standard
     format
 
     positional arguments:
@@ -1087,14 +1101,15 @@ HENrebin
     Rebin light curves and frequency spectra.
 
     positional arguments:
-      files                List of light curve files
+      files                List of light curve or (C)PDS files
 
     options:
       -h, --help           show this help message and exit
-      -r, --rebin REBIN    Rebinning to apply. Only if the quantity to rebin is a
-                           (C)PDS, it is possible to specify a non-integer rebin
-                           factor, in which case it is interpreted as a
-                           geometrical binning factor
+      -r, --rebin REBIN    Rebinning to apply. An integer is the number of bins to
+                           join together. Only for a (C)PDS, a non-integer number
+                           gives geometrical rebinning: each bin is wider than the
+                           previous one by this fraction. E.g. 0.03 makes each bin
+                           1.03 times wider than the previous one
       --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
                            ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug              set DEBUG logging level
@@ -1173,16 +1188,16 @@ HENsplitevents
                           [--split-at-mjd SPLIT_AT_MJD]
                           fname
 
-    Reads a cleaned event files and splits the file into overlapping multiple
-    chunks of fixed length
+    Split an event file, in HENDRICS format, into chunks of fixed length (that can
+    overlap), or into two parts at a given MJD
 
     positional arguments:
-      fname                 File 1
+      fname                 File to split
 
     options:
       -h, --help            show this help message and exit
       -l, --length-split LENGTH_SPLIT
-                            Split event list by GTI
+                            Length of the chunks, in seconds
       --overlap OVERLAP     Overlap factor. 0 for no overlap, 0.5 for half-
                             interval overlap, and so on.
       --split-at-mjd SPLIT_AT_MJD
@@ -1199,7 +1214,7 @@ HENsumfspec
     Sum (C)PDSs contained in different files
 
     positional arguments:
-      files                 List of light curve files
+      files                 List of (C)PDS files
 
     options:
       -h, --help            show this help message and exit
@@ -1284,8 +1299,10 @@ HENz2vspf
       --outfile OUTFILE     Output table file name
       --show-z-values SHOW_Z_VALUES [SHOW_Z_VALUES ...]
                             Show these Z values in the plot
-      --emin EMIN           Minimum energy (or PI if uncalibrated) to plot
-      --emax EMAX           Maximum energy (or PI if uncalibrated) to plot
+      --emin EMIN           Minimum energy (or PI if uncalibrated) of the events
+                            to use
+      --emax EMAX           Maximum energy (or PI if uncalibrated) of the events
+                            to use
       -N N                  The N in Z^2_N
       --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
                             ERROR, CRITICAL, DEBUG; default:WARNING)
@@ -1325,8 +1342,10 @@ HENzsearch
       -h, --help            show this help message and exit
       -f, --fmin FMIN       Minimum frequency to fold
       -F, --fmax FMAX       Maximum frequency to fold
-      --emin EMIN           Minimum energy (or PI if uncalibrated) to plot
-      --emax EMAX           Maximum energy (or PI if uncalibrated) to plot
+      --emin EMIN           Minimum energy (or PI if uncalibrated) of the events
+                            to use
+      --emax EMAX           Maximum energy (or PI if uncalibrated) of the events
+                            to use
       --mean-fdot MEAN_FDOT
                             Mean fdot to fold (only useful when using --fast)
       --mean-fddot MEAN_FDDOT

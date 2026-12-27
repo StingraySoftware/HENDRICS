@@ -1,0 +1,1 @@
+Corrected many obsolete or wrong statements in the documentation and in the ``--help`` of the scripts. In particular, ``HENrebin -r 0.03`` makes each bin of a spectrum 1.03 times wider than the previous one, while the tutorial said that geometrical rebinning needed a factor larger than 1.

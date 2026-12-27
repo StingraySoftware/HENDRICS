@@ -12,7 +12,7 @@ importance of choosing carefully the binning time and the FFT length,
 and so on. If you are not familiar with these concepts, `this paper by
 Michiel is a very good place to
 start <https://pure.uva.nl/ws/files/2212461/47104_Fourier_techniques.pdf>`__.
-In this tutorial we will show an example based on _NuSTAR_ data. For this
+In this tutorial we will show an example based on *NuSTAR* data. For this
 satellite, it is advisable to use the cospectrum (real part of the cross
 spectrum) of the data from the two separated detectors instead of the
 power spectrum of the full light curve, to work around the effect of
@@ -40,7 +40,7 @@ of intermediate products until the final result. For example:
    multiple instruments, or just from different observing times
 
 5. **power spectrum** and/or **cross spectrum** (hereafter the
-   \`\`frequency spectra'')
+   "frequency spectra")
 
 6. **rebinning** of frequency spectra
 
@@ -92,41 +92,41 @@ and ``FPMB`` respectively.
 
     $ HENreadevents 002A.evt 002B.evt
     Opening 002A.evt
-    Saving events and info to 002A_ev.h5
+    Saving events and info to 002A_nustar_fpma_ev.h5
     Opening 002B.evt
-    Saving events and info to 002B_ev.h5
+    Saving events and info to 002B_nustar_fpmb_ev.h5
 
 This will create new files with a ``_ev.h5`` extension, containing the event times and the energy *channel*
 (e.g. ``PI``) of each event.
 
-For a few missions (_XMM_, _NuSTAR_, _NICER_), Stingray will automatically calculate the energy in keV corresponding to the energy channels, so that the step in ``HENcalibrate`` can be avoided (unless there is a specific reason not to trust the default calibration).
+For a few missions (*XMM*, *NuSTAR*, *NICER*), Stingray will automatically calculate the energy in keV corresponding to the energy channels, so that the step in ``HENcalibrate`` can be avoided (unless there is a specific reason not to trust the default calibration).
 
 Calibrating event lists (deprecated, use with caution)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use ``HENcalibrate``. The most secure way to do this is to specify an ``rmf`` file with the
-``-r`` option. For _NuSTAR_ only, ``HENcalibrate`` will look into the ``CALDB``, if the
+``-r`` option. For *NuSTAR* only, ``HENcalibrate`` will look into the ``CALDB``, if the
 environment variable has been defined!
 
 ::
 
-    $ HENcalibrate 002A_ev.h5 002B_ev.h5
-    Loading file 002A_ev.h5...
+    $ HENcalibrate 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5
+    Loading file 002A_nustar_fpma_ev.h5...
     Done.
     ###############ATTENTION!!#####################
 
     Rmf not specified. Using default NuSTAR rmf.
 
     ###############################################
-    Saving calibrated data to 002A_ev_calib.h5
-    Loading file 002B_ev.h5...
+    Saving calibrated data to 002A_nustar_fpma_ev_calib.h5
+    Loading file 002B_nustar_fpmb_ev.h5...
     Done.
     ###############ATTENTION!!#####################
 
     Rmf not specified. Using default NuSTAR rmf.
 
     ###############################################
-    Saving calibrated data to 002B_ev_calib.h5
+    Saving calibrated data to 002B_nustar_fpmb_ev_calib.h5
 
 This will create two new files with ``_ev_calib.h5`` suffix that will
 contain energy information. Optionally, you can overwrite the original
@@ -151,19 +151,19 @@ each GTI.
 
 ::
 
-    $ HENlcurve 002A_ev.h5 002B_ev.h5 -b -8 -e 3 30 --safe-interval 100 300
-    Loading file 002A_ev.h5...
+    $ HENlcurve 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -b -8 -e 3 30 --safe-interval 100 300
+    Loading file 002A_nustar_fpma_ev.h5...
     Done.
-    Saving light curve to 002A_E3-30_lc.h5
-    Loading file 002B_ev.h5...
+    Saving light curve to 002A_nustar_fpma_E3-30_lc.h5
+    Loading file 002B_nustar_fpmb_ev.h5...
     Done.
-    Saving light curve to 002B_E3-30_lc.h5
+    Saving light curve to 002B_nustar_fpmb_E3-30_lc.h5
 
 To check the light curve that was produced, use the ``HENplot`` program:
 
 ::
 
-    $ HENplot 002A_E3-30_lc.h5
+    $ HENplot 002A_nustar_fpma_E3-30_lc.h5
 
 ``HENlcurve`` also accepts light curves in FITS and text format. FITS light curves
 should be produced by the ``lcurve`` FTOOL or similar, while the text light
@@ -195,15 +195,15 @@ multiple instruments or multiple energy or time ranges, we can use
 
 ::
 
-    $ HENscrunchlc 002A_E3-30_lc.h5 002B_E3-30_lc.h5 -o 002scrunch_3-30_lc.h5
-    Loading file 002A_E3-30_lc.h5...
+    $ HENscrunchlc 002A_nustar_fpma_E3-30_lc.h5 002B_nustar_fpmb_E3-30_lc.h5 -o 002scrunch_3-30_lc.h5
+    Loading file 002A_nustar_fpma_E3-30_lc.h5...
     Done.
-    Loading file 002B_E3-30_lc.h5...
+    Loading file 002B_nustar_fpmb_E3-30_lc.h5...
     Done.
     Saving joined light curve to out_lc.h5
     Saving scrunched light curve to 002scrunch_3-30_lc.h5
 
-This is only tested in \`\`safe'' situations (files are not too big and
+This is only tested in "safe" situations (files are not too big and
 have consistent time and energy ranges), so it might give inconsistent
 results or crash in untested situations. Please report any problems!
 
@@ -217,38 +217,43 @@ here, the default would be Leahy et al. 1983 normalization.
 
 ::
 
-    $ HENfspec 002A_E3-30_lc.h5 002B_E3-30_lc.h5 -k CPDS -o cpds_002_3-30 --norm frac
+    $ HENfspec 002A_nustar_fpma_E3-30_lc.h5 002B_nustar_fpmb_E3-30_lc.h5 -k CPDS -o cpds_002_3-30 --norm frac
     Beware! For cpds and derivatives, I assume that the files are
     ordered as follows: obs1_FPMA, obs1_FPMB, obs2_FPMA, obs2_FPMB...
-    Loading file 002A_E3-30_lc.h5...
-    Loading file 002B_E3-30_lc.h5...
-    Saving CPDS to ./cpds_002_3-30_0.h5
+    Loading file 002A_nustar_fpma_E3-30_lc.h5...
+    Loading file 002B_nustar_fpmb_E3-30_lc.h5...
+    Saving CPDS to ./cpds_002_3-30_cpds.h5
 
-Note that it is possible to directly event lists to ``HENfspec``, instead of the pre-calculated light curve. In this case, one needs to also specify the bin time, and the command line changes to
+Note that it is possible to pass event lists directly to ``HENfspec``, instead of the pre-calculated light curve. In this case, it is better to also specify the bin time (the default is 2^-12 s), and the command line changes to
 
 ::
 
-    $ HENfspec 002A_ev.h5 002B_ev.h5 -k CPDS -o cpds_002 --norm frac -b -8
+    $ HENfspec 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -k CPDS -o cpds_002 --norm frac -b -8
 
 Rebinning the spectrum
 ~~~~~~~~~~~~~~~~~~~~~~
 
-Now let's rebin the spectrum. If the rebin factor is an integer, it is
-interpreted as a constant rebinning. Otherwise (only if >1), it is
-interpreted as a geometric binning.
+Now let's rebin the spectrum. If the rebin factor is an integer, it is the
+number of bins to join together. Otherwise, it gives a geometric rebinning: each
+bin is wider than the previous one by this fraction. With 0.03, each bin is 1.03
+times wider than the previous one.
 
 ::
 
-    $ HENrebin cpds_002_3-30_0.h5 -r 0.03
-    Saving cpds to cpds_002_3-30_0_rebin0.03.h5
+    $ HENrebin cpds_002_3-30_cpds.h5 -r 0.03
+    Saving cpds to cpds_002_3-30_cpds_rebin0.03.h5
 
 Calculating the cospectrum and phase/time lags
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The calculation of lags and their errors is implemented in ``HENlags``,
-and needs to be tested properly. For the cospectrum, it is sufficient to
-read the real part of the cross power spectrum as depicted in the
-relevant function in ``plot.py`` (Use the source, Luke!).
+``HENlags`` calculates the time lags and their errors from the cross power
+spectrum, and saves them in a text file (``_lags.qdp``). The cospectrum is the real
+part of the cross power spectrum: to plot it, use ``HENplot`` on the same file.
+
+::
+
+    $ HENlags cpds_002_3-30_cpds_rebin0.03.h5
+    $ HENplot cpds_002_3-30_cpds_rebin0.03.h5
 
 Saving the spectra in a format readable to XSpec
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -258,7 +263,7 @@ give the command
 
 ::
 
-    $ HEN2xspec cpds_002_3-30_0_rebin0.03.h5 --flx2xsp
+    $ HEN2xspec cpds_002_3-30_cpds_rebin0.03.h5 --flx2xsp
 
 Open and fit in XSpec!
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -266,7 +271,7 @@ Open and fit in XSpec!
 ::
 
     $ xspec
-    XSPEC> data cpds.pha
+    XSPEC> data cpds_002_3-30_cpds_rebin0.03.pha
     XSPEC> cpd /xw; setp ener; setp comm log y
     XSPEC> mo lore + lore + lore
     (...)

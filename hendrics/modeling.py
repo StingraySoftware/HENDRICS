@@ -17,7 +17,7 @@ def main_model(args=None):
     description = "Fit frequency spectra (PDS, CPDS, cospectrum) with user-defined models"
     parser = argparse.ArgumentParser(description=description)
 
-    parser.add_argument("files", help="List of light curve files", nargs="+")
+    parser.add_argument("files", help="List of (C)PDS files", nargs="+")
     parser.add_argument(
         "-m",
         "--modelfile",

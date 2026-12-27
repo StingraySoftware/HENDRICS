@@ -24,15 +24,8 @@ Today, this set of command line scripts is much more complete and it is
 capable of working with the data of many more satellites. Among the
 features already implemented are power density and cross spectra, time
 lags, pulsar searches with the Epoch folding and the Z\_n^2 statistics,
-color-color and color-intensity diagrams. More is in preparation:
-rms-energy, lag-energy, covariance-energy spectra, Lomb-Scargle
-periodograms and in general all that is available in
-`Stingray <https://github.com/StingraySoftware/stingray>`__. The
-analysis done in HENDRICS will be compatible with the graphical user
-interface `DAVE <https://github.com/StingraySoftware/dave>`__, so that
-users will have the choice to analyze single datasets with an easy
-interactive interface, and continue the analysis in batch mode with
-HENDRICS. The periodograms produced by HENDRICS (like a power density
+color-color and color-intensity diagrams, rms-energy, lag-energy and
+covariance-energy spectra, and Lomb-Scargle periodograms. The periodograms produced by HENDRICS (like a power density
 spectrum or a cospectrum), can be saved in a format compatible with
 ``XSpec`` or ``ISIS``, for
 those who are familiar with those fitting packages. Despite its original

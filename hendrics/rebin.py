@@ -47,17 +47,18 @@ def main(args=None):
     description = "Rebin light curves and frequency spectra. "
     parser = argparse.ArgumentParser(description=description)
 
-    parser.add_argument("files", help="List of light curve files", nargs="+")
+    parser.add_argument("files", help="List of light curve or (C)PDS files", nargs="+")
     parser.add_argument(
         "-r",
         "--rebin",
         type=float,
         default=1,
         help=(
-            "Rebinning to apply. Only if the quantity to"
-            " rebin is a (C)PDS, it is possible to specify a"
-            " non-integer rebin factor, in which case it is"
-            " interpreted as a geometrical binning factor"
+            "Rebinning to apply. An integer is the number of bins to"
+            " join together. Only for a (C)PDS, a non-integer number"
+            " gives geometrical rebinning: each bin is wider than the"
+            " previous one by this fraction. E.g. 0.03 makes each bin"
+            " 1.03 times wider than the previous one"
         ),
     )
 

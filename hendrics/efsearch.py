@@ -2349,13 +2349,13 @@ def _common_parser(args=None):
         "--emin",
         default=None,
         type=float,
-        help="Minimum energy (or PI if uncalibrated) to plot",
+        help="Minimum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--emax",
         default=None,
         type=float,
-        help="Maximum energy (or PI if uncalibrated) to plot",
+        help="Maximum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--mean-fdot",
@@ -2870,13 +2870,13 @@ def main_z2vspf(args=None):
         "--emin",
         default=None,
         type=float,
-        help="Minimum energy (or PI if uncalibrated) to plot",
+        help="Minimum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--emax",
         default=None,
         type=float,
-        help="Maximum energy (or PI if uncalibrated) to plot",
+        help="Maximum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument("-N", default=2, type=int, help="The N in Z^2_N")
 
@@ -2932,13 +2932,13 @@ def main_accelsearch(args=None):
         "--emin",
         default=None,
         type=float,
-        help="Minimum energy (or PI if uncalibrated) to plot",
+        help="Minimum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--emax",
         default=None,
         type=float,
-        help="Maximum energy (or PI if uncalibrated) to plot",
+        help="Maximum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--fmin",

@@ -1527,13 +1527,13 @@ def main_filter_events(args=None):
         "--emin",
         default=None,
         type=float,
-        help="Minimum energy (or PI if uncalibrated) to plot",
+        help="Minimum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--emax",
         default=None,
         type=float,
-        help="Maximum energy (or PI if uncalibrated) to plot",
+        help="Maximum energy (or PI if uncalibrated) of the events to use",
     )
 
     _add_default_args(

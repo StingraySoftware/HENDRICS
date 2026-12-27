@@ -341,19 +341,25 @@ def phase_tag_fits(
 def main_phasetag(args=None):
     from .base import check_negative_numbers_in_args
 
-    parser = argparse.ArgumentParser()
+    description = (
+        "Calculate the pulse phase of each event of a FITS event file, and save it "
+        "in the Phase column of a copy of the file"
+    )
+    parser = argparse.ArgumentParser(description=description)
 
-    parser.add_argument("file", help="Event file", type=str)
+    parser.add_argument("file", help="Event file, in FITS format", type=str)
     parser.add_argument("--parfile", help="Parameter file", type=str, default=None)
     parser.add_argument(
         "-f",
         "--freqs",
-        help="Frequency derivatives",
+        help="Pulse frequency, followed by its derivatives (if any)",
         type=float,
         default=None,
         nargs="+",
     )
-    parser.add_argument("-n", "--nbin", type=int, default=16, help="Nbin")
+    parser.add_argument(
+        "-n", "--nbin", type=int, default=16, help="Number of phase bins of the profile"
+    )
     parser.add_argument(
         "--plot",
         action="store_true",

@@ -16,14 +16,14 @@ candidate frequency, investigate more with the Epoch Folding or the Z search.
 Let's say we have found a peak in the power density spectrum at about 0.101
 seconds, or 9.9 Hz, and we want to investigate more.
 
-We start from the _event_ file. If we have run `HENreadevents` on the original
+We start from the *event* file. If we have run `HENreadevents` on the original
 mission-specific event file, we have a HENDRICS-format event file (ending with
 `_ev.h5`), e.g.
 
 ::
 
     $ ls
-    002A.evt 002A_ev.h5
+    002A.evt 002A_nustar_fpma_ev.h5
 
 .. Note ::
 
@@ -77,7 +77,7 @@ Select this algorithm with the ``--fast`` option on the command line of `HENzsea
 
     $ HENzsearch -f 9.85 -F 9.95 -n 64 --fast -N 3 mistery_psrA_nustar_fpma_ev.h5
 
-Here, we are searching from 9.85 to 9.95 Hz, using 3 harmonics (so, ..math:`Z^2_3`
+Here, we are searching from 9.85 to 9.95 Hz, using 3 harmonics (so, :math:`Z^2_3`
 stats), pre-binning the pulse profile with 64 bins.
 
 Instead of calculating the phase of all photons at each trial value of frequency and
@@ -104,7 +104,7 @@ double for both the frequency and the fdot, so four times the trials in the end)
 
 The results of this Z search can be plotted with `HENplot`. HENplot does more than just
 plotting the results: it also creates contours around the best solution, and uses
-the ..math:`\chi^2_n` statistics to estimate the error bars on frequency and frequency
+the :math:`\chi^2_n` statistics to estimate the error bars on frequency and frequency
 derivative.
 
 |zsearch_plot.jpeg|
@@ -113,33 +113,38 @@ derivative.
 .. |fast_zsearch.jpeg| image:: ../images/fast_zsearch.jpeg
 
 
-Slow (and outdated) method
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+Standard searches
+~~~~~~~~~~~~~~~~~
+These searches calculate the pulse phase of each photon at each trial frequency. They
+are slower than ``--fast``, but they are the only ones that accept photon weights
+(``--weight-on``).
+
 To look for pulsations with the epoch folding around the candidate frequency
 9.9 Hz, we can run `HENefsearch` as such:
 
 ::
 
-    $ HENefsearch -f 9.85 -F 9.95 -n 64 --fit-candidates mistery_psrA_nustar_fpma_ev.h5
+    $ HENefsearch -f 9.85 -F 9.95 -n 64 --fit-candidates 002A_nustar_fpma_ev.h5
 
 where the options `-f` and `-F` give the minimum and maximum frequencies to
 search, `-n` the number of bins in the pulsed profile and with `--fit-candidates`
 we specify to not limit the search to the epoch folding, but also look for
 peaks and fit them to find their centroids.
 
-The output of the search is in a file ending with `_EF.h5`, while
+The output of the search is in a file ending with `_EF_9.85-9.95Hz.h5`, while
 the best-fit model is recorded in pickle files
 
 ::
 
     $ ls
-        002A.evt 002A_ev.h5 002A_EF.h5 002A_EF__mod0__.p
+    002A.evt                               002A_nustar_fpma_EF_9.85-9.95Hz__mod0__.p
+    002A_nustar_fpma_EF_9.85-9.95Hz.h5     002A_nustar_fpma_ev.h5
 
 To use the Z search, we can use the `HENzsearch` script with very similar options:
 
 ::
 
-    $ HENzsearch -f 9.85 -F 9.95 -N 2 --fit-candidates
+    $ HENzsearch -f 9.85 -F 9.95 -N 2 --fit-candidates 002A_nustar_fpma_ev.h5
 
 where the `-N` option specifies the number of harmonics to use for the search.
 
@@ -148,13 +153,14 @@ The output of the search and the fit is recorded in similar files as Epoch foldi
 ::
 
     $ ls
-        002A.evt 002A_ev.h5 002A_Z2n.h5 002A_Z2n__mod0__.p
+    002A.evt                               002A_nustar_fpma_Z22_9.85-9.95Hz__mod0__.p
+    002A_nustar_fpma_Z22_9.85-9.95Hz.h5    002A_nustar_fpma_ev.h5
 
 We can plot the results of this search with `HENplot`, as such:
 
 ::
 
-    $ HENplot 002A_Z2n.h5
+    $ HENplot 002A_nustar_fpma_Z22_9.85-9.95Hz.h5
 
 |zn_search.png|
 

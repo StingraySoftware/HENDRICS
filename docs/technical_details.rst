@@ -224,7 +224,7 @@ keeps the candidates with ``p_ntrial_adj`` below the false alarm probability.
 With a known ephemeris it asks for the threshold of a single trial, and keeps the
 candidates by their corrected probability.
 
-``--pad_to_double`` was not simulated: its significances are only approximate.
+``--pad-to-double`` was not simulated: its significances are only approximate.
 
 Interbinning
 ~~~~~~~~~~~~
