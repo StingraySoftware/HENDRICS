@@ -24,7 +24,7 @@ def find_commands(text):
     """Find the commands, in code blocks or in the text, and the options they use."""
     # Commands on more than one line
     text = re.sub(r"\\\n\s*", " ", text)
-    for command, arguments in re.findall(r"(?:[$!] |`)(HEN(?!DRICS)\w+)([^`\n]*)", text):
+    for command, arguments in re.findall(r"(?:\$ |!|`)(HEN(?!DRICS)\w+)([^`\n]*)", text):
         yield command, re.findall(r"(?<!\S)--?[A-Za-z][\w-]*", arguments)
 
 
@@ -55,5 +55,11 @@ def test_all_commands_are_in_the_reference():
 
 def test_wrong_options_are_found():
     """The search above also works for commands on more than one line."""
-    text = "::\n\n    $ HENplot a.h5 \\\n        --bad -b 3\n\nUse ``HENfold -n 32``."
-    assert list(find_commands(text)) == [("HENplot", ["--bad", "-b"]), ("HENfold", ["-n"])]
+    text = (
+        "::\n\n    $ HENplot a.h5 \\\n        --bad -b 3\n\nUse ``HENfold -n 32``.\n\n!HENfold -f 1"
+    )
+    assert list(find_commands(text)) == [
+        ("HENplot", ["--bad", "-b"]),
+        ("HENfold", ["-n"]),
+        ("HENfold", ["-f"]),
+    ]

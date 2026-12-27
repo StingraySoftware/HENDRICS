@@ -70,8 +70,18 @@ with (Path(__file__).parents[1] / "pyproject.toml").open("rb") as f:
 exclude_patterns.append("_templates")
 exclude_patterns.append("changes")
 
-# To read pages in Markdown
-extensions += ["myst_parser"]
+# To read pages and notebooks in Markdown. The notebooks run again when their code changes.
+# To run them all, e.g. after changing HENDRICS, delete ``docs/_build``
+extensions += ["myst_nb"]
+myst_enable_extensions = ["dollarmath"]
+nb_execution_mode = "cache"
+nb_execution_in_temp = True
+nb_execution_raise_on_error = True
+nb_execution_timeout = 300
+# Do not show the warnings of the commands
+nb_output_stderr = "remove"
+# Sphinx does not understand the colors of commands that continue on the next line
+suppress_warnings = ["misc.highlighting_failure"]
 
 # This is added to the end of RST files - a good place to put substitutions to
 # be used globally.
@@ -227,5 +237,7 @@ github_issues_url = pyproject["project"]["urls"]["repository"] + "/issues/"
 # Regenerate the command line reference
 sys.path.insert(0, str(Path(__file__).parent))
 from cli_help import write_command_line_reference  # noqa: E402
+from notebook_setup import prepare_notebooks  # noqa: E402
 
 write_command_line_reference()
+prepare_notebooks()
