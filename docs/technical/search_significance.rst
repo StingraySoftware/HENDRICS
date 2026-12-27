@@ -69,8 +69,30 @@ makes the significances conservative.
     frequency derivative). Right: ``HENaccelsearch``, per frequency bin per z
     row, with the tabulated values as black ticks.
 
+.. _fast-folding-search:
+
 The fast folding search (``HENzsearch --fast``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A normal search calculates the phase of each photon again for each trial frequency and
+derivative. The fast one does it only once in a while. It cuts the observation in many short
+parts, and it calculates a pulse profile for each of them. If the frequency changes a bit, the
+profile inside each part stays almost the same, but the profiles move with respect to each
+other: a different frequency gives a shift that increases linearly with time, and a different
+derivative gives a quadratic shift. So, to try new values, it is enough to shift the profiles
+and add them together:
+
+.. figure:: ../images/fast_zsearch.jpeg
+    :width: 60%
+
+    Each row is the pulse profile of a part of the observation. With the right shifts
+    the pulses are aligned, and the total profile, at the top, has a higher peak.
+
+This only works if the trial values are close to the initial ones. If not, the pulse also
+moves inside each part, and we lose signal. HENDRICS decides automatically when to calculate the
+profiles again, and which derivatives to try. You can move the center of the derivatives with
+``--mean-fdot``. With a larger ``--npfact`` (the default is 2), each calculation of the
+profiles is used for more frequencies and derivatives, farther from the initial ones.
 
 The naive number of trials is the number of grid points divided by
 ``--oversample`` for each searched axis. The resolution elements are
@@ -269,6 +291,8 @@ interbinning, that the resulting probabilities are uniformly distributed for
     Stretch of the noise distribution of the in-between bins as a function of
     z. ``HENaccelsearch`` uses integer z values with the default ``--delta-z``.
 
+.. _targeted-search-significance:
+
 Targeted searches
 -----------------
 
@@ -279,7 +303,9 @@ distance. The charge of a candidate, ``ntrial_eff``, is the calibrated number
 of trials of the blind search times the fraction of the grid that is at least as
 close to the prediction, with a floor ``ntrial_min`` covering the uncertainty
 region of the ephemeris (three standard deviations), and never more than the
-blind search. Its probability is ``p_value``.
+blind search. Its probability is ``p_value``. This is possible because the order of the
+cells is decided in advance: "I would accept a peak in any of the first :math:`k` cells" is a
+test with :math:`k` trials, whatever the data are.
 
 Only the frequency enters that distance. An ephemeris predicts a *secular*
 fdot, the average over the years since its reference epoch; the fdot measured
