@@ -221,6 +221,7 @@ XSpec was made for energy spectra, so it calls "energy" what is a frequency here
 ## What next?
 
 - {ref}`data-exploration-tutorial`: choose the good data and the energies;
+- {ref}`power-spectra-tutorial`: dead time, normalizations, models, and lags between energies;
 - {ref}`pulsation-searches-tutorial`: find a pulsation and measure its frequency;
 - {ref}`commands`: all the commands;
 - if you have more than one file, many commands accept all of them together, and `--nproc 4`

@@ -7,6 +7,7 @@ If you have never used HENDRICS, start from :ref:`quicklook-tutorial`.
    :maxdepth: 1
 
    data_exploration
+   power_spectra
    pulsars
    targeted_searches
    simulation

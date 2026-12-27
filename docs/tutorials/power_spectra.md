@@ -1,0 +1,240 @@
+---
+jupytext:
+  text_representation:
+    extension: .md
+    format_name: myst
+kernelspec:
+  display_name: Python 3
+  language: python
+  name: python3
+---
+
+(power-spectra-tutorial)=
+# Power spectra and time lags
+
+{ref}`quicklook-tutorial` shows the shortest way to a frequency spectrum. Here we look at the choices
+behind it: the normalization, how to deal with dead time, how to average, how to fit a model. Then we
+measure if the photons of high energy arrive later than the others.
+
+To follow this page on your computer, download {download}`simulate_observation.py`, or the whole page
+as a {nb-download}`notebook <power_spectra.ipynb>`.
+
+```{code-cell} ipython3
+!python simulate_observation.py
+!HENreadevents 002A.evt 002B.evt
+```
+
+## The normalization
+
+With `-k PDS,CPDS`, `HENfspec` calculates the power spectrum of each file, and the cross spectrum of the
+two (PDS stands for power density spectrum, CPDS for cross power density spectrum). The option
+`--norm` chooses the units:
+
+- `leahy` (the default): the noise of the photons has an average power of 2. It is the best choice
+  to understand if a signal is real;
+- `frac`: the area below the spectrum is the square of the *fractional r.m.s. amplitude*, that says how
+  much the source changes compared to its average brightness. For example, 0.2 means 20%. It is the
+  best choice to compare different observations and different sources. `rms` is another name for it;
+- `abs`: as above, but in photons per second instead of a fraction of the average.
+
+```{code-cell} ipython3
+!HENfspec 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -b -8 -f 128 -k PDS,CPDS --norm leahy -o 002
+!ls *pds.h5
+```
+
+There are three files: the power spectra of the detectors A and B, and the cross spectrum.
+
+## Dead time, and the cospectrum
+
+Let us average the nearby frequencies, and plot the power spectrum together with the real part of the
+cross spectrum, called **cospectrum**:
+
+```{code-cell} ipython3
+!HENrebin 002A_nustar_fpma_0d00390625_128_leahy_pds.h5 002_cpds.h5 -r 0.05
+```
+
+```{code-cell} ipython3
+import matplotlib.pyplot as plt
+from hendrics.io import load_pds
+
+power = load_pds("002A_nustar_fpma_0d00390625_128_leahy_pds_rebin0.05.h5")
+cross = load_pds("002_cpds_rebin0.05.h5")
+
+plt.figure(figsize=(6, 3.5))
+plt.semilogx(power.freq, power.power, drawstyle="steps-mid", label="Power spectrum")
+plt.semilogx(cross.freq, cross.power.real, drawstyle="steps-mid", label="Cospectrum")
+plt.axhline(2, color="k", linestyle="--")
+plt.axhline(0, color="k", linestyle=":")
+plt.xlabel("Frequency (Hz)")
+plt.ylabel("Power (Leahy)")
+plt.legend();
+```
+
+At high frequencies the source is not variable, and the power spectrum should be 2 (dashed line).
+It is lower, and it changes with frequency, because of dead time (see {ref}`data-simulation-tutorial`).
+The noise in the two detectors is independent, so in the cospectrum it averages to 0 (dotted line),
+with or without dead time. The variability of the source is the same in both, so it remains.
+
+So, with NuSTAR and with other satellites with two or more identical detectors:
+
+- use the cospectrum to measure the shape and the amount of the variability;
+- remember that dead time also makes the variability *weaker*, in both types of spectrum. The effect is
+  larger when the source is brighter. [Bachetti et al.
+  (2015)](https://ui.adsabs.harvard.edu/abs/2015ApJ...800..109B/abstract) show how to correct it.
+
+## How to average
+
+There are two ways to reduce the noise of a spectrum:
+
+- **more segments**. If you choose shorter segments with `-f`, there are more of them to average. But the
+  lowest frequency is 1 / (length of the segment), so you lose the slow changes;
+- **wider frequency bins**, with `HENrebin`. If the option `-r` is an integer, e.g. `-r 4`, it joins 4 bins
+  at a time. If it is not, e.g. `-r 0.05`, each bin is 5% wider than the previous one. This is
+  usually better for plots with logarithmic axes. But a narrow peak at high frequency, such as a
+  pulsation, can disappear.
+
+## Fit a model
+
+In this spectrum there is a broad noise at low frequencies, and a **quasi-periodic oscillation**
+(QPO), the peak at about 3 Hz. To measure them, we describe each with a Lorentzian curve, plus a
+constant for the noise of the photons. The model is a small Python file, that uses the models of
+[Astropy](https://docs.astropy.org/en/stable/modeling/). The numbers are the starting values of the
+parameters: they do not need to be precise, but the fit works better if they are not too far.
+
+```{code-cell} ipython3
+%%writefile qpo_model.py
+from astropy.modeling.models import Const1D, Lorentz1D
+
+broad_noise = Lorentz1D(amplitude=5, x_0=0, fwhm=1)
+qpo = Lorentz1D(amplitude=2, x_0=3, fwhm=0.3)
+photon_noise = Const1D(amplitude=1.7)
+model = broad_noise + qpo + photon_noise
+```
+
+`x_0` is the frequency at the center of the peak, and `fwhm` is its width at half of the height. At the
+moment, `HENmodel` only works if all the parameters are free to change.
+
+We only use the frequencies below 9 Hz, where the effect of dead time is almost constant:
+
+```{code-cell} ipython3
+from IPython.display import Image
+
+!HENmodel 002A_nustar_fpma_0d00390625_128_leahy_pds_rebin0.05.h5 -m qpo_model.py --frequency-interval 0 9
+!HENplot 002A_nustar_fpma_0d00390625_128_leahy_pds_rebin0.05_fit.h5 --xlog --ylog --figname fit.png
+Image("fit.png")
+```
+
+The black line is the best model. The dashed line shows how high a bin should be to be a detection, if
+the noise was 2 at all frequencies. The parameters of the model are in the file that ends with
+`_bestfit.p`:
+
+```{code-cell} ipython3
+from hendrics.io import load_model
+
+best_model = load_model("002A_nustar_fpma_0d00390625_128_leahy_pds_rebin0.05_bestfit.p")[0]
+for name, value in zip(best_model.param_names, best_model.parameters):
+    print(f"{name:12} {value:.3f}")
+```
+
+The numbers at the end of the names count the components: 0 is the broad noise, 1 is the QPO, 2 is
+the constant. In the simulation, the QPO has a frequency of 3 Hz and a width of 0.3 Hz.
+
+`HENmodel` assumes that the values are distributed as in a power spectrum. This is not true for a
+cospectrum: to fit it, use XSpec, as explained in {ref}`quicklook-tutorial`.
+
+## Time lags between energies
+
+Do the changes of the source reach us at the same time at all energies? To know it, we calculate the
+cross spectrum between two energy bands. We take the high energies from one detector and the low
+energies from the other: in the same detector, the photons of a band can hide those of the other
+because of dead time, and create false lags.
+
+```{code-cell} ipython3
+!HENlcurve 002A_nustar_fpma_ev.h5 -b -6 -e 8 20 -o hard_lc.h5
+!HENlcurve 002B_nustar_fpmb_ev.h5 -b -6 -e 3 5 -o soft_lc.h5
+!HENfspec hard_lc.h5 soft_lc.h5 -k CPDS -f 100 --norm frac -o lag
+!HENrebin lag_cpds.h5 -r 0.3
+!HENlags lag_cpds_rebin0.3.h5
+```
+
+```{code-cell} ipython3
+import numpy as np
+
+frequency, lag, lag_error = np.genfromtxt("lag_cpds_rebin0.3_lags.qdp", skip_header=1).T
+good = (frequency > 0.2) & (frequency < 5)
+
+plt.figure(figsize=(6, 3.5))
+plt.errorbar(frequency[good], lag[good], yerr=lag_error[good], fmt="o")
+plt.axhline(0, color="k", linestyle=":")
+plt.xscale("log")
+plt.xlabel("Frequency (Hz)")
+plt.ylabel("Lag (s)");
+```
+
+A **positive** lag means that the *first* file is late: here, the photons with higher energy arrive about
+0.05 s after the others. We only plot the frequencies where the source is variable. At the others there is
+only noise, and the errors are very large.
+
+## Many files, and long observations
+
+If the observations are more than one, calculate a spectrum for each, and then average them with
+`HENsumfspec`. Here we cut our observation in two parts, as an example:
+
+```{code-cell} ipython3
+!HENsplitevents 002A_nustar_fpma_ev.h5 -l 4000
+!HENfspec 002A_nustar_fpma_0.h5 002A_nustar_fpma_1.h5 -b -8 -f 128 -k PDS
+!HENsumfspec 002A_nustar_fpma_0_*_pds.h5 002A_nustar_fpma_1_*_pds.h5 -o total_pds.h5
+```
+
+If a single observation is very long, or if you need very short bins, `HENparfspec` uses many
+processors at the same time, and it only loads a few photons at a time in the memory. It reads the original
+event file, not the one made by `HENreadevents`:
+
+```{code-cell} ipython3
+!HENparfspec 002A.evt -b -8 -f 128 --method multiprocessing --nproc 2 -o parallel_pds.h5
+```
+
+```{code-cell} ipython3
+:tags: [remove-cell]
+
+# Compare the results with the true values (this cell is not shown in the documentation)
+import simulate_observation as truth
+
+power = load_pds("002A_nustar_fpma_0d00390625_128_leahy_pds.h5")
+cross = load_pds("002_cpds.h5")
+high = power.freq > 20
+# With dead time, the noise is lower than 2 in the power spectrum, and 0 in the cospectrum
+assert 1.5 < power.power[high].mean() < 1.8
+cospectrum = cross.power.real[high]
+assert abs(cospectrum.mean()) < 4 * cospectrum.std() / np.sqrt(cospectrum.size)
+
+fit = dict(zip(best_model.param_names, best_model.parameters))
+assert abs(fit["x_0_1"] - truth.QPO[0]) < 0.1
+assert abs(fit["fwhm_1"] - truth.QPO[1]) < 0.15
+assert abs(fit["fwhm_0"] - truth.BROAD_NOISE[1]) < 0.3
+
+
+def average_delay(e_min, e_max):
+    """Average delay between two energies. The photons are distributed as E^-2."""
+    energy = 1 / np.linspace(1 / e_max, 1 / e_min, 10001)
+    return truth.LAG * np.log10(energy / 3).mean()
+
+
+true_lag = average_delay(8, 20) - average_delay(3, 5)
+weight = 1 / lag_error[good] ** 2
+mean_lag = np.sum(lag[good] * weight) / weight.sum()
+assert abs(mean_lag - true_lag) < 4 / np.sqrt(weight.sum())
+assert mean_lag > 5 / np.sqrt(weight.sum())
+
+total = load_pds("total_pds.h5")
+parallel = load_pds("parallel_pds.h5")
+assert total.m == 48  # 25 segments of 128 s in the first part, 23 in the second
+assert parallel.m == power.m
+# Small differences: one uses the mean count rate of each segment, the other of all of them
+assert np.allclose(parallel.power, power.power, rtol=0.02)
+```
+
+## What next?
+
+- {ref}`pulsation-searches-tutorial`: look for pulsations;
+- {ref}`commands`: all the commands.
