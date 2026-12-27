@@ -8,6 +8,7 @@ If you have never used HENDRICS, start from :ref:`quicklook-tutorial`.
 
    data_exploration
    power_spectra
+   variability_energy
    pulsars
    targeted_searches
    simulation

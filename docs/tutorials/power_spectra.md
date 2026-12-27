@@ -175,6 +175,8 @@ A **positive** lag means that the *first* file is late: here, the photons with h
 0.05 s after the others. We only plot the frequencies where the source is variable. At the others there is
 only noise, and the errors are very large.
 
+To see how the lag changes with energy, see {ref}`variability-energy-tutorial`.
+
 ## Many files, and long observations
 
 If the observations are more than one, calculate a spectrum for each, and then average them with
@@ -236,5 +238,6 @@ assert np.allclose(parallel.power, power.power, rtol=0.02)
 
 ## What next?
 
+- {ref}`variability-energy-tutorial`: how the variability changes with energy and time;
 - {ref}`pulsation-searches-tutorial`: look for pulsations;
 - {ref}`commands`: all the commands.

@@ -1327,7 +1327,7 @@ HENvarenergy
                             other (useful in NuSTAR and multiple-detector
                             missions)
       --lag                 Calculate lag-energy
-      --count               Calculate lag-energy
+      --count               Calculate the energy spectrum in counts
       --label LABEL         Additional label to be added to file names
       --norm NORM           When relevant, the normalization of the spectrum. One
                             of ['abs', 'frac', 'rms', 'leahy', 'none']
