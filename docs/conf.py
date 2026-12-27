@@ -24,14 +24,10 @@
 # Thus, any C-extensions that are needed to build the documentation will *not*
 # be accessible, and the documentation will not build correctly.
 
-import contextlib
 import datetime
-import io
-import os
 import sys
 import warnings
 from importlib import import_module
-from unittest import mock
 
 from docutils import nodes
 from docutils.parsers.rst import roles
@@ -228,28 +224,8 @@ github_issues_url = pyproject["project"]["urls"]["repository"] + "/issues/"
 #     target = target.strip()
 #     nitpick_ignore.append((dtype, six.u(target)))
 
-# Regenerate the command line reference. The functions behind the scripts are called
-# here, instead of the scripts, so that the text always comes from the version of
-# HENDRICS that is being documented.
-def get_help(command, function):
-    """Get the help text of a command line script."""
-    module_name, function_name = function.split(":")
-    main = getattr(import_module(module_name), function_name)
-    output = io.StringIO()
-    with (
-        mock.patch.object(sys, "argv", [command, "--help"]),
-        mock.patch.dict(os.environ, {"COLUMNS": "80"}),
-        contextlib.redirect_stdout(output),
-        contextlib.suppress(SystemExit),
-    ):
-        main()
-    return output.getvalue()
+# Regenerate the command line reference
+sys.path.insert(0, str(Path(__file__).parent))
+from cli_help import write_command_line_reference  # noqa: E402
 
-
-cli_file = Path(__file__).parent / "scripts" / "cli.rst"
-cli_text = ["Command line interface", "======================", ""]
-for command, function in sorted(pyproject["project"]["scripts"].items()):
-    cli_text += [command, "-" * len(command), "", "::", ""]
-    cli_text += [f"    {line}".rstrip() for line in get_help(command, function).splitlines()]
-    cli_text += ["", ""]
-cli_file.write_text("\n".join(cli_text))
+write_command_line_reference()

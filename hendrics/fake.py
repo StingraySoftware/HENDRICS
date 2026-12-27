@@ -563,7 +563,7 @@ def main_scramble(args=None):
         "--frequency",
         type=float,
         default=1,
-        help="Pulsed fraction of simulated pulsations",
+        help="Frequency of simulated pulsations",
     )
     parser.add_argument(
         "--seed",

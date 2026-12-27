@@ -53,7 +53,7 @@ of them, with bins of 2\ :sup:`-8` s and photons between 3 and 30 keV, calculate
 spectrum of the two light curves, average it in wider and wider frequency bins, and plot
 the result.
 
-:ref:`quicklook-tutorial` explains each step, and :doc:`scripts/cli` lists all the commands.
+:ref:`quicklook-tutorial` explains each step, and :ref:`commands` lists all of them.
 
 The spectra only use data inside the GTIs. When a satellite goes behind the Earth, for
 example, the gap in the data does not enter the calculation and leaves no spurious signal in
@@ -82,7 +82,7 @@ Commands
 .. toctree::
    :maxdepth: 1
 
-   scripts/cli
+   commands
 
 How it works
 ------------

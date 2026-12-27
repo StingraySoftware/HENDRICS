@@ -1,5 +1,9 @@
-Command line interface
+Command line reference
 ======================
+
+This is what each command prints with the ``--help`` option.
+
+.. _HEN2xspec:
 
 HEN2xspec
 ---------
@@ -22,6 +26,8 @@ HEN2xspec
                            ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug              set DEBUG logging level
 
+
+.. _HENaccelsearch:
 
 HENaccelsearch
 --------------
@@ -118,6 +124,8 @@ HENaccelsearch
       --debug               set DEBUG logging level
 
 
+.. _HENbaseline:
+
 HENbaseline
 -----------
 
@@ -147,6 +155,8 @@ HENbaseline
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENbinary:
 
 HENbinary
 ---------
@@ -180,6 +190,8 @@ HENbinary
       --debug               set DEBUG logging level
 
 
+.. _HENcalibrate:
+
 HENcalibrate
 ------------
 
@@ -209,6 +221,8 @@ HENcalibrate
                            ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug              set DEBUG logging level
 
+
+.. _HENcolors:
 
 HENcolors
 ---------
@@ -240,6 +254,8 @@ HENcolors
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENcreategti:
 
 HENcreategti
 ------------
@@ -278,6 +294,8 @@ HENcreategti
       --debug               set DEBUG logging level
 
 
+.. _HENdeorbit:
+
 HENdeorbit
 ----------
 
@@ -300,6 +318,8 @@ HENdeorbit
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENefsearch:
 
 HENefsearch
 -----------
@@ -445,6 +465,8 @@ HENefsearch
       --debug               set DEBUG logging level
 
 
+.. _HENexcvar:
+
 HENexcvar
 ---------
 
@@ -475,6 +497,8 @@ HENexcvar
       --debug               set DEBUG logging level
 
 
+.. _HENexposure:
+
 HENexposure
 -----------
 
@@ -498,6 +522,8 @@ HENexposure
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENfake:
 
 HENfake
 -------
@@ -538,6 +564,8 @@ HENfake
       --debug               set DEBUG logging level
 
 
+.. _HENfiltevents:
+
 HENfiltevents
 -------------
 
@@ -563,6 +591,8 @@ HENfiltevents
       --debug              set DEBUG logging level
       --test               Only used for tests
 
+
+.. _HENfold:
 
 HENfold
 -------
@@ -616,6 +646,8 @@ HENfold
       --debug               set DEBUG logging level
       --test                Only used for tests
 
+
+.. _HENfspec:
 
 HENfspec
 --------
@@ -680,6 +712,8 @@ HENfspec
       --debug               set DEBUG logging level
 
 
+.. _HENjoinevents:
+
 HENjoinevents
 -------------
 
@@ -697,6 +731,8 @@ HENjoinevents
       -o, --output OUTPUT  Name of output file
       --ignore-instr       Ignore instrument names in channels
 
+
+.. _HENlags:
 
 HENlags
 -------
@@ -716,6 +752,8 @@ HENlags
                            ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug              set DEBUG logging level
 
+
+.. _HENlcurve:
 
 HENlcurve
 ---------
@@ -771,6 +809,8 @@ HENlcurve
       --nproc NPROC         Number of processors to use
 
 
+.. _HENmodel:
+
 HENmodel
 --------
 
@@ -803,6 +843,8 @@ HENmodel
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENparfspec:
 
 HENparfspec
 -----------
@@ -844,6 +886,8 @@ HENparfspec
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENphaseogram:
 
 HENphaseogram
 -------------
@@ -905,6 +949,8 @@ HENphaseogram
       --debug               set DEBUG logging level
 
 
+.. _HENphasetag:
+
 HENphasetag
 -----------
 
@@ -935,6 +981,8 @@ HENphasetag
                             pulse phase
       --pepoch PEPOCH       Reference time for timing solution
 
+
+.. _HENplot:
 
 HENplot
 -------
@@ -973,6 +1021,8 @@ HENplot
                             (only relevant for light curves)
       --axes AXES AXES      Plot two variables contained in the file
 
+
+.. _HENpowercolors:
 
 HENpowercolors
 --------------
@@ -1014,6 +1064,8 @@ HENpowercolors
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENreadevents:
 
 HENreadevents
 -------------
@@ -1073,6 +1125,8 @@ HENreadevents
       --nproc NPROC         Number of processors to use
 
 
+.. _HENreadfile:
+
 HENreadfile
 -----------
 
@@ -1089,6 +1143,8 @@ HENreadfile
       -h, --help      show this help message and exit
       --print-header  Print the full FITS header if present in the meta data.
 
+
+.. _HENrebin:
 
 HENrebin
 --------
@@ -1114,6 +1170,8 @@ HENrebin
                            ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug              set DEBUG logging level
 
+
+.. _HENscramble:
 
 HENscramble
 -----------
@@ -1145,7 +1203,7 @@ HENscramble
       --pulsed-fraction PULSED_FRACTION
                             Pulsed fraction of simulated pulsations
       -f, --frequency FREQUENCY
-                            Pulsed fraction of simulated pulsations
+                            Frequency of simulated pulsations
       --seed SEED           Random seed for reproducibility.
       --outfile OUTFILE     Output file name
       -p, --deorbit-par DEORBIT_PAR
@@ -1157,6 +1215,8 @@ HENscramble
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENscrunchlc:
 
 HENscrunchlc
 ------------
@@ -1178,6 +1238,8 @@ HENscrunchlc
                            ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug              use DEBUG logging level
 
+
+.. _HENsplitevents:
 
 HENsplitevents
 --------------
@@ -1204,6 +1266,8 @@ HENsplitevents
                             Split at this MJD
 
 
+.. _HENsumfspec:
+
 HENsumfspec
 -----------
 
@@ -1222,6 +1286,8 @@ HENsumfspec
                             Output file name for summed (C)PDS. Default:
                             tot_(c)pds.h5
 
+
+.. _HENvarenergy:
 
 HENvarenergy
 ------------
@@ -1274,6 +1340,8 @@ HENvarenergy
       --debug               set DEBUG logging level
 
 
+.. _HENz2vspf:
+
 HENz2vspf
 ---------
 
@@ -1308,6 +1376,8 @@ HENz2vspf
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
 
+
+.. _HENzsearch:
 
 HENzsearch
 ----------
