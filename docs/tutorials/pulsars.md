@@ -166,7 +166,10 @@ Image("002.png")
 ```
 
 The panel at the top right shows the **pulsed fraction**, the difference between the maximum and the minimum of
-the profile divided by their sum, at each energy. (The program gives it in percent.)
+the profile, divided by the maximum, at each energy and in percent. For a smooth pulse like this one, it is
+about twice the amplitude measured by `HENzsearch`. There are other definitions of the pulsed fraction, so
+always say which one you use. When the photons are few, the noise makes the maximum higher and the
+minimum lower, and the pulsed fraction seems larger than it is.
 
 ```{code-cell} ipython3
 :tags: [remove-cell]
@@ -193,6 +196,12 @@ assert abs(best["fdot"] - truth.PULSE_FDOT) < 3e-8
 assert 0.75 < best["pulse_amp"] / 100 / truth.PULSE_AMPLITUDE < 1.05
 assert best["p_ntrial_adj"] < 1e-20
 assert load_folding("002_Z21_9.89-9.91Hz.h5").stat.max() < 0.6 * best["power"]
+
+# (max - min) / max, for a sine with this amplitude
+amplitude = best["pulse_amp"] / 100
+expected = 100 * 2 * amplitude / (1 + amplitude)
+by_energy = Table.read("002.csv")
+assert np.all(np.abs(by_energy["pf"] - expected) < 3 * by_energy["pfe"])
 ```
 
 ## What next?
