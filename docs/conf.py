@@ -24,13 +24,14 @@
 # Thus, any C-extensions that are needed to build the documentation will *not*
 # be accessible, and the documentation will not build correctly.
 
+import contextlib
 import datetime
+import io
 import os
-import subprocess as sp
 import sys
-import sysconfig
 import warnings
 from importlib import import_module
+from unittest import mock
 
 from docutils import nodes
 from docutils.parsers.rst import roles
@@ -174,7 +175,6 @@ latex_documents = [("index", project + ".tex", project + " Documentation", autho
 man_pages = [("index", project.lower(), project + " Documentation", [author], 1)]
 
 
-extensions += ["sphinx_toolbox.collapse"]
 # -- Options for the edit_on_github extension ---------------------------------
 
 # Trust the links from these sites, even if they might have Client errors or other minor issues
@@ -224,46 +224,28 @@ github_issues_url = pyproject["project"]["urls"]["repository"] + "/issues/"
 #     target = target.strip()
 #     nitpick_ignore.append((dtype, six.u(target)))
 
-# Regenerate the command line reference from the installed scripts. This used
-# to be skipped on Read the Docs, so the site everybody reads served whatever
-# stale copy happened to be committed.
-scripts = pyproject["project"]["scripts"]
-pwarn = os.getenv("PYTHONWARNINGS")
+# Regenerate the command line reference. The functions behind the scripts are called
+# here, instead of the scripts, so that the text always comes from the version of
+# HENDRICS that is being documented.
+def get_help(command, function):
+    """Get the help text of a command line script."""
+    module_name, function_name = function.split(":")
+    main = getattr(import_module(module_name), function_name)
+    output = io.StringIO()
+    with (
+        mock.patch.object(sys, "argv", [command, "--help"]),
+        mock.patch.dict(os.environ, {"COLUMNS": "80"}),
+        contextlib.redirect_stdout(output),
+        contextlib.suppress(SystemExit),
+    ):
+        main()
+    return output.getvalue()
 
-os.environ["PYTHONWARNINGS"] = "ignore"
-cols = os.getenv("COLUMNS")
-os.environ["COLUMNS"] = "80"
 
 cli_file = Path(__file__).parent / "scripts" / "cli.rst"
-cli_file.parent.mkdir(parents=True, exist_ok=True)
-with cli_file.open("w") as fobj:
-    print("""Command line interface""", file=fobj)
-    print("""======================\n""", file=fobj)
-
-    for cl in sorted(scripts.keys()):
-        print(f"Writing help for {cl}")
-        # Calling the scripts by bare name would go through PATH, where a
-        # different HENDRICS installation can easily shadow this one.
-        command = os.path.join(sysconfig.get_path("scripts"), cl)
-        print(cl, file=fobj)
-        print("-" * len(cl), file=fobj)
-        print(file=fobj)
-        print("::", file=fobj)
-        print(file=fobj)
-        lines = sp.check_output([command, "--help"]).decode().split("\n")
-        for line in lines:
-            if line.strip() == "":
-                print(file=fobj)
-            else:
-                print("    " + line, file=fobj)
-        print(file=fobj)
-
-if cols is not None:
-    os.environ["COLUMNS"] = cols
-else:
-    del os.environ["COLUMNS"]
-
-if pwarn is not None:
-    os.environ["PYTHONWARNINGS"] = pwarn
-else:
-    del os.environ["PYTHONWARNINGS"]
+cli_text = ["Command line interface", "======================", ""]
+for command, function in sorted(pyproject["project"]["scripts"].items()):
+    cli_text += [command, "-" * len(command), "", "::", ""]
+    cli_text += [f"    {line}".rstrip() for line in get_help(command, function).splitlines()]
+    cli_text += ["", ""]
+cli_file.write_text("\n".join(cli_text))
