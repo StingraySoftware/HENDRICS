@@ -329,7 +329,7 @@ def _ffa(array_reshaped, bin_period, ntables, z_n_n=2):
     bins, but the algorithm's whole-bin bookkeeping makes the row respond to a
     period that is longer by about ``x**2 / bin_period`` bins. The correction
     adds that amount to the label. It is empirical: see the "fast folding
-    algorithm" section of the technical details (``docs/technical_details.rst``).
+    algorithm" section of ``docs/technical/search_significance.rst``.
     """
     frac = np.arange(ntables) / (ntables - 1)
     periods = bin_period + frac + frac**2 / bin_period

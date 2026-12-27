@@ -15,7 +15,7 @@ The fragments are collected into `CHANGELOG.rst` at release time by
 [towncrier](https://towncrier.readthedocs.io/), so nothing needs to be edited
 in `CHANGELOG.rst` by hand.
 
-See [`docs/changes/README.rst`](docs/changes/README.rst) for the available
+See [`docs/changes/README.rst`](https://github.com/StingraySoftware/HENDRICS/blob/main/docs/changes/README.rst) for the available
 entry types, naming rules and writing guidelines.
 
 ## Making a release

@@ -53,7 +53,7 @@ Since HENDRICS 8.0
 - Multiple bugfixes and features from Stingray versions up to `2.3.X <https://github.com/StingraySoftware/stingray/releases>`__
 - New build infrastructure using `pyproject.toml` (PEP 621 compliant)
 
-See full CHANGELOG for details.
+See the :ref:`changelog` for details.
 
 Preliminary notes
 -----------------
@@ -116,45 +116,45 @@ Getting started
 ---------------
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
 
    install
-   tutorials/index
+   tutorials/quicklook
 
-Command line interface
-----------------------
+Tutorials
+---------
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
+
+   tutorials/index
+
+Commands
+--------
+
+.. toctree::
+   :maxdepth: 1
 
    scripts/cli
 
-Technical details
------------------
+How it works
+------------
 
 .. toctree::
    :maxdepth: 2
 
    technical_details
 
-API documentation
------------------
+For developers
+--------------
 
 .. toctree::
    :maxdepth: 2
 
-   hendrics/modules
-
-Technical details
------------------
-
-.. toctree::
-   :maxdepth: 2
-
-   technical_details
+   developers/index
 
 Indices and tables
-==================
+------------------
 
 * :ref:`genindex`
 * :ref:`modindex`

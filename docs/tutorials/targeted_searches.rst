@@ -48,7 +48,7 @@ and extrapolating back to MJD 50000 predicts 0.7537 Hz. Passing
 HENDRICS do that arithmetic and use the result.
 
 Besides the probabilities of a blind search (``p_1trial``, ``p_ntrial`` and
-``p_ntrial_adj``, see :ref:`technical-details`), the output gains five columns:
+``p_ntrial_adj``, see :ref:`search-significance`), the output gains five columns:
 
 ``f_offset``, ``fdot_offset``
     How far the candidate landed from the extrapolated solution. Only the
@@ -199,7 +199,7 @@ includes it.
 Simulations of pure noise show that ``p_value`` alone gives false alarms 3 to 6
 times more often than nominal, and ``p_value_best`` removes most of this excess.
 The details, including a residual excess of about 1.3 times at 1% in both
-tools, are in :ref:`technical-details`.
+tools, are in :ref:`search-significance`.
 
 Caveats
 ~~~~~~~
