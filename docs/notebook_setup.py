@@ -70,9 +70,27 @@ def run_command(command):
         raise RuntimeError(f"{command} failed:\n{result.stderr}")
 
 
+def stop_if_display_fails(shell):
+    """Stop the notebook if a result cannot be shown, e.g. a figure that does not exist.
+
+    Normally, notebooks write the error in the page and continue. IPython only passes the
+    error to ``showtraceback`` in this case. In the others, the notebook already stops.
+    """
+    original = shell.showtraceback
+
+    def showtraceback(exc_tuple=None, *args, **kwargs):
+        if exc_tuple is not None:
+            raise exc_tuple[1]
+        return original(exc_tuple, *args, **kwargs)
+
+    shell.showtraceback = showtraceback
+
+
 if "get_ipython" in globals():
     # We are in a notebook, in a temporary folder
     shutil.copy(Path(os.environ["HENDRICS_TUTORIALS"]) / "simulate_observation.py", ".")
-    get_ipython().system = run_command  # noqa: F821
+    shell = get_ipython()  # noqa: F821
+    shell.system = run_command
+    stop_if_display_fails(shell)
     # Show the figures made in Python in the page (the commands save them in files instead)
-    get_ipython().run_line_magic("matplotlib", "inline")  # noqa: F821
+    shell.run_line_magic("matplotlib", "inline")
