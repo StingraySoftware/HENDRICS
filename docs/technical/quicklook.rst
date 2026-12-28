@@ -73,38 +73,32 @@ These are the values used for all missions, if you do not choose others:
      - ``false``
      - It is useful for some sources only
 
-The energies depend on the mission. These are ranges where the instruments work well:
+The light curves and the frequency spectra use all the photons in the file (``energy_band: null``). Only the hardness
+ratio needs two energy bands, and they depend on the mission. Together, they cover all the energies where the
+instrument works well:
 
 .. list-table::
    :header-rows: 1
 
    * - Mission
-     - Energy band (keV)
      - Bands of the hardness ratio (keV)
    * - NuSTAR
-     - 3--79
-     - 3--10, 10--30
+     - 3--10, 10--79
    * - NICER, XMM-Newton
-     - 0.2--12
-     - 0.5--2, 2--10
+     - 0.2--2, 2--12
    * - Swift (XRT)
-     - 0.3--10
-     - 0.5--2, 2--10
+     - 0.3--2, 2--10
    * - Chandra (ACIS)
-     - 0.5--7
      - 0.5--2, 2--7
    * - RXTE (PCA)
-     - 2--60
-     - 2--6, 6--13
+     - 2--6, 6--60
    * - IXPE
-     - 2--8
      - 2--4, 4--8
    * - Others
-     - All the photons
      - No hardness ratio
 
 **These values are only a starting point.** They know nothing about your source. For example, if the source is faint, the
-background can be brighter than it above 30 keV in NuSTAR data: use a smaller energy band.
+background can be brighter than it above 30 keV in NuSTAR data: in this case, choose an ``energy_band``.
 
 For NuSTAR, the correction for dead time is FAD, that compares the two detectors.
 

@@ -186,6 +186,16 @@ def test_written_settings_are_the_defaults(tmp_path, mission):
     assert config.read_text() == text
 
 
+def test_default_uses_all_the_photons():
+    """By default no photon is ignored, and the hardness ratio has no holes between its bands."""
+    for changes in [{}, *MISSION_DEFAULTS.values()]:
+        settings = {**DEFAULTS, **changes}
+        assert settings["energy_band"] is None
+        if settings["hardness_bands"] is not None:
+            soft, hard = settings["hardness_bands"]
+            assert soft[1] == hard[0]
+
+
 def test_all_settings_are_documented_and_valid():
     """Each setting has a comment and a check, and the default values pass the check."""
     assert list(DEFAULTS) == list(HELP) == list(CHECKS)
@@ -330,7 +340,7 @@ def test_faint_source(tmp_path):
     save_events(events, fname)
     assert main([fname, "-o", str(tmp_path / "out")]) is None
     page = read_page(tmp_path / "out")
-    assert "not enough photons. There are 50 at 3-10 keV and 10 at 10-30 keV" in page
+    assert "not enough photons. There are 50 at 3-10 keV and 10 at 10-79 keV" in page
     assert "<h2>Hardness ratio</h2>" not in page
 
 

@@ -242,8 +242,8 @@ folders, so you can send it to your colleagues.
 Image("first_look/002_fad_cpds_rebin0.03.png")
 ```
 
-This is the same cospectrum as before, with two differences: it uses all the energies of NuSTAR, from 3 to
-79 keV, and it is corrected for dead time (see {ref}`dead-time`).
+This is the same cospectrum as before, with two differences: it uses all the photons
+in the files, and it is corrected for dead time (see {ref}`dead-time`).
 
 The settings depend on the mission. They are only a starting point: a good choice for one source can be
 wrong for another. To change them, write them in a file:

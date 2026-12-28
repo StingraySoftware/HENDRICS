@@ -1,0 +1,1 @@
+``HENquicklook`` uses all the photons in the file by default, for all missions, and not only those in an energy band that depends on the mission. The two bands of the hardness ratio cover all the energies of the mission.

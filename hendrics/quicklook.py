@@ -67,20 +67,21 @@ DEFAULTS = {
     "deadtime": None,
     "dynamical_spectrum": False,
 }
-# What is different for each mission (the names are those written in the event files)
+# What is different for each mission (the names are those written in the event files).
+# No energy band here: by default we use all the photons of the file. The hardness ratio needs two
+# bands: together, they cover all the energies where the instrument works
 MISSION_DEFAULTS = {
     "nustar": {
-        "energy_band": [3.0, 79.0],
-        "hardness_bands": [[3.0, 10.0], [10.0, 30.0]],
+        "hardness_bands": [[3.0, 10.0], [10.0, 79.0]],
         "deadtime_correction": "fad",
         "deadtime": 0.0025,
     },
-    "nicer": {"energy_band": [0.2, 12.0], "hardness_bands": [[0.5, 2.0], [2.0, 10.0]]},
-    "xmm": {"energy_band": [0.2, 12.0], "hardness_bands": [[0.5, 2.0], [2.0, 10.0]]},
-    "swift": {"energy_band": [0.3, 10.0], "hardness_bands": [[0.5, 2.0], [2.0, 10.0]]},
-    "chandra": {"energy_band": [0.5, 7.0], "hardness_bands": [[0.5, 2.0], [2.0, 7.0]]},
-    "xte": {"energy_band": [2.0, 60.0], "hardness_bands": [[2.0, 6.0], [6.0, 13.0]]},
-    "ixpe": {"energy_band": [2.0, 8.0], "hardness_bands": [[2.0, 4.0], [4.0, 8.0]]},
+    "nicer": {"hardness_bands": [[0.2, 2.0], [2.0, 12.0]]},
+    "xmm": {"hardness_bands": [[0.2, 2.0], [2.0, 12.0]]},
+    "swift": {"hardness_bands": [[0.3, 2.0], [2.0, 10.0]]},
+    "chandra": {"hardness_bands": [[0.5, 2.0], [2.0, 7.0]]},
+    "xte": {"hardness_bands": [[2.0, 6.0], [6.0, 60.0]]},
+    "ixpe": {"hardness_bands": [[2.0, 4.0], [4.0, 8.0]]},
 }
 # The comments in the settings file
 HELP = {
