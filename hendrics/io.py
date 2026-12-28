@@ -706,10 +706,8 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
         save_lcs = True
 
     basename, ext = splitext_improved(fname)
+    # The folder with the auxiliary files is made only right before a file is written in it
     outdir = basename
-
-    if save_dyn or not no_auxil or save_lcs:
-        mkdir_p(outdir)
 
     fmt = get_file_format(fname)
 
@@ -729,6 +727,7 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
             outf = f"__{attr}__" + ext
             if "pds" in attr and isinstance(value, Crossspectrum):
                 outfile = os.path.join(outdir, outf)
+                mkdir_p(outdir)
                 save_pds(value, outfile, no_auxil=True)
         if hasattr(cpds, attr):
             delattr(cpds, attr)
@@ -742,6 +741,7 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
                     warnings.warn("Saving multiple light curves is not supported. Saving only one")
                 lc = lc[0]
             if isinstance(lc, Lightcurve):
+                mkdir_p(outdir)
                 save_lcurve(lc, lc_name)
                 delattr(cpds, lcattr)
 
@@ -757,6 +757,7 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
             label = attr.replace("_all", "")
             if not hasattr(c, "freq"):
                 break
+            mkdir_p(outdir)
             save_pds(
                 c,
                 os.path.join(outdir, f"__{label}__{i}__" + ext),
@@ -777,6 +778,7 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
     if hasattr(cpds, "best_fits") and cpds.best_fits is not None:
         for i, b in enumerate(cpds.best_fits):
             # Mirrors the glob in ``load_pds``; keep the two in step.
+            mkdir_p(outdir)
             save_model(b, os.path.join(outdir, basename + f"__mod{i}__.p"))
         del cpds.best_fits
 
