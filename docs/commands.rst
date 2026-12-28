@@ -68,6 +68,8 @@ Frequency spectra
      - Calculate the time lags and the coherence from a cross spectrum
    * - :ref:`HENmodel`
      - Fit a spectrum with a model
+   * - :ref:`HENrms`
+     - Measure the amplitude of the variability between two frequencies, or its upper limit
    * - :ref:`HENpowercolors`
      - Calculate the power colors, that describe the shape of a power spectrum with two numbers
 
