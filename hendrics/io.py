@@ -13,6 +13,7 @@ import shutil
 import sys
 import warnings
 from collections.abc import Iterable
+from pathlib import Path
 
 import numpy as np
 from stingray.base import StingrayObject, StingrayTimeseries
@@ -1268,7 +1269,8 @@ def save_as_qdp(arrays, errors=None, filename="out.qdp", mode="w"):
     ----------------
     mode : str
         the file access mode, to be passed to the open() function. Can be 'w'
-        or 'a'
+        (replace the file) or 'a' (add to the file). With 'a', the header is
+        only written if the file is new or empty
     """
     import numpy as np
 
@@ -1293,7 +1295,7 @@ def save_as_qdp(arrays, errors=None, filename="out.qdp", mode="w"):
             data_to_write.append(maxe)
 
     print_header = True
-    if os.path.exists(filename) and mode == "a":
+    if mode == "a" and os.path.exists(filename) and Path(filename).stat().st_size > 0:
         print_header = False
     outfile = open(filename, mode)
     if print_header:

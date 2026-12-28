@@ -1,0 +1,1 @@
+``HENplot -o FILE`` now replaces ``FILE`` if it already exists, instead of adding the new data to the old ones.

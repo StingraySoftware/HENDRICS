@@ -8,6 +8,7 @@ import sys
 import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 from stingray.gti import create_gti_mask
@@ -1612,7 +1613,7 @@ def main(args=None):
     parser.add_argument(
         "-o",
         "--outfile",
-        help="Output data file in QDP format",
+        help="Output data file in QDP format. If the file exists, it is replaced",
         default=None,
         type=str,
     )
@@ -1657,6 +1658,13 @@ def main(args=None):
         import matplotlib as mpl
 
         mpl.use("Agg")
+    if args.outfile is not None and os.path.exists(args.outfile):
+        if any(os.path.exists(f) and Path(f).samefile(args.outfile) for f in args.files):
+            parser.error(f"The output file {args.outfile} is also an input file")
+        # The functions below add the data of each input file to the output file. Empty the
+        # file now, or it would also keep the data of the previous runs
+        with open(args.outfile, "w"):
+            pass
     if args.xlin:
         args.xlog = False
     if args.ylin:
