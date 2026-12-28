@@ -111,8 +111,7 @@ photon_noise = Const1D(amplitude=1.7)
 model = broad_noise + qpo + photon_noise
 ```
 
-`x_0` is the frequency at the center of the peak, and `fwhm` is its width at half of the height. At the
-moment, `HENmodel` only works if all the parameters are free to change.
+`x_0` is the frequency at the center of the peak, and `fwhm` is its width at half of the height.
 
 We only use the frequencies below 9 Hz, where the effect of dead time is almost constant:
 

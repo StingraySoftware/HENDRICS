@@ -84,10 +84,11 @@ def main_model(args=None):
             priors = constraints["priors"]
             max_post = True
 
+        # The fit starts from the values in the model. Stingray leaves out by itself the
+        # parameters that are fixed or tied
         parest, res = fit_powerspectrum(
             spectrum_filt,
             model,
-            model.parameters,
             max_post=max_post,
             priors=priors,
             fitmethod=args.fitmethod,

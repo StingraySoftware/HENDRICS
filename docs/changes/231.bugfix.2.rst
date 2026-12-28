@@ -1,0 +1,1 @@
+``HENmodel`` now works with models that have fixed parameters.
