@@ -11,7 +11,7 @@ import warnings
 import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.ndimage import label as label_regions
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_array
 from scipy.sparse.csgraph import connected_components
 from stingray.gti import time_intervals_from_gtis
 from stingray.pulse.modeling import fit_gaussian, fit_sinc
@@ -1668,7 +1668,7 @@ def _region_above_level(image, level, row, col):
         joined = mean > level
         first = np.concatenate([p[joined & (p > 0) & (q > 0)] for p, q in ((a, b), (c, d))])
         second = np.concatenate([q[joined & (p > 0) & (q > 0)] for p, q in ((a, b), (c, d))])
-        links = coo_matrix((np.ones(first.size), (first, second)), shape=(n_labels + 1,) * 2)
+        links = coo_array((np.ones(first.size), (first, second)), shape=(n_labels + 1,) * 2)
         _, group = connected_components(links, directed=False)
         # The background (0) is never linked to anything
         labels = group[labels]
