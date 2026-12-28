@@ -10,18 +10,13 @@ interactive phaseogram is in :mod:`hendrics.phaseogram`.
 
 import argparse
 import copy
-import urllib
+import importlib.util
 import warnings
 
 import numpy as np
-from scipy import optimize
-from scipy.interpolate import interp1d
-from scipy.signal import savgol_filter
-from stingray.pulse.pulsar import fold_events, htest, pulse_phase
 from stingray.utils import assign_value_if_none, fft, fftfreq, ifft
 
 from astropy import log
-from astropy.stats import poisson_conf_interval
 
 from . import history
 from .base import hen_root, normalize_dyn_profile
@@ -35,18 +30,15 @@ except ImportError:
         return a
 
 
-try:
-    import pint.toa as toa
-
-    # import pint
-    HAS_PINT = True
-except (ImportError, urllib.error.URLError):
+if importlib.util.find_spec("pint") is None:
     warnings.warn("PINT is not installed. Some pulsar functionality will not be available")
-    HAS_PINT = False
+
 from .base import deorbit_events
 
 
 def _load_and_prepare_TOAs(mjds, errs_us=None, ephem="DE421"):
+    import pint.toa as toa
+
     errs_us = assign_value_if_none(errs_us, np.zeros_like(mjds))
 
     toalist = [None] * len(mjds)
@@ -206,6 +198,7 @@ def create_template_from_profile_harm(
     >>> assert np.allclose(template, profile, atol=0.001)
     """
     import matplotlib.pyplot as plt
+    from scipy.interpolate import interp1d
 
     nbin = profile.size
     prof = np.concatenate((profile, profile, profile))
@@ -277,6 +270,8 @@ def create_default_template(template_raw):
     ...
     >>> assert np.allclose(template.max(), profile.max(), atol=0.1)
     """
+    from stingray.pulse.pulsar import htest
+
     nbin = template_raw.size
     nharm = min(max(1, nbin // 16), htest(template_raw)[0])
     dph = 1 / nbin
@@ -286,6 +281,7 @@ def create_default_template(template_raw):
             phase, template_raw, nharm=nharm, final_nbin=nbin * 100
         )
     else:
+        from scipy.interpolate import interp1d
         from scipy.signal import savgol_filter
 
         template = savgol_filter(template_raw, 4, 2, mode="wrap")
@@ -347,6 +343,8 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     toa_err : array-like
         errorbars on TOAs, in the same units as TOAs.
     """
+    from stingray.pulse.pulsar import fold_events, pulse_phase
+
     template = kwargs.get("template")
     mjdref = kwargs.get("mjdref")
     nbin = kwargs.get("nbin", 16)
@@ -461,6 +459,8 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
         toa_errs = toa_errs * factor
 
     if mjdref is not None:
+        from .base import HAS_PINT
+
         toas = toas / 86400 + mjdref
         toa_errs = toa_errs * 1e6
         if HAS_PINT:
@@ -557,6 +557,8 @@ def fit_profile_with_sinusoids(profile, profile_err, debug=False, nperiods=1, ba
     chisq : float
         the best chi^2
     """
+    from scipy import optimize
+
     x = np.arange(0, len(profile) * nperiods, nperiods) / float(len(profile))
     guess_pars = [
         max(profile) - np.mean(profile),
@@ -647,6 +649,10 @@ def run_folding(
 ):
     import matplotlib.pyplot as plt
     from matplotlib.gridspec import GridSpec
+    from scipy.signal import savgol_filter
+    from stingray.pulse.pulsar import pulse_phase
+
+    from astropy.stats import poisson_conf_interval
 
     file_label = ""
     ev = load_events(file)

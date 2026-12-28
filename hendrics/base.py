@@ -5,21 +5,20 @@ from __future__ import annotations
 
 import atexit
 import copy
+import functools
+import importlib.util
 import os
 import shutil
 import sys
 import tempfile
-import urllib
+import urllib.error
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
-from scipy.interpolate import interp1d
-from scipy.ndimage import gaussian_filter
 from stingray.gti import get_total_gti_length as gti_len
 from stingray.io import mkdir_p
-from stingray.pulse.pulsar import load_and_prepare_TOAs
 from stingray.stats import (
     fold_detection_level,
     fold_profile_probability,
@@ -44,27 +43,11 @@ from stingray.utils import (
 from stingray.utils import histogram as stingray_histogram
 from stingray.utils import histogram2d as stingray_histogram2d
 from stingray.utils import order_list_of_arrays as _order_list_of_arrays
+from tqdm import tqdm as show_progress
 
 from astropy import log
 from astropy.io.registry import identify_format
 from astropy.table import Table
-
-try:
-    from pint.models import get_model
-
-    HAS_PINT = True
-except (ImportError, urllib.error.URLError):
-    HAS_PINT = False
-    get_model = None
-
-try:
-    from skimage.feature import peak_local_max
-
-    HAS_SKIMAGE = True
-except ImportError:
-    HAS_SKIMAGE = False
-
-from tqdm import tqdm as show_progress
 
 from . import (
     HAS_NUMBA,
@@ -151,6 +134,31 @@ __all__ = [
     "z2_n_probability",
 ]
 
+
+@functools.cache
+def _pint_get_model():
+    """Get the ``get_model`` function of PINT, or None if PINT cannot be imported.
+
+    PINT is slow to import, and few commands need it: import it only at the
+    first use.
+    """
+    try:
+        from pint.models import get_model
+    except (ImportError, urllib.error.URLError):
+        return None
+    return get_model
+
+
+def __getattr__(name):
+    """Import PINT when some code asks for ``HAS_PINT`` or ``get_model``, not before."""
+    if name == "get_model":
+        return _pint_get_model()
+    if name == "HAS_PINT":
+        return _pint_get_model() is not None
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+HAS_SKIMAGE = importlib.util.find_spec("skimage") is not None
 
 HENDRICS_STAR_VALUE = "**" if os.name != "nt" else "XX"
 
@@ -387,13 +395,17 @@ def simple_orbit_fun_from_parfile(
     correction_mjd : function
         Function that accepts times in MJDs and returns the deorbited times.
     """
-    from astropy import units
-
-    if not HAS_PINT:
+    get_model = _pint_get_model()
+    if get_model is None:
         raise ImportError(
             "You need the optional dependency PINT to use this "
             "functionality: github.com/nanograv/pint"
         )
+
+    from scipy.interpolate import interp1d
+    from stingray.pulse.pulsar import load_and_prepare_TOAs
+
+    from astropy import units
 
     mjds = np.linspace(mjdstart, mjdstop, ntimes)
     toalist = load_and_prepare_TOAs(mjds, ephem=ephem)
@@ -432,7 +444,8 @@ def deorbit_events(events, parameter_file=None, invert=False, ephem=None):
     if events.mjdref < 33282.0:
         raise ValueError("MJDREF is very low (<01-01-1950), this is unsupported.")
 
-    if not HAS_PINT:
+    get_model = _pint_get_model()
+    if get_model is None:
         raise ImportError(
             "You need the optional dependency PINT to use this "
             "functionality: github.com/nanograv/pint"
@@ -911,6 +924,8 @@ def find_peaks_in_image(image, n=5, rough=False, **kwargs):
         best_cands = np.asarray(best_cands)[np.argsort(__best_stats)][::-1]
         return best_cands
 
+    from skimage.feature import peak_local_max
+
     # By default, ``skimage`` ignores the peaks on the edge of the image. But the best
     # candidate of a search can be there
     kwargs.setdefault("exclude_border", False)
@@ -979,6 +994,8 @@ def normalize_dyn_profile(dynprof, norm):
         norm = ""
 
     if norm.endswith("_smooth"):
+        from scipy.ndimage import gaussian_filter
+
         dynprof = gaussian_filter(dynprof, 1, mode=("constant", "wrap"))
         norm = norm.replace("_smooth", "")
 

@@ -5,20 +5,12 @@ from __future__ import annotations
 
 import argparse
 import copy
+import importlib.util
 import os
 import warnings
 
 import numpy as np
-from scipy.ndimage import gaussian_filter
-from scipy.ndimage import label as label_regions
-from scipy.sparse import coo_array
-from scipy.sparse.csgraph import connected_components
 from stingray.gti import time_intervals_from_gtis
-from stingray.pulse.modeling import fit_gaussian, fit_sinc
-from stingray.pulse.search import (
-    epoch_folding_search,
-    z_n_search,
-)
 from stingray.stats import (
     a_from_ssig,
     pds_probability,
@@ -77,20 +69,23 @@ from .known_ephemeris import (
     uncertainty_ntrial,
 )
 
-try:
-    import matplotlib.pyplot as plt
-
-    HAS_MPL = True
-except ImportError:
-    HAS_MPL = False
+HAS_MPL = importlib.util.find_spec("matplotlib") is not None
+HAS_IMAGEIO = importlib.util.find_spec("imageio") is not None
 
 
-try:
-    import imageio
+# ``stingray.pulse`` is slow to import. These two functions import it only when the search starts
+def epoch_folding_search(*args, **kwargs):
+    """Run :func:`stingray.pulse.search.epoch_folding_search`."""
+    from stingray.pulse import search
 
-    HAS_IMAGEIO = True
-except ImportError:
-    HAS_IMAGEIO = False
+    return search.epoch_folding_search(*args, **kwargs)
+
+
+def z_n_search(*args, **kwargs):
+    """Run :func:`stingray.pulse.search.z_n_search`."""
+    from stingray.pulse import search
+
+    return search.z_n_search(*args, **kwargs)
 
 
 D_OMEGA_FACTOR = 2 * np.sqrt(3)
@@ -256,6 +251,8 @@ def folding_orbital_search(
 
 
 def fit(frequencies, stats, center_freq, width=None, obs_length=None, baseline=0):
+    from stingray.pulse.modeling import fit_gaussian, fit_sinc
+
     estimated_amp = stats[np.argmin(np.abs(frequencies - center_freq))]
 
     if obs_length is not None:
@@ -833,6 +830,8 @@ def _plot_transient_search_frames(results, gif_name, force_plotting):
     vstack(max_stats_rows).write(result_name, overwrite=True)
 
     if plot_results:
+        import imageio
+
         imageio.v3.imwrite(gif_name, all_images, duration=1000.0)
 
     return all_images
@@ -1656,6 +1655,11 @@ def _region_above_level(image, level, row, col):
     row0, col0 : int
         The position in the image of the first cell of the rectangle
     """
+    # Slow to import, and only needed here
+    from scipy.ndimage import label as label_regions
+    from scipy.sparse import coo_array
+    from scipy.sparse.csgraph import connected_components
+
     # First, a quick selection that ignores the rule about the corners. The rest of the
     # calculation only uses this part of the image, that is usually very small.
     labels, _ = label_regions(image > level, structure=np.ones((3, 3)))
@@ -3004,6 +3008,8 @@ def main_z2vspf(args=None):
 
     result_table = z2_vs_pf(events, deadtime=0.0, ntrials=args.ntrial, outfile=outfile, N=args.N)
     if HAS_MPL:
+        import matplotlib.pyplot as plt
+
         fig = plt.figure("Results", figsize=(10, 6))
         plt.scatter(result_table["pf"] * 100, result_table["z2"])
         plt.semilogy()
@@ -3019,8 +3025,6 @@ def main_z2vspf(args=None):
 
 
 def main_accelsearch(args=None):
-    from stingray.pulse.accelsearch import accelsearch, zvalues
-
     from .base import _add_default_args, check_negative_numbers_in_args
 
     warnings.warn(
@@ -3106,6 +3110,11 @@ def main_accelsearch(args=None):
     _add_default_args(parser, ["loglevel", "debug"])
 
     args = parser.parse_args(args)
+
+    # Slow to import: not needed to print the help
+    import matplotlib.pyplot as plt
+    from scipy.ndimage import gaussian_filter
+    from stingray.pulse.accelsearch import accelsearch, zvalues
 
     if args.debug:
         args.loglevel = "DEBUG"

@@ -60,6 +60,9 @@ Frequency spectra
      - Calculate power spectra and cross spectra
    * - :ref:`HENparfspec`
      - The same, for a power spectrum of a very long observation, using many processors
+   * - :ref:`HENdynspec`
+     - Plot how a spectrum changes with time, follow a peak that changes frequency, and sum the
+       spectra after moving this peak to the same frequency
    * - :ref:`HENsumfspec`
      - Average the spectra of different observations
    * - :ref:`HENrebin`

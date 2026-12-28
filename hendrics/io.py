@@ -13,6 +13,7 @@ import shutil
 import sys
 import warnings
 from collections.abc import Iterable
+from pathlib import Path
 
 import numpy as np
 from stingray.base import StingrayObject, StingrayTimeseries
@@ -29,13 +30,10 @@ from stingray.io import (
 )
 from stingray.lightcurve import Lightcurve
 from stingray.powerspectrum import AveragedPowerspectrum, Powerspectrum
-from stingray.pulse.modeling import SincSquareModel
-from stingray.pulse.search import search_best_peaks
 from stingray.utils import assign_value_if_none, is_sorted, is_string
 
 from astropy import log
 from astropy.logger import AstropyUserWarning
-from astropy.modeling.core import Model
 from astropy.table import Table
 from hendrics.base import get_file_format, splitext_improved
 
@@ -156,6 +154,8 @@ class EFPeriodogram:
             threshold = fold_detection_level(nbin=int(self.nbin), epsilon=epsilon, ntrial=ntrial)
 
         if len(self.stat.shape) == 1:
+            from stingray.pulse.search import search_best_peaks
+
             best_peaks, best_stat = search_best_peaks(self.freq, self.stat, threshold)
         else:
             best_cands = find_peaks_in_image(self.stat, n=10, threshold_abs=threshold)
@@ -1269,7 +1269,8 @@ def save_as_qdp(arrays, errors=None, filename="out.qdp", mode="w"):
     ----------------
     mode : str
         the file access mode, to be passed to the open() function. Can be 'w'
-        or 'a'
+        (replace the file) or 'a' (add to the file). With 'a', the header is
+        only written if the file is new or empty
     """
     import numpy as np
 
@@ -1294,7 +1295,7 @@ def save_as_qdp(arrays, errors=None, filename="out.qdp", mode="w"):
             data_to_write.append(maxe)
 
     print_header = True
-    if os.path.exists(filename) and mode == "a":
+    if mode == "a" and os.path.exists(filename) and Path(filename).stat().st_size > 0:
         print_header = False
     outfile = open(filename, mode)
     if print_header:
@@ -1466,6 +1467,10 @@ def save_model(model, fname="model.p", constraints=None):
     constraints: dict
         Additional model constraints. Ignored for astropy models.
     """
+    from stingray.pulse.modeling import SincSquareModel
+
+    from astropy.modeling import Model
+
     modeldata = {"model": model, "constraints": None}
     modeldata[HISTORY_KEY] = history.updated_history(modeldata)
     if isinstance(model, (Model, SincSquareModel)):
@@ -1487,6 +1492,8 @@ def save_model(model, fname="model.p", constraints=None):
 
 
 def load_model(modelstring):
+    from astropy.modeling import Model
+
     if not is_string(modelstring):
         raise TypeError("modelstring has to be an existing file name")
     if not os.path.exists(modelstring):
