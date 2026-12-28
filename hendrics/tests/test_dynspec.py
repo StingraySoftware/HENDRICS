@@ -16,6 +16,7 @@ from hendrics.dynspec import (
     plot_dynspec,
     trace_peak,
 )
+from hendrics.history import get_history
 from hendrics.io import load_events, load_pds, save_events
 
 START, MJDREF = 1e8, 55197.0
@@ -216,7 +217,12 @@ def test_input_from_fspec(factor):
 
     trace = ["--noplot", "--trace", "2", "6", "--shift-and-add"]
     main([f"peakA{root}pds{suffix}.h5", *trace, "-o", "saved"])
-    assert load_pds("saved_shiftadd_pds.h5").m == NSEGMENTS * factor
+    summed = load_pds("saved_shiftadd_pds.h5")
+    assert summed.m == NSEGMENTS * factor
+    # The history of the file starts from the one of the input file
+    commands = [line.split(" | ")[-1].split()[0] for line in get_history(summed)]
+    rebinned = ["HENrebin"] if factor > 1 else []
+    assert commands[1:] == ["HENfspec", *rebinned, "HENdynspec"]
     with pytest.raises(ValueError, match="start from the two event files"):
         main([f"peak{root}cpds{suffix}.h5", *trace])
     with pytest.raises(ValueError, match="already a spectrum"):

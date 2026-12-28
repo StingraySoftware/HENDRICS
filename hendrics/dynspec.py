@@ -14,6 +14,7 @@ import astropy.units as u
 from astropy import log
 from astropy.table import Table
 
+from . import history
 from .base import common_name, hen_root, interpret_bintime
 from .fspec import sync_gtis
 from .io import HEN_FILE_EXTENSION, filter_energy, get_file_type, save_pds
@@ -541,6 +542,7 @@ def plot_dynspec(
     return fig
 
 
+@history.command("HENdynspec")
 def main(args=None):
     """Main function called by the `HENdynspec` command line script."""
     import argparse
