@@ -124,22 +124,54 @@ Image("fit.png")
 ```
 
 The black line is the best model. The dashed line shows how high a bin should be to be a detection, if
-the noise was 2 at all frequencies. The parameters of the model are in the file that ends with
-`_bestfit.p`:
+the noise was 2 at all frequencies.
+
+The table contains the best values of the parameters and their errors. The numbers at the end of the
+names count the components: 0 is the broad noise, 1 is the QPO, 2 is the constant. In the simulation,
+the QPO has a frequency of 3 Hz and a width of 0.3 Hz. For each Lorentzian, `Q` is the *quality
+factor*, the frequency divided by the width: the higher it is, the more regular the oscillation. The other
+numbers are useful to compare different models: {ref}`spectral-fits` explains them.
+
+The same table is in the text file that ends with `_bestfit.ecsv`. You can read it with any program, for
+example with Astropy:
 
 ```{code-cell} ipython3
-from hendrics.io import load_model
+from astropy.table import Table
 
-best_model = load_model("002A_nustar_fpma_0d00390625_128_leahy_pds_rebin0.05_bestfit.p")[0]
-for name, value in zip(best_model.param_names, best_model.parameters):
-    print(f"{name:12} {value:.3f}")
+best_fit = Table.read("002A_nustar_fpma_0d00390625_128_leahy_pds_rebin0.05_bestfit.ecsv")
+best_fit
 ```
 
-The numbers at the end of the names count the components: 0 is the broad noise, 1 is the QPO, 2 is
-the constant. In the simulation, the QPO has a frequency of 3 Hz and a width of 0.3 Hz.
+### Fit a cospectrum
 
-`HENmodel` assumes that the values are distributed as in a power spectrum. This is not true for a
-cospectrum: to fit it, use XSpec, as explained in {ref}`quicklook-tutorial`.
+`HENmodel` also accepts cross spectra. It fits their real part, the cospectrum. This time we use the `frac`
+normalization, so that `HENmodel` also calculates the fractional r.m.s. amplitude of each Lorentzian:
+
+```{code-cell} ipython3
+%%writefile cospectrum_model.py
+from astropy.modeling.models import Const1D, Lorentz1D
+
+broad_noise = Lorentz1D(amplitude=0.03, x_0=0, fwhm=1)
+broad_noise.x_0.fixed = True
+qpo = Lorentz1D(amplitude=0.02, x_0=3, fwhm=0.3)
+constant = Const1D(amplitude=0.001)
+model = broad_noise + qpo + constant
+```
+
+```{code-cell} ipython3
+!HENfspec 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -b -8 -f 128 -k CPDS --norm frac -o frac
+!HENrebin frac_cpds.h5 -r 0.03
+!HENmodel frac_cpds_rebin0.03.h5 -m cospectrum_model.py
+```
+
+With `x_0.fixed = True`, the center of the broad noise remains at 0. Some things to remember:
+
+- in a cospectrum, the constant is close to 0, so start from a small number;
+- the imaginary part is ignored. If the variability in one detector (or energy band) arrives later than in
+  the other, part of the signal is in the imaginary part, and the cospectrum is lower;
+- the fit uses the error bars of the cross spectrum. They are reliable only if you average many segments or
+  many frequencies. The cross spectra made with `HENfspec --lombscargle` do not have error bars, and
+  `HENmodel` cannot fit them.
 
 ## Time lags between energies
 
@@ -265,10 +297,11 @@ assert 1.5 < power.power[high].mean() < 1.8
 cospectrum = cross.power.real[high]
 assert abs(cospectrum.mean()) < 4 * cospectrum.std() / np.sqrt(cospectrum.size)
 
-fit = dict(zip(best_model.param_names, best_model.parameters))
-assert abs(fit["x_0_1"] - truth.QPO[0]) < 0.1
-assert abs(fit["fwhm_1"] - truth.QPO[1]) < 0.15
-assert abs(fit["fwhm_0"] - truth.BROAD_NOISE[1]) < 0.3
+for table in best_fit, Table.read("frac_cpds_rebin0.03_bestfit.ecsv"):
+    fit = dict(zip(table["name"], table["value"]))
+    assert abs(fit["x_0_1"] - truth.QPO[0]) < 0.1
+    assert abs(fit["fwhm_1"] - truth.QPO[1]) < 0.15
+    assert abs(fit["fwhm_0"] - truth.BROAD_NOISE[1]) < 0.3
 
 
 def average_delay(e_min, e_max):
