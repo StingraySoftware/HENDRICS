@@ -150,6 +150,46 @@ def test_distributed_pds():
     assert pds_distr.m == single_periodogram.m
 
 
+def simulate_noise_spectrum(rng, n_segments, cross=False):
+    """Power spectrum, or cross spectrum, of light curves that only contain photon noise."""
+    lcs = [
+        stingray.Lightcurve(
+            np.arange(n_segments * 128) + 0.5,
+            rng.poisson(100, n_segments * 128),
+            gti=[[0, n_segments * 128]],
+            dt=1,
+            skip_checks=True,
+        )
+        for _ in range(1 + cross)
+    ]
+    cls = AveragedCrossspectrum if cross else stingray.AveragedPowerspectrum
+    spectrum = cls(*lcs, segment_size=128, norm="leahy", silent=True)
+    spectrum.fftlen = 128
+    return spectrum
+
+
+@pytest.mark.parametrize("cross", [False, True])
+@pytest.mark.parametrize("rebin_factor", [None, 0.2])
+def test_errors_of_the_sum(cross, rebin_factor):
+    """The error bars of a sum of spectra are equal to the scatter of its powers.
+
+    The files have different lengths. With the geometrical rebinning, each bin averages a different
+    number of powers.
+    """
+    rng = np.random.default_rng(1)
+    deviations = []
+    for _ in range(20):
+        spectra = [simulate_noise_spectrum(rng, n, cross) for n in (20, 60, 100)]
+        if rebin_factor is not None:
+            spectra = [spectrum.rebin_log(rebin_factor) for spectrum in spectra]
+        total = fspec.average_periodograms(spectra)
+        power, error = total.power - (0 if cross else 2), total.power_err
+        deviations.append(power.real / error.real)
+        if cross:
+            deviations.append(power.imag / error.imag)
+    assert np.isclose(np.std(np.concatenate(deviations)), 1, atol=0.12)
+
+
 def test_average_periodograms_empty_raises():
     """An empty iterable used to raise ``UnboundLocalError`` on ``tot_contents``."""
     with pytest.raises(ValueError, match="No periodograms to average"):

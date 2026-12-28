@@ -41,8 +41,28 @@ FAD_MIN_SEGMENT_LENGTH = 16
 FAD_MAX_RATE_DIFFERENCE = 0.1
 
 
+def _square_error(error):
+    """Square the error bars.
+
+    In cross spectra, the real and the imaginary part are independent.
+    """
+    if np.iscomplexobj(error):
+        return error.real**2 + 1j * error.imag**2
+    return error**2
+
+
+def _square_root_error(squared):
+    """Opposite of `_square_error`."""
+    if np.iscomplexobj(squared):
+        return np.sqrt(squared.real) + 1j * np.sqrt(squared.imag)
+    return np.sqrt(squared)
+
+
 def average_periodograms(fspec_iterable, total=None):
     """Sum a list (or iterable) of power density spectra.
+
+    The powers of each spectrum have a weight equal to ``m``, the number of powers that were
+    averaged in it. So, their errors are multiplied by ``m`` before we sum their squares.
 
     Examples
     --------
@@ -56,7 +76,8 @@ def average_periodograms(fspec_iterable, total=None):
     >>> pds1.m = 2
     >>> tot_pds = average_periodograms([pds, pds1])
     >>> assert np.allclose(tot_pds.power, pds.power)
-    >>> assert np.allclose(tot_pds.power_err, pds.power_err / np.sqrt(3))
+    >>> # Error of the weighted average (3 + 2 * 3) / 3
+    >>> assert np.allclose(tot_pds.power_err, np.sqrt(0.1**2 + (2 * 0.1) ** 2) / 3)
     >>> assert tot_pds.m == 3
     """
     all_spec = []
@@ -74,7 +95,7 @@ def average_periodograms(fspec_iterable, total=None):
             norm0, freq0 = norm, freq
             tot_pds = pds * nchunks
 
-            tot_epds = epds**2 * nchunks
+            tot_epds = _square_error(epds * nchunks)
             tot_npds = nchunks
             tot_contents = copy.deepcopy(contents)
         else:
@@ -89,7 +110,7 @@ def average_periodograms(fspec_iterable, total=None):
             assert norm == norm0, "Files must have the same normalization"
 
             tot_pds += pds * nchunks
-            tot_epds += epds**2 * nchunks
+            tot_epds += _square_error(epds * nchunks)
             tot_npds += nchunks
 
     if tot_contents is None:
@@ -99,7 +120,7 @@ def average_periodograms(fspec_iterable, total=None):
         tot_contents.cs_all = all_spec
 
     tot_contents.power = tot_pds / tot_npds
-    tot_contents.power_err = np.sqrt(tot_epds) / tot_npds
+    tot_contents.power_err = _square_root_error(tot_epds) / tot_npds
     tot_contents.m = tot_npds
 
     return tot_contents
