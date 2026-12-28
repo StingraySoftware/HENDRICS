@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from stingray import AveragedPowerspectrum, EventList
 
+from astropy import log
 from hendrics import calibrate, create_gti, fspec, history, io, read_events, rebin, sum_fspec
 from hendrics.history import HISTORY_KEY, get_history, remove_folders
 
@@ -38,6 +39,14 @@ def make_events(instr="fpma", seed=1):
 def write_like_an_old_version(events, fname):
     """Write a file without history: this is how version 8.6 wrote event lists."""
     events.write(str(fname), fmt="hdf5")
+
+
+@pytest.fixture(autouse=True)
+def restore_log_level():
+    """The commands change the level of the log messages, which other tests need."""
+    level = log.level
+    yield
+    log.setLevel(level)
 
 
 @pytest.fixture
