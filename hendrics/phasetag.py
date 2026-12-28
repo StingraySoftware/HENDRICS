@@ -10,10 +10,8 @@ command line script.
 import argparse
 import warnings
 
-import matplotlib.pyplot as plt
 import numpy as np
 from stingray.io import load_events_and_gtis, ref_mjd
-from stingray.pulse.pulsar import phase_exposure, pulse_phase
 from stingray.utils import assign_value_if_none
 
 import astropy.io.fits as pf
@@ -84,6 +82,8 @@ def phase_tag(
     expocorr : bool
         Use exposure correction when calculating the profile
     """
+    from stingray.pulse.pulsar import phase_exposure, pulse_phase
+
     # ---- in MJD ----
     if gti is None:
         gti = np.array([[ev_list[0], ev_list[-1]]])
@@ -164,6 +164,8 @@ def phase_tag(
 
     fig = None
     if plot:
+        import matplotlib.pyplot as plt
+
         fig = plt.figure()
         plt.errorbar(phs, profile / exposure, yerr=profile_err / exposure, fmt="none")
         plt.plot(phs, profile / exposure, "k-", drawstyle="steps-mid")

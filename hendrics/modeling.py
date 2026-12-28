@@ -3,11 +3,8 @@ import warnings
 
 import numpy as np
 from stingray import Powerspectrum
-from stingray.modeling import fit_crossspectrum, fit_powerspectrum
-from stingray.modeling.parameterestimation import UNRELIABLE_ERRORS
 
 from astropy import log
-from astropy.modeling.models import Lorentz1D
 from astropy.table import Table
 
 from . import history
@@ -33,6 +30,8 @@ def _fit_cospectrum(spectrum, model, **kwargs):
             "This cross spectrum has no valid error bars (power_err), so it cannot be fitted. "
             "Calculate it with HENfspec, without --lombscargle"
         )
+    from stingray.modeling import fit_crossspectrum
+
     fits = [fit_crossspectrum(spectrum, model.copy(), **kwargs) for _ in range(N_CROSS_FITS)]
     return min(fits, key=lambda fit: fit[1].result)
 
@@ -136,6 +135,8 @@ def _best_fit_table(res, norm=None):
         One row for each parameter, and for each quantity calculated from them.
         The quality of the fit is in the metadata.
     """
+    from astropy.modeling.models import Lorentz1D
+
     model = res.model
     names = list(model.param_names)
     free = [name for name in names if not (model.fixed[name] or model.tied[name])]
@@ -191,6 +192,8 @@ def _best_fit_table(res, norm=None):
 
 def _print_best_fit_table(table):
     """Print the results of a fit."""
+    from stingray.modeling.parameterestimation import UNRELIABLE_ERRORS
+
     meta = table.meta
     printed = table.copy()
     for col in ["value", "error"]:
@@ -256,6 +259,10 @@ def main_model(args=None):
     freqs = args.frequency_interval
     if freqs is not None and len(freqs) % 2 != 0:
         raise ValueError("Invalid number of frequencies specified")
+
+    # Slow to import: not needed to print the help
+    from stingray.modeling import fit_powerspectrum
+    from stingray.modeling.parameterestimation import UNRELIABLE_ERRORS
 
     log.setLevel(args.loglevel)
     model, kind, constraints = load_model(args.modelfile)
