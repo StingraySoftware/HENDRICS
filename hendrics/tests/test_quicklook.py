@@ -12,16 +12,22 @@ import numpy as np
 import pytest
 import yaml
 from stingray.events import EventList
+from stingray.lightcurve import Lightcurve
 
+from astropy import log
 from astropy.io import fits
+from astropy.table import Table
 from hendrics.history import get_history
-from hendrics.io import get_file_type, save_events
+from hendrics.io import get_file_type, save_events, save_lcurve
 from hendrics.quicklook import (
     CHECKS,
     COMMANDS,
     DEFAULTS,
     HELP,
     MISSION_DEFAULTS,
+    _link,
+    _rms_rows,
+    _Steps,
     choose_settings,
     describe_observation,
     main,
@@ -226,6 +232,7 @@ def test_wrong_settings(tmp_path, capsys, text, message):
         (dict(lightcurve_bin=1000), "no good time interval is longer"),
         (dict(frequency_bands=[[1, 1000]]), "the spectra go from"),
         (dict(deadtime_correction="model", deadtime=None), "also needs the setting deadtime"),
+        (dict(segment_length=0.005), "at least two times sampling_time"),
     ],
 )
 def test_settings_of_the_user_are_never_changed(tmp_path, capsys, settings, message):
@@ -252,6 +259,10 @@ def test_defaults_adapt_to_the_data(tmp_path):
     # The user wants longer segments, so there are not enough for FAD
     settings, notes = choose(a, b, segment_length=128)
     assert (settings["deadtime_correction"], settings["segment_length"]) == ("model", 128)
+    # The user wants segments that are too short for FAD
+    settings, notes = choose(a, b, segment_length=8)
+    assert (settings["deadtime_correction"], settings["segment_length"]) == ("model", 8)
+    assert any("segments of at least" in note for note in notes)
     # One detector
     settings, notes = choose(a)
     assert (settings["deadtime_correction"], settings["segment_length"]) == ("model", 128)
@@ -345,12 +356,18 @@ def test_wrong_files(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     ready = simulate("a_ev.h5")
     Path("other").mkdir()
+    save_lcurve(Lightcurve([1, 2, 3], [4, 5, 6], dt=1), "lc_ev.h5")
+    _, events = get_file_type(ready)
+    save_events(events.filter_energy_range([100, 200]), "empty_ev.h5")
     for files, outdir, message in [
         (["missing.evt"], "out", "does not exist"),
         ([ready], ".", "contains the event files"),
         ([ready, shutil.copy(ready, "other")], "out", "different names"),
         ([ready, shutil.copy(DATA / "monol_testA.evt", "a.evt")], "out", "only files made by"),
         ([shutil.copy(ready, "a_lc.h5")], "out", "end with _ev.h5"),
+        ([ready], ready, "is not a folder"),
+        (["lc_ev.h5"], "out", "is not a list of events"),
+        (["empty_ev.h5"], "out", "has no photons"),
     ]:
         with pytest.raises(SystemExit):
             main([*files, "-o", outdir])
@@ -360,3 +377,70 @@ def test_wrong_files(tmp_path, capsys, monkeypatch):
     os.chdir("other")
     main([str(tmp_path / ready), "--write-config", "a.yaml"])
     assert list_files(".") == ["a.yaml", "a_ev.h5"]
+
+
+def test_same_detector_and_other_units(tmp_path):
+    """Two files of one detector have no cross spectrum. The captions explain the chosen units."""
+    files = [simulate(tmp_path / f"{name}_ev.h5") for name in "ab"]
+    config = write_settings(tmp_path, normalization="frac", segment_length=16)
+    level = log.level
+    try:
+        assert main([*files, "-c", config, "-o", str(tmp_path / "out"), "--debug"]) is None
+    finally:
+        log.setLevel(level)
+    page = read_page(tmp_path / "out")
+    assert "No cross spectrum" in page
+    assert "Cross spectrum of" not in page
+    assert page.count("power above the noise, multiplied by the frequency") == 2
+    assert page.count("Ignore the dashed line") == 2
+    assert "--loglevel DEBUG" in page
+
+
+def test_empty_settings_file(tmp_path):
+    """A file that only contains comments changes nothing."""
+    config = tmp_path / "settings.yaml"
+    config.write_text("# segment_length: 128")
+    assert read_settings(config) == {}
+
+
+@pytest.mark.parametrize(
+    "command,arguments,message",
+    [
+        # Exception, exit code, and message instead of the exit code
+        ("HENcolors", ["a_ev.h5", "-e", "3", "10", "10", "30"], "ValueError: Energy information"),
+        ("HENcolors", ["a_ev.h5"], "Exit code 2"),
+        ("HENrms", ["a_ev.h5", "-f", "1", "10"], "HENrms: "),
+    ],
+)
+def test_all_kinds_of_errors(tmp_path, monkeypatch, command, arguments, message):
+    """The commands can stop in different ways: we always know that they failed, and why."""
+    monkeypatch.chdir(tmp_path)
+    simulate("a_ev.h5", energy=False)
+    steps = _Steps()
+    assert steps.run(command, arguments, ".h5", n_files=0) == []
+    ((name, reason),) = steps.failures
+    assert name == command
+    assert message in reason
+
+
+def test_rms_that_cannot_be_measured(tmp_path):
+    """If not even the upper limit is a number, the table of the page says why."""
+    table = Table({"file": ["a_pds.h5"], "fmin": [1.0], "fmax": [10.0], "rms": [np.nan]})
+    table["rms_err"] = table["rms_upper_limit"] = np.nan
+    table["significance"], table["detected"] = -8.0, False
+    table.write(tmp_path / "rms.ecsv")
+    ((_, _, result, _),) = _rms_rows(tmp_path / "rms.ecsv", [])
+    assert "lower than the noise" in result
+
+
+def test_disk_without_links(tmp_path, monkeypatch):
+    """Some disks, e.g. many USB ones, cannot contain links: the files are copied."""
+
+    def no_links(*args):
+        raise OSError("Operation not supported")
+
+    monkeypatch.setattr(Path, "symlink_to", no_links)
+    monkeypatch.chdir(tmp_path)
+    Path("a.txt").write_text("photons")
+    _link("a.txt", "b.txt")
+    assert Path("b.txt").read_text() == "photons"
