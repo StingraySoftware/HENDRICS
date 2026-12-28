@@ -1,0 +1,1 @@
+``HENlcurve`` ignored the selection in energy or PI if the minimum was 0, and used all the photons. Now it applies it, and ``HENquicklook`` accepts energy bands that start at 0.
