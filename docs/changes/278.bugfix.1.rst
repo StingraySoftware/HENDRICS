@@ -1,0 +1,1 @@
+The time lags and the coherence of a cross spectrum made by ``HENsumfspec`` were those of the first file. Now they use all the files, and ``HENrms`` accepts these spectra. Please make again the sums made by old versions: ``HENlags``, ``HENrms`` and ``HEN2xspec`` recognize them and give a warning or an error.
