@@ -1,0 +1,1 @@
+New command ``HENquicklook``: it runs the usual analysis of an observation (light curves, hardness ratio, frequency spectra, r.m.s. amplitude) and writes a web page with the results, and with the list of the commands that give the same results one by one.
