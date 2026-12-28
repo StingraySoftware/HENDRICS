@@ -6,9 +6,10 @@ import pytest
 from stingray import Lightcurve, StingrayTimeseries
 from stingray.events import EventList
 
+from astropy.modeling.models import Const1D
 from astropy.table import Table
 from hendrics import plot
-from hendrics.io import save_as_qdp, save_events, save_lcurve, save_timeseries
+from hendrics.io import save_as_qdp, save_events, save_lcurve, save_model, save_timeseries
 from hendrics.varenergy import VarEnergySpectrum, varenergy_to_astropy_table
 
 FREQ = np.array([0.01, 0.1, 1.0, 10.0])
@@ -178,9 +179,18 @@ def test_axes_of_a_table(tmp_path):
 
 def test_files_that_cannot_be_plotted(tmp_path, caplog):
     """One line with the reason for each bad file; the good ones are plotted anyway."""
-    names = ["events.h5", "candidates.csv", "a_cov.csv", "notes.txt", "missing.h5", "a_rms.csv"]
+    names = [
+        "events.h5",
+        "model.p",
+        "candidates.csv",
+        "a_cov.csv",
+        "notes.txt",
+        "missing.h5",
+        "a_rms.csv",
+    ]
     files = {name: str(tmp_path / name) for name in names}
     save_events(EventList([1.0, 2.0], gti=[[0, 3]]), files["events.h5"])
+    save_model(Const1D(2), files["model.p"])
     Table({"f": FREQ, "fdot": FREQ, "power": FREQ}).write(files["candidates.csv"])
     make_varenergy(files["a_cov.csv"], spectrum=np.full(3, np.nan))
     (tmp_path / "notes.txt").write_text("Hello")
@@ -191,7 +201,14 @@ def test_files_that_cannot_be_plotted(tmp_path, caplog):
     assert error.value.code == 1
 
     messages = [r.getMessage() for r in caplog.records if "Cannot plot" in r.getMessage()]
-    reasons = ["list of events", "list of candidates", "are NaN", "not recognized", "not exist"]
+    reasons = [
+        "list of events",
+        "is a model",
+        "list of candidates",
+        "are NaN",
+        "not recognized",
+        "not exist",
+    ]
     assert len(messages) == len(reasons)
     for message, name, reason in zip(messages, names, reasons):
         assert name in message and reason in message and "\n" not in message

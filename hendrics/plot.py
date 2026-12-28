@@ -1561,7 +1561,7 @@ def _plot_file(fname, args, figname=None):
         plot_cospectrum(fname, **options)
     elif ftype[-3:] == "pds":
         plot_pds(fname, white_sub=args.white_sub, **options)
-    elif isinstance(contents, Model):
+    elif isinstance(contents, dict) and "model" in contents:
         raise CannotPlotError(
             "it is a model. To see it with the data, plot the spectrum written by HENmodel"
         )
