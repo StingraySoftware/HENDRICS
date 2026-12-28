@@ -48,4 +48,4 @@ def write_command_line_reference():
         text += [f".. _{command}:", "", command, "-" * len(command), "", "::", ""]
         text += [f"    {line}".rstrip() for line in get_help(command).splitlines()]
         text += ["", ""]
-    (DOCS / "scripts" / "cli.rst").write_text("\n".join(text))
+    (DOCS / "scripts" / "cli.rst").write_text("\n".join(text), encoding="utf-8")

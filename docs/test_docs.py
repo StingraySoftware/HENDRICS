@@ -32,7 +32,7 @@ def find_commands(text):
 def test_commands_and_options_exist(page):
     """The commands in the documentation exist, and have the options we say."""
     wrong = []
-    for command, options in find_commands(page.read_text()):
+    for command, options in find_commands(page.read_text(encoding="utf-8")):
         if command not in SCRIPTS:
             wrong.append(command)
         elif options:
@@ -43,13 +43,13 @@ def test_commands_and_options_exist(page):
 
 def test_all_commands_are_in_the_table():
     """The table of the commands has all of them, once."""
-    table = re.findall(r"\* - :ref:`(HEN\w+)`", (DOCS / "commands.rst").read_text())
+    table = re.findall(r"\* - :ref:`(HEN\w+)`", (DOCS / "commands.rst").read_text(encoding="utf-8"))
     assert sorted(table) == sorted(SCRIPTS)
 
 
 def test_all_commands_are_in_the_reference():
     """The reference was updated after adding or removing a script."""
-    reference = (DOCS / "scripts" / "cli.rst").read_text()
+    reference = (DOCS / "scripts" / "cli.rst").read_text(encoding="utf-8")
     assert re.findall(r"^\.\. _(HEN\w+):", reference, flags=re.MULTILINE) == list(SCRIPTS)
 
 
