@@ -52,6 +52,7 @@ from astropy import log
 from astropy.table import Table
 
 from .io import get_file_type
+from .timelags import is_consistent
 
 COLUMNS = {
     "file": "Input file",
@@ -131,13 +132,11 @@ def _check_spectrum(spec):
             "Lomb-Scargle spectra are not supported, because their powers are not independent"
         )
     if spec.type == "powerspectrum":
-        ratio = np.asarray(spec.power) / np.asarray(spec.unnorm_power)
-        if spec.norm != "none" and not np.allclose(
-            ratio, np.nanmedian(ratio), rtol=1e-3, equal_nan=True
-        ):
+        if not is_consistent(spec):
             log.warning(
-                "This is an average of spectra with different count rates (HENsumfspec). "
-                "Only the count rate of the first is known, and it is used for all of them"
+                "This is an average of spectra with different count rates, made by an old version "
+                "of HENsumfspec. Only the count rate of the first is known, and it is used for all "
+                "of them. Please run HENsumfspec again"
             )
         return
     channels = [getattr(spec, attr, None) for attr in ("pds1", "pds2")]
@@ -146,9 +145,22 @@ def _check_spectrum(spec):
             "The power spectra of the two channels are missing. Do not use the option --no-auxil "
             "of HENfspec"
         )
-    # HENsumfspec only averages the cross spectrum
-    if any(not np.array_equal(pds.m, spec.m) for pds in channels):
-        raise ValueError("The cross spectra made by HENsumfspec are not supported")
+    if not is_consistent(spec):
+        raise ValueError(
+            "This cross spectrum was made by an old version of HENsumfspec, that only averaged a "
+            "part of the data. Please run HENsumfspec again"
+        )
+
+
+def _average_units(value, spec, old=None, new=None):
+    """Change the units of a power, like `_change_norm`, in sums of spectra too.
+
+    ``HENsumfspec`` averages spectra that were normalized with different count rates. So, we do
+    the calculation with the count rate of each file, and we average the results.
+    """
+    nphots = getattr(spec, "nphots_files", [float(spec.nphots)])
+    values = [_change_norm(value, spec, nph, old=old, new=new) for nph in nphots]
+    return float(np.average(values, weights=getattr(spec, "m_files", None)))
 
 
 def _sine_upper_limit(spec, inside, power, noise, confidence):
@@ -185,12 +197,11 @@ def _sine_upper_limit(spec, inside, power, noise, confidence):
 def _measure_powerspectrum(spec, width, noise_interval, confidence):
     """Area of the excess, its error, error with noise only, upper limit, and noise."""
     power = np.asarray(spec.power, dtype=float)
-    nphots = float(spec.nphots)
     m = np.asarray(spec.m, dtype=float)
 
     if noise_interval is None:
         # It is 2 in the Leahy normalization, by definition
-        noise, noise_err = float(_change_norm(2.0, spec, nphots, old="leahy")), 0.0
+        noise, noise_err = _average_units(2.0, spec, old="leahy"), 0.0
     else:
         noise_width = _overlap(spec, *noise_interval)
         noise = np.sum(power * noise_width) / noise_width.sum()
@@ -243,7 +254,7 @@ def _measure_cospectrum(spec, width, confidence):
     excess = (-b + np.sqrt(b**2 - 4 * a * c0)) / (2 * a) if a > 0 else np.inf
     limit = (c + excess) * total_width
 
-    to_frac = _change_norm(1.0, spec, nphots, old="none", new="frac") * nphots
+    to_frac = nphots / _average_units(1.0, spec, old="frac", new="none")
     return *(value * to_frac for value in (area, area_err, null_err, limit)), n_powers
 
 
@@ -287,7 +298,7 @@ def measure_rms(spec, fmin, fmax, noise_interval=None, confidence=0.95, threshol
         *areas, n_powers, noise, noise_err = _measure_powerspectrum(
             spec, width, noise_interval, confidence
         )
-        to_frac = _change_norm(1.0, spec, float(spec.nphots), new="frac")
+        to_frac = 1 / _average_units(1.0, spec, old="frac")
         area, area_err, null_err, limit = (value * to_frac for value in areas)
 
     if n_powers < 30:
