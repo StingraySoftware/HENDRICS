@@ -45,25 +45,18 @@ one energy band:
 - `--cross-instr` compares the two detectors, to avoid the problems with dead time.
 
 The result is a text table. Its columns are the start and the end of the band (in keV), the
-amplitude, and its error. We can plot it in Python:
+amplitude, and its error. `HENplot` plots it:
 
 ```{code-cell} ipython3
-import matplotlib.pyplot as plt
-from astropy.table import Table
+from IPython.display import Image
 
-
-def plot_table(filename, label):
-    table = Table.read(filename)
-    energy = (table["start_energy"] + table["stop_energy"]) / 2
-    width = (table["stop_energy"] - table["start_energy"]) / 2
-    plt.figure(figsize=(6, 3.5))
-    plt.errorbar(energy, table["spectrum"], xerr=width, yerr=table["error"], fmt="o")
-    plt.xlabel("Energy (keV)")
-    plt.ylabel(label)
-
-
-plot_table("002A_nustar_fpma_rms.ecsv", "Fractional r.m.s. amplitude")
+!HENplot 002A_nustar_fpma_rms.ecsv --figname rms.png
+Image("rms.png", width=500)
 ```
+
+The horizontal bars are the energy bands, and the vertical ones are the errors. To make your own
+figures, you can read the table in Python with `Table.read("002A_nustar_fpma_rms.ecsv")`, where `Table`
+is from `astropy.table`.
 
 The amplitude is lower at 3–5 keV. This is right: many of those photons come from the constant part.
 
@@ -77,8 +70,8 @@ With `--lag`, the command measures how late each band is, compared to the refere
 ```
 
 ```{code-cell} ipython3
-plot_table("002A_nustar_fpma_lag.ecsv", "Lag (s)")
-plt.axhline(0, color="k", linestyle=":");
+!HENplot 002A_nustar_fpma_lag.ecsv --figname lag.png
+Image("lag.png", width=500)
 ```
 
 The photons with higher energies arrive later. In the simulation, the photons at 10 keV are about 0.05 s
@@ -104,7 +97,16 @@ the fractional amplitude. See [Vaughan et al.
 ```
 
 The columns are the time in the middle of each piece, half of its length, the amplitude, and its error.
-Here the amplitude is always about the same.
+
+```{code-cell} ipython3
+!HENplot one_second_fvar.qdp --figname fvar.png
+Image("fvar.png", width=500)
+```
+
+The amplitude is always about the same.
+
+Files in QDP format do not say what they contain: `HENplot` understands it from the end of the name
+(here, `_fvar.qdp`). If you change it, the labels of the plot will only be "Column 1" and "Column 2".
 
 `--fraction-step 1` means that the pieces are one after the other. By default they overlap by half.
 Do not use the default for now: because of [a known
@@ -126,6 +128,8 @@ if the shape changes with time, when there is not enough signal to fit a model.
 The frequencies are 1/256, 1/32, 1/4, 2, and 16 Hz. You can change them with `--frequency-edges`.
 
 ```{code-cell} ipython3
+import matplotlib.pyplot as plt
+
 from hendrics.io import load_data
 
 colors = load_data("power_colors.h5")
@@ -152,6 +156,7 @@ with the values in the literature, and do not use the *hue* and the source state
 # Compare the results with the true values (this cell is not shown in the documentation)
 import numpy as np
 import simulate_observation as truth
+from astropy.table import Table
 
 
 def variance(f_min, f_max):

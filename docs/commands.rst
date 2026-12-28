@@ -120,7 +120,7 @@ Look at the results and export them
    :widths: 25 75
 
    * - :ref:`HENplot`
-     - Plot light curves, spectra and the results of the searches
+     - Plot the files written by the other commands: light curves, spectra, lags, tables, searches
    * - :ref:`HENreadfile`
      - Print the content of a file
    * - :ref:`HEN2xspec`

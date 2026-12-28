@@ -994,7 +994,10 @@ HENplot
                    [--fromstart] [--axes AXES AXES]
                    files [files ...]
 
-    Plot the content of HENDRICS light curves and frequency spectra
+    Plot the files written by HENDRICS: light curves, colors, frequency spectra,
+    time lags, variability against energy, excess variance, and searches of
+    pulsations. If a file cannot be plotted, say why, plot the others, and finish
+    with an error
 
     positional arguments:
       files                 List of files
