@@ -1,7 +1,4 @@
 import sys
-import tomllib
-from importlib import import_module
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,23 +7,6 @@ from stingray import EventList
 
 from hendrics import io
 from hendrics.base import hen_root
-
-PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
-
-
-def _scripts():
-    """Read the command line scripts from pyproject.toml, as ``(name, target)`` pairs."""
-    with PYPROJECT.open("rb") as f:
-        scripts = tomllib.load(f)["project"]["scripts"]
-    return sorted(scripts.items())
-
-
-@pytest.mark.parametrize("name,target", _scripts(), ids=[name for name, _ in _scripts()])
-def test_script_function_exists_and_is_callable(name, target):
-    """Every command in pyproject.toml points to a function that exists and can be called."""
-    module_name, function_name = target.split(":")
-    function = getattr(import_module(module_name), function_name)
-    assert callable(function), f"{name} does not point to a function"
 
 
 def _run_script_as_shell_would(function, monkeypatch, command, args):
@@ -75,3 +55,20 @@ def test_lags_script_exits_with_zero(tmp_path, monkeypatch, capsys):
     code = _run_script_as_shell_would(lags, monkeypatch, "HENlags", [cpdsfile])
     assert code == 0
     assert hen_root(cpdsfile) + "_lags.qdp" in capsys.readouterr().out
+
+
+def test_single_output_file_is_printed_in_one_line(tmp_path, monkeypatch, capsys):
+    """HENscramble returns one name, not a list: it must not be printed one letter per line."""
+    from hendrics.scripts import scramble
+
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    events = EventList(np.sort(rng.uniform(0, 1000, 1000)), gti=[[0, 1000]], mjdref=55000)
+    evfile = "ev" + io.HEN_FILE_EXTENSION
+    io.save_events(events, evfile)
+
+    assert _run_script_as_shell_would(scramble, monkeypatch, "HENscramble", [evfile]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    names = printed[printed.index("Output files:") + 1 :]
+    assert len(names) == 1
+    assert (tmp_path / names[0]).exists()

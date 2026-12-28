@@ -14,6 +14,9 @@ def _print_output_files(output_files):
     """Print the names of the output files, one per line."""
     if not output_files:
         return
+    if isinstance(output_files, str):
+        # Some main functions only write one file, and return its name
+        output_files = [output_files]
     print("Output files:")
     for filename in output_files:
         print(filename)
