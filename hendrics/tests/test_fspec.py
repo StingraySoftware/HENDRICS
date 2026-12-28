@@ -66,6 +66,32 @@ def test_model_frequency_interval_in_log_rebinned_pds(tmp_path):
     assert np.isclose(model.amplitude.value, 2, atol=0.1)
 
 
+def test_model_with_fixed_parameters(tmp_path, monkeypatch):
+    """``HENmodel`` fits the free parameters, and leaves the fixed ones as they are."""
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    freq = np.arange(1, 1001) / 100
+    pds = stingray.Powerspectrum()
+    pds.freq, pds.df, pds.m, pds.norm = freq, 0.01, 100, "leahy"
+    pds.power = (2 + 10 / (1 + (2 * (freq - 3)) ** 2)) * rng.gamma(100, 1 / 100, freq.size)
+    pds.power_err = pds.power / 10
+    pdsfile = str(tmp_path / ("qpo_pds" + HEN_FILE_EXTENSION))
+    io.save_pds(pds, pdsfile)
+    (tmp_path / "fixed_model.py").write_text(
+        "from astropy.modeling.models import Const1D, Lorentz1D\n"
+        "model = Lorentz1D(amplitude=5, x_0=3, fwhm=0.7) + Const1D(1.5)\n"
+        "model.x_0_0.fixed = True\n"
+    )
+
+    modeling.main_model([pdsfile, "-m", "fixed_model.py"])
+
+    model = io.load_pds(str(tmp_path / ("qpo_pds_fit" + HEN_FILE_EXTENSION))).best_fits[0]
+    assert model.x_0_0.value == 3
+    assert np.isclose(model.fwhm_0.value, 1, rtol=0.1)
+    assert np.isclose(model.amplitude_1.value, 2, rtol=0.05)
+    assert np.isclose(model.amplitude_0.value, 10, rtol=0.1)
+
+
 def test_pds_fails_noclobber_exists():
     touch("bububu")
     with pytest.warns(UserWarning, match="File exists, and noclobber"):

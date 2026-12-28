@@ -25,10 +25,7 @@
 # be accessible, and the documentation will not build correctly.
 
 import datetime
-import os
-import subprocess as sp
 import sys
-import sysconfig
 import warnings
 from importlib import import_module
 
@@ -72,6 +69,19 @@ with (Path(__file__).parents[1] / "pyproject.toml").open("rb") as f:
 # directories to ignore when looking for source files.
 exclude_patterns.append("_templates")
 exclude_patterns.append("changes")
+
+# To read pages and notebooks in Markdown. The notebooks run again when their code changes.
+# To run them all, e.g. after changing HENDRICS, delete ``docs/_build``
+extensions += ["myst_nb"]
+myst_enable_extensions = ["dollarmath"]
+nb_execution_mode = "cache"
+nb_execution_in_temp = True
+nb_execution_raise_on_error = True
+nb_execution_timeout = 300
+# Do not show the warnings of the commands
+nb_output_stderr = "remove"
+# Sphinx does not understand the colors of commands that continue on the next line
+suppress_warnings = ["misc.highlighting_failure"]
 
 # This is added to the end of RST files - a good place to put substitutions to
 # be used globally.
@@ -174,11 +184,11 @@ latex_documents = [("index", project + ".tex", project + " Documentation", autho
 man_pages = [("index", project.lower(), project + " Documentation", [author], 1)]
 
 
-extensions += ["sphinx_toolbox.collapse"]
 # -- Options for the edit_on_github extension ---------------------------------
 
 # Trust the links from these sites, even if they might have Client errors or other minor issues
 linkcheck_ignore = [
+    r"https://join.slack.com/.*",  # Refuses automatic visits
     r"https://doi.org/",
     r"https://arxiv.org/",
     r"https://.*adsabs.harvard.edu/",
@@ -224,46 +234,10 @@ github_issues_url = pyproject["project"]["urls"]["repository"] + "/issues/"
 #     target = target.strip()
 #     nitpick_ignore.append((dtype, six.u(target)))
 
-# Regenerate the command line reference from the installed scripts. This used
-# to be skipped on Read the Docs, so the site everybody reads served whatever
-# stale copy happened to be committed.
-scripts = pyproject["project"]["scripts"]
-pwarn = os.getenv("PYTHONWARNINGS")
+# Regenerate the command line reference
+sys.path.insert(0, str(Path(__file__).parent))
+from cli_help import write_command_line_reference  # noqa: E402
+from notebook_setup import prepare_notebooks  # noqa: E402
 
-os.environ["PYTHONWARNINGS"] = "ignore"
-cols = os.getenv("COLUMNS")
-os.environ["COLUMNS"] = "80"
-
-cli_file = Path(__file__).parent / "scripts" / "cli.rst"
-cli_file.parent.mkdir(parents=True, exist_ok=True)
-with cli_file.open("w") as fobj:
-    print("""Command line interface""", file=fobj)
-    print("""======================\n""", file=fobj)
-
-    for cl in sorted(scripts.keys()):
-        print(f"Writing help for {cl}")
-        # Calling the scripts by bare name would go through PATH, where a
-        # different HENDRICS installation can easily shadow this one.
-        command = os.path.join(sysconfig.get_path("scripts"), cl)
-        print(cl, file=fobj)
-        print("-" * len(cl), file=fobj)
-        print(file=fobj)
-        print("::", file=fobj)
-        print(file=fobj)
-        lines = sp.check_output([command, "--help"]).decode().split("\n")
-        for line in lines:
-            if line.strip() == "":
-                print(file=fobj)
-            else:
-                print("    " + line, file=fobj)
-        print(file=fobj)
-
-if cols is not None:
-    os.environ["COLUMNS"] = cols
-else:
-    del os.environ["COLUMNS"]
-
-if pwarn is not None:
-    os.environ["PYTHONWARNINGS"] = pwarn
-else:
-    del os.environ["PYTHONWARNINGS"]
+write_command_line_reference()
+prepare_notebooks()

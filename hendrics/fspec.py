@@ -648,13 +648,13 @@ def main(args=None):
 
     description = (
         "Create frequency spectra (PDS, CPDS, cospectrum) "
-        "starting from well-defined input ligthcurves. "
+        "starting from light curves or event lists. "
         "Files are processed one after the other; use HENparfspec to split a "
         "single long observation over several processors"
     )
     parser = argparse.ArgumentParser(description=description)
 
-    parser.add_argument("files", help="List of light curve files", nargs="+")
+    parser.add_argument("files", help="List of light curve or event files", nargs="+")
     parser.add_argument(
         "-b",
         "--bintime",
@@ -775,13 +775,13 @@ def main(args=None):
         "--emin",
         default=None,
         type=float,
-        help="Minimum energy (or PI if uncalibrated) to plot",
+        help="Minimum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--emax",
         default=None,
         type=float,
-        help="Maximum energy (or PI if uncalibrated) to plot",
+        help="Maximum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--lombscargle",

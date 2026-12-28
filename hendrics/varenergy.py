@@ -189,7 +189,7 @@ def main(args=None):
         "--count",
         default=False,
         action="store_true",
-        help="Calculate lag-energy",
+        help="Calculate the energy spectrum in counts",
     )
     parser.add_argument(
         "--label",

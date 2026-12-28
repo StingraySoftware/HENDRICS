@@ -3,101 +3,89 @@
 HENDRICS - High ENergy Data Reduction Interface from the Command Shell
 ======================================================================
 
-Description
------------
+HENDRICS is a set of commands for the **timing analysis** of X-ray data: studying how the
+light of a source changes with time, from milliseconds to days. You type the commands in a
+terminal, one for each step of the analysis, with no need to write a program. The
+calculations are done by `Stingray <https://docs.stingray.science>`__.
 
-This set of command-line scripts based on
-`Stingray <https://github.com/StingraySoftware/stingray>`__ is designed
-to do correctly and fairly easily a **quick-look (spectral-)timing
-analysis** of X-ray data, treating properly the gaps in the data due,
-e.g., to occultation from the Earth or passages through the SAA.
-Originally, its development as MaLTPyNT - Matteo's Libraries and Tools
-in Python for NuSTAR Timing - was driven by the need of performing
-aperiodic timing analysis on NuSTAR data, whose long dead time made it
-difficult to treat power density spectra with the usual tools. By
-exploiting the presence of two independent detectors, one could use the
-**cospectrum** as a proxy for the power density spectrum (for an
-explanation of why this is important, look at Bachetti et al., *ApJ*,
-800, 109 -`arXiv:1409.3248 <https://arxiv.org/abs/1409.3248>`__).
+Its development started, with the name MaLTPyNT (Matteo's Libraries and Tools in Python for
+NuSTAR Timing), to analyze NuSTAR data. NuSTAR's detectors stop for about 2.5 ms after each
+photon (the "dead time"), and this distorts the power spectra. The **cospectrum**, which
+compares the signals of its two independent detectors, solves most of the problem
+(`Bachetti et al. 2015 <https://arxiv.org/abs/1409.3248>`__). Today, HENDRICS works with the
+data of many X-ray missions.
 
-Today, this set of command line scripts is much more complete and it is
-capable of working with the data of many more satellites. Among the
-features already implemented are power density and cross spectra, time
-lags, pulsar searches with the Epoch folding and the Z\_n^2 statistics,
-color-color and color-intensity diagrams. More is in preparation:
-rms-energy, lag-energy, covariance-energy spectra, Lomb-Scargle
-periodograms and in general all that is available in
-`Stingray <https://github.com/StingraySoftware/stingray>`__. The
-analysis done in HENDRICS will be compatible with the graphical user
-interface `DAVE <https://github.com/StingraySoftware/dave>`__, so that
-users will have the choice to analyze single datasets with an easy
-interactive interface, and continue the analysis in batch mode with
-HENDRICS. The periodograms produced by HENDRICS (like a power density
-spectrum or a cospectrum), can be saved in a format compatible with
-``XSpec`` or ``ISIS``, for
-those who are familiar with those fitting packages. Despite its original
-main focus on NuSTAR, the software can be used to make standard
-aperiodic timing analysis on X-ray data from, in principle, any other
-satellite (for sure XMM-Newton and RXTE).
+What it does
+------------
 
-The **documentation** can be found
-`here <https://hendrics.readthedocs.io>`__.
+- **Prepare the data**: read the event files of X-ray missions, join, split and filter
+  them, and choose the good time intervals (GTIs), the times when the data can be used;
+- **Light curves**, colors (ratios of light curves in different energy bands) and
+  hardness-intensity diagrams;
+- **Frequency spectra**: power spectra, cross spectra, cospectra and time lags, that can
+  be fitted here or saved for `XSpec <https://heasarc.gsfc.nasa.gov/xanadu/xspec/>`__;
+- **Energy spectra of the variability**: how the amplitude and the time lags change with
+  the energy of the photons;
+- **Pulsars**: pulsation searches, folded profiles, measurements of the pulse period and
+  its changes;
+- **Simulations**: fake observations, to test what you can detect.
 
-A **tutorial** is also available
-`here <https://hendrics.readthedocs.io/en/main/tutorials/index.html>`__.
-
-Installation instructions
--------------------------
-
-To install stable or beta releases:
+An example
+----------
 
 ::
 
-    $ pip install hendrics
+    $ HENreadevents 002A.evt 002B.evt
+    $ HENlcurve 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -b -8 -e 3 30
+    $ HENfspec 002A_nustar_fpma_E3-30_lc.h5 002B_nustar_fpmb_E3-30_lc.h5 -k CPDS -o 002 --norm frac
+    $ HENrebin 002_cpds.h5 -r 0.03
+    $ HENplot 002_cpds_rebin0.03.h5
 
-For development versions:
+These commands read the events of the two detectors of NuSTAR, make a light curve for each
+of them, with bins of 1/256 s and photons between 3 and 30 keV, calculate the cross
+spectrum of the two light curves, average it in wider and wider frequency bins, and plot
+the result.
+
+The **documentation**, with tutorials and the list of all the commands, is at
+`hendrics.stingray.science <https://hendrics.stingray.science>`__.
+
+Installation
+------------
 
 ::
 
-    $ git clone git@github.com:StingraySoftware/HENDRICS
-    $ cd HENDRICS
-    $ pip install .
+    $ pip install "hendrics[recommended]"
 
+HENDRICS needs Python 3.12 or later. The `installation page
+<https://hendrics.stingray.science/en/main/install.html>`__ lists the optional packages and
+explains how to install the development version.
 
-License and notes for the users
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+How to cite HENDRICS
+--------------------
 
-This software is released with a 3-clause BSD license. You can find
-license information in the ``LICENSE.rst`` file.
+If you use HENDRICS in a publication, please cite:
 
-**If you use this software in a publication**, please refer to its
-Astrophysics Source Code Library identifier:
+1. Bachetti, M. 2018, HENDRICS: High ENergy Data Reduction Interface from the Command
+   Shell, `ascl:1805.019 <https://ascl.net/1805.019>`__ (Astrophysics Source Code
+   Library);
 
-1. Bachetti, M. 2018, HENDRICS: High ENergy Data Reduction Interface from the Command Shell, record `ascl:1805.019 <https://ascl.net/1805.019>`__.
+2. `Stingray <https://docs.stingray.science/en/stable/citing.html>`__, which does most of
+   the calculations;
 
-and please also cite `stingray <https://docs.stingray.science/en/stable/citing.html>`__
+3. if you use the cospectrum, `Bachetti et al. 2015, ApJ, 800, 109
+   <https://iopscience.iop.org/article/10.1088/0004-637X/800/2/109>`__.
 
-In particular, **if you use the cospectrum**, please also refer to:
+License and help
+----------------
 
-2. Bachetti et al. 2015, `ApJ <https://iopscience.iop.org/article/10.1088/0004-637X/800/2/109>`__ , **800**, 109.
-
-If you have found a bug please report it by creating a
-new issue on the `HENDRICS GitHub issue tracker. <https://github.com/StingraySoftware/HENDRICS/issues>`_
-
-Development guidelines
-----------------------
-
-Please follow the development workflow for
-`the Astropy project <https://docs.astropy.org/en/stable/development/workflow/development_workflow.html>`__.
-In the hendrics/tests
-directory, there is a test suite called ``test_fullrun.py``. These tests
-use the actual command line scripts, and should always pass (albeit with
-some adaptations). The other test suites, e.g. ``test_unit.py``, tests
-the API.
+HENDRICS is free software, with a 3-clause BSD license (see the file ``LICENSE.rst``). If
+something does not work, or a result looks wrong, please open an `issue on GitHub
+<https://github.com/StingraySoftware/HENDRICS/issues>`__. To contribute, see the file
+``CONTRIBUTING.md``.
 
 .. |Build Status| image:: https://github.com/StingraySoftware/HENDRICS/workflows/CI%20Tests/badge.svg
     :target: https://github.com/StingraySoftware/HENDRICS/actions/
 .. |Coverage Status| image:: https://codecov.io/gh/StingraySoftware/HENDRICS/branch/main/graph/badge.svg
   :target: https://app.codecov.io/gh/StingraySoftware/HENDRICS
 .. |Documentation Status| image:: https://readthedocs.org/projects/hendrics/badge/?version=main
-   :target: https://hendrics.readthedocs.io/en/main/?badge=main
+   :target: https://hendrics.stingray.science/en/main/?badge=main

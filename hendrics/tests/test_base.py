@@ -12,12 +12,25 @@ from hendrics.base import (
     _histogram2d_like_numba,
     _histogram_like_numba,
     deorbit_events,
+    find_peaks_in_image,
     histogram,
     histogram2d,
     memmapped_arange,
     normalize_dyn_profile,
 )
 from hendrics.tests import _dummy_par
+
+
+@pytest.mark.parametrize("peak", [(0, 12), (4, 19), (0, 0), (4, 12)])
+def test_find_peaks_in_image_on_the_edge(peak):
+    """A peak on the first or last row or column is found, like any other.
+
+    In a search, it can be the best candidate. It used to be ignored.
+    """
+    image = np.random.default_rng(1).uniform(0, 1, (9, 20))
+    image[peak] = 10
+    image[6, 5] = 5
+    assert np.array_equal(find_peaks_in_image(image, n=2), [peak, (6, 5)])
 
 
 class TestNormalize:

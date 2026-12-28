@@ -5,6 +5,7 @@ import os
 
 import numpy as np
 import pytest
+from stingray.lightcurve import Lightcurve
 
 from astropy import log
 from hendrics import calibrate, colors, io, lcurve, plot, read_events
@@ -21,6 +22,70 @@ HEN_FILE_EXTENSION = io.HEN_FILE_EXTENSION
 
 log.setLevel("DEBUG")
 # log.basicConfig(filename='HEN.log', level=log.DEBUG, filemode='w')
+
+
+@pytest.mark.parametrize("lc_dt", [10, 50])
+def test_plot_hid_with_gaps(tmp_path, lc_dt):
+    """The diagram contains ratios and count rates, matched in time also after a gap.
+
+    Color bins restart at each GTI, light curve bins do not. The rate increases linearly, so
+    we know its value in each color bin; the light curve is empty in the gap. A color is NaN if
+    there are no photons in one of the bands: that bin is not in the diagram.
+    """
+    gti = np.array([[0.0, 1000], [1530, 2600]])
+
+    color_time = np.concatenate([np.arange(25.0, 1000, 50), np.arange(1555.0, 2570, 50)])
+    ratio = 0.4 + color_time / 1e5
+    no_photons = 5
+    ratio[no_photons] = np.nan
+    color = Lightcurve(
+        color_time,
+        ratio,
+        err=ratio / 10,
+        input_counts=False,
+        err_dist="gauss",
+        gti=gti,
+        dt=50,
+        skip_checks=True,
+    )
+    color.e_intervals = np.array([3.0, 5, 5, 8])
+
+    lc_time = np.arange(lc_dt / 2, 2600, lc_dt)
+    rate = 1 + lc_time / 1000
+    rate[(lc_time > 1000) & (lc_time < 1530)] = 0
+    lc = Lightcurve(lc_time, rate * lc_dt, err=np.sqrt(rate * lc_dt), gti=gti, dt=lc_dt)
+
+    color_file = str(tmp_path / ("color" + HEN_FILE_EXTENSION))
+    lc_file = str(tmp_path / ("lc" + HEN_FILE_EXTENSION))
+    qdp_file = str(tmp_path / "hid.qdp")
+    io.save_lcurve(color, color_file, lctype="Color")
+    io.save_lcurve(lc, lc_file)
+    figname = str(tmp_path / "hid.png")
+    plot.main([color_file, lc_file, "--HID", "--noplot", "--figname", figname, "-o", qdp_file])
+
+    x, xerr, y, yerr = np.genfromtxt(qdp_file, skip_header=2).T
+    color_time, ratio = np.delete(color_time, no_photons), np.delete(ratio, no_photons)
+    assert np.allclose(x, ratio)
+    assert np.allclose(xerr, ratio / 10)
+    # The first color bin after the gap is only in part inside a light curve bin
+    assert np.allclose(y, 1 + color_time / 1000, atol=0.026)
+    # The error is that of the photons in 50 s, whatever the bins of the light curve
+    assert np.allclose(yerr, np.sqrt(y / 50), rtol=0.3)
+
+
+@pytest.mark.parametrize("second_file", [(5000, 1), (0, np.nan)])
+def test_plot_color_no_common_time(tmp_path, second_file):
+    """The error is clear if the times are different, or if one file has no valid data."""
+    files = []
+    for i, (start, value) in enumerate([(0, 1), second_file]):
+        files.append(str(tmp_path / f"lc{i}{HEN_FILE_EXTENSION}"))
+        time = start + np.arange(5.0, 100, 10)
+        lc = Lightcurve(
+            time, np.full(10, value), gti=[[start, start + 100]], dt=10, skip_checks=True
+        )
+        io.save_lcurve(lc, files[-1])
+    with pytest.raises(ValueError, match="no good time in common"):
+        plot.main([*files, "--HID", "--noplot", "--figname", str(tmp_path / "hid.png")])
 
 
 class TestFullRun:

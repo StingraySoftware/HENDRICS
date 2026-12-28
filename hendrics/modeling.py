@@ -17,7 +17,7 @@ def main_model(args=None):
     description = "Fit frequency spectra (PDS, CPDS, cospectrum) with user-defined models"
     parser = argparse.ArgumentParser(description=description)
 
-    parser.add_argument("files", help="List of light curve files", nargs="+")
+    parser.add_argument("files", help="List of (C)PDS files", nargs="+")
     parser.add_argument(
         "-m",
         "--modelfile",
@@ -84,10 +84,11 @@ def main_model(args=None):
             priors = constraints["priors"]
             max_post = True
 
+        # The fit starts from the values in the model. Stingray leaves out by itself the
+        # parameters that are fixed or tied
         parest, res = fit_powerspectrum(
             spectrum_filt,
             model,
-            model.parameters,
             max_post=max_post,
             priors=priors,
             fitmethod=args.fitmethod,

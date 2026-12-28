@@ -1,0 +1,1 @@
+``--fit-candidates`` now works when ``HENzsearch`` and ``HENefsearch`` search over the frequency derivative. Each candidate is fitted at its own frequency derivative. With ``--fit-frequency``, the fit used all the derivatives together, and gave wrong results.

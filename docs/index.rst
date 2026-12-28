@@ -1,13 +1,9 @@
-.. HENDRICS documentation main file, created by
-   sphinx-quickstart on Fri Aug 14 18:05:00 2015.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
-
 .. image:: images/hendrics_banner.jpg
     :width: 100%
 
 HENDRICS documentation
 ======================
+
 |Build Status| |Coverage Status| |Documentation Status|
 
 .. |Build Status| image:: https://github.com/StingraySoftware/HENDRICS/actions/workflows/ci_test.yml/badge.svg
@@ -17,93 +13,122 @@ HENDRICS documentation
 .. |Documentation Status| image:: https://readthedocs.org/projects/hendrics/badge/?version=main
    :target: https://hendrics.stingray.science/en/main/?badge=main
 
-Description
------------
+HENDRICS is a set of commands for the **timing analysis** of X-ray data: studying how the
+light of a source changes with time, from milliseconds to days. You type the commands in a
+terminal, one for each step of the analysis, with no need to write a program. The
+calculations are done by `Stingray <https://docs.stingray.science>`__, a Python library
+that you can use directly when you need something more flexible.
 
-This set of command-line scripts based on
-`Stingray <https://github.com/StingraySoftware/stingray>`__ is designed
-to do correctly and fairly easily a **quick-look (spectral-) timing
-analysis** of X-ray data. Among the
-features already implemented are power density and cross spectra, time
-lags, pulsar searches with the Epoch folding and the Z\_n^2 statistics,
-color-color and color-intensity diagrams, rms-energy, lag-energy,
-covariance-energy spectra. The
-analysis done in HENDRICS will be compatible with the graphical user
-interface `DAVE <https://github.com/StingraySoftware/dave>`__, so that
-users will have the choice to analyze single datasets with an easy
-interactive interface, and continue the analysis in batch mode with
-HENDRICS. The periodograms produced by HENDRICS (like a power density
-spectrum or a cospectrum), can be saved in a format compatible with
-``XSpec`` or ``ISIS``, for
-those who are familiar with those fitting packages. Despite its original
-main focus on NuSTAR, the software can be used to make standard
-aperiodic timing analysis on X-ray data from, in principle, any other
-satellite (for sure XMM-Newton and RXTE).
+It was born for NuSTAR, but it works with the data of many X-ray missions, such as
+XMM-Newton, NICER, RXTE, Swift and Chandra.
 
-What's new
+What it does
+------------
+
+- **Prepare the data**: read the event files of X-ray missions, join, split and filter
+  them, and choose the good time intervals (GTIs), the times when the data can be used;
+- **Light curves**, colors (ratios of light curves in different energy bands) and
+  hardness-intensity diagrams;
+- **Frequency spectra**: power spectra, cross spectra, cospectra and time lags, that can
+  be fitted here or saved for `XSpec <https://heasarc.gsfc.nasa.gov/xanadu/xspec/>`__;
+- **Energy spectra of the variability**: how the amplitude and the time lags change with
+  the energy of the photons;
+- **Pulsars**: pulsation searches, folded profiles, measurements of the pulse period and
+  its changes;
+- **Simulations**: fake observations, to test what you can detect.
+
+An example
 ----------
 
-Since HENDRICS 8.0
-~~~~~~~~~~~~~~~~~~
+::
 
-- ``HENfspec`` can calculate power spectra in parallel, over MPI or Python
-  multiprocessing (see :mod:`hendrics.parallel`), which makes long observations
-  tractable on a cluster or on all the cores of a laptop
-- ``HENfake`` accepts a ``--seed``, so simulated data sets are reproducible
-- Many bug fixes in HENDRICS, including parameter passing in Z_n statistics, invalid coordinate handling,
-  Numba compatibility, TOA fitting initialization
-- Improvements to OGIP format handling, imageio warnings, and log file management
-- Performance enhancements with memmap in zsearch and new safe intervals in event reading
-- Bad candidate filtering and support for filling short bad time intervals with random data
-- Multiple bugfixes and features from Stingray versions up to `2.3.X <https://github.com/StingraySoftware/stingray/releases>`__
-- New build infrastructure using `pyproject.toml` (PEP 621 compliant)
+    $ HENreadevents 002A.evt 002B.evt
+    $ HENlcurve 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -b -8 -e 3 30
+    $ HENfspec 002A_nustar_fpma_E3-30_lc.h5 002B_nustar_fpmb_E3-30_lc.h5 -k CPDS -o 002 --norm frac
+    $ HENrebin 002_cpds.h5 -r 0.03
+    $ HENplot 002_cpds_rebin0.03.h5
 
-See full CHANGELOG for details.
+These commands read the events of the two detectors of NuSTAR, make a light curve for each
+of them, with bins of 2\ :sup:`-8` s and photons between 3 and 30 keV, calculate the cross
+spectrum of the two light curves, average it in wider and wider frequency bins, and plot
+the result.
 
-Preliminary notes
------------------
+:ref:`quicklook-tutorial` explains each step, and :ref:`commands` lists all of them.
 
-HENDRICS vs FTOOLS (and together with FTOOLS)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+If you already use HENDRICS, read :ref:`whats-new-9`: some results change, and a few should
+be calculated again.
 
-vs POWSPEC
-++++++++++
+The spectra only use data inside the GTIs. When a satellite goes behind the Earth, for
+example, the gap in the data does not enter the calculation and leaves no spurious signal in
+the spectrum.
 
-HENDRICS does a better job than POWSPEC from several points of view:
+Getting started
+---------------
 
-- **Good time intervals** (GTIs) are completely avoided in the
-  computation. No gaps dirtying up the power spectrum! (This is
-  particularly important for NuSTAR, as orbital gaps are always present
-  in typical observation timescales)
+.. toctree::
+   :maxdepth: 1
 
-- The number of bins used in the power spectrum (or the cospectrum)
-  need not be a power of two! No padding needed.
+   install
+   tutorials/quicklook
+   whats_new_9
 
-License and notes for the users
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Tutorials
+---------
 
-This software is released with a 3-clause BSD license. You can find
-license information in the ``LICENSE.rst`` file.
+.. toctree::
+   :maxdepth: 1
 
-**If you use this software in a publication**, please refer to its
-Astrophysics Source Code Library identifier:
+   tutorials/index
 
-1. Bachetti, M. 2018, HENDRICS: High ENergy Data Reduction Interface from the Command Shell, record `ascl:1805.019 <https://ascl.net/1805.019>`__.
+Commands
+--------
 
-and please also cite `stingray <https://docs.stingray.science/en/stable/citing.html>`__
+.. toctree::
+   :maxdepth: 1
 
-In particular, **if you use the cospectrum**, please also refer to:
+   commands
 
-2. Bachetti et al. 2015, `ApJ <https://iopscience.iop.org/article/10.1088/0004-637X/800/2/109>`__ , **800**, 109.
+How it works
+------------
 
-If you have found a bug please report it by creating a
-new issue on the `HENDRICS GitHub issue tracker. <https://github.com/StingraySoftware/HENDRICS/issues>`_
+.. toctree::
+   :maxdepth: 2
+
+   technical_details
+
+For developers
+--------------
+
+.. toctree::
+   :maxdepth: 2
+
+   developers/index
+
+How to cite HENDRICS
+--------------------
+
+If you use HENDRICS in a publication, please cite:
+
+1. Bachetti, M. 2018, HENDRICS: High ENergy Data Reduction Interface from the Command
+   Shell, `ascl:1805.019 <https://ascl.net/1805.019>`__ (Astrophysics Source Code
+   Library);
+
+2. `Stingray <https://docs.stingray.science/en/stable/citing.html>`__, which does most of
+   the calculations;
+
+3. if you use the cospectrum, `Bachetti et al. 2015, ApJ, 800, 109
+   <https://iopscience.iop.org/article/10.1088/0004-637X/800/2/109>`__.
+
+License and help
+----------------
+
+HENDRICS is free software, with a 3-clause BSD license (see the file ``LICENSE.rst``). If
+something does not work, or a result looks wrong, please open an `issue on GitHub
+<https://github.com/StingraySoftware/HENDRICS/issues>`__.
 
 Acknowledgements
 ----------------
 
-(MaLTPyNT) 2.0
-~~~~~~~~~~~~~~
 I would like to thank all the co-authors of `the NuSTAR timing
 paper <https://arxiv.org/abs/1409.3248>`__ and the NuSTAR X-ray binaries
 working group. This software would not exist without the interesting
@@ -117,49 +142,8 @@ Italian <https://www.amazon.it/Programmare-con-Python-completa-DigitalLifeStyle-
 for his priceless pointers on Python coding and code management
 techniques.
 
-Getting started
----------------
-
-.. toctree::
-   :maxdepth: 2
-
-   install
-   tutorials/index
-
-Command line interface
-----------------------
-
-.. toctree::
-   :maxdepth: 2
-
-   scripts/cli
-
-Technical details
------------------
-
-.. toctree::
-   :maxdepth: 2
-
-   technical_details
-
-API documentation
------------------
-
-.. toctree::
-   :maxdepth: 2
-
-   hendrics/modules
-
-Technical details
------------------
-
-.. toctree::
-   :maxdepth: 2
-
-   technical_details
-
 Indices and tables
-==================
+------------------
 
 * :ref:`genindex`
 * :ref:`modindex`

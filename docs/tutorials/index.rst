@@ -1,14 +1,14 @@
 Tutorials
 =========
 
-.. toctree::
-   :maxdepth: 2
+If you have never used HENDRICS, start from :ref:`quicklook-tutorial`.
 
-   quicklook
+.. toctree::
+   :maxdepth: 1
+
    data_exploration
-   variability
-   agn
+   power_spectra
+   variability_energy
    pulsars
    targeted_searches
-   reverberation
    simulation

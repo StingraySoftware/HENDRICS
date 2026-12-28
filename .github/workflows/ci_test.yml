@@ -80,7 +80,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install tox
       - name: Install system dependencies
-        run: sudo apt-get -y install graphviz pandoc
+        run: sudo apt-get -y install graphviz
       - name: Print Python, pip, and tox versions
         run: |
           python -c "import sys; print(f'Python {sys.version}')"

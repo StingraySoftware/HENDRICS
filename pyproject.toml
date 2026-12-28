@@ -80,10 +80,7 @@ docs = [
     "jinja2==3.1.6",
     "docutils",
     "sphinx-astropy",
-    "sphinx-toolbox",
-    "nbsphinx>=0.8.3,!=0.8.8",
-    "nbconvert<7.14",
-    "pandoc",
+    "myst-nb",
     "ipython",
     "towncrier<25.9.0",
 ]
@@ -428,6 +425,7 @@ skip = """
 # misspellings that should be revisited and fixed in the future.
 ignore-words-list = """
     aas,
+    accreting,
     ans,
     bu,
     bubu,

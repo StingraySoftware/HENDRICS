@@ -711,7 +711,88 @@ def plot_folding(fnames, figname=None, xlog=None, ylog=None, output_data_file=No
         plt.savefig(figname)
 
 
+def _average_rate_in_intervals(lc, starts, stops):
+    """Average the count rate (or the color) of a light curve in some time intervals.
+
+    The bins of the light curve can have any length and any position with respect to the
+    intervals: each bin counts for the fraction of it that is inside the interval. Bins that
+    are not completely inside the good time intervals are ignored.
+
+    Parameters
+    ----------
+    lc : :class:`stingray.Lightcurve`
+        The light curve
+    starts, stops : np.ndarray
+        Start and stop time of the intervals
+
+    Returns
+    -------
+    rate, rate_err : np.ndarray
+        Average rate and its uncertainty in each interval (NaN if there are no data)
+    coverage : np.ndarray
+        Fraction of each interval covered by good bins
+    """
+    good = create_gti_mask(lc.time, lc.gti, dt=lc.dt) & np.isfinite(lc.countrate)
+    # Subtract a reference time, so that we can use double precision
+    tref, dt = starts[0], float(lc.dt)
+    time = (lc.time[good] - tref).astype(float)
+    starts, stops = (starts - tref).astype(float), (stops - tref).astype(float)
+
+    # Start and stop of each bin: start0, stop0, start1, stop1, ... Rounding errors might
+    # invert the stop of a bin and the start of the next.
+    edges = np.maximum.accumulate(np.ravel(np.column_stack((time - dt / 2, time + dt / 2))))
+
+    def integrate(values):
+        """Integral of ``values`` over the good time of each interval."""
+        steps = np.zeros(edges.size)
+        steps[1::2] = np.asarray(values, dtype=float) * dt
+        cumulative = np.cumsum(steps)
+        return np.interp(stops, edges, cumulative) - np.interp(starts, edges, cumulative)
+
+    if not np.any(good):
+        nans = np.full(starts.size, np.nan)
+        return nans, nans, np.zeros(starts.size)
+
+    exposure = integrate(np.ones(time.size))
+    exposure[exposure < 1e-6 * dt] = 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rate = integrate(lc.countrate[good]) / exposure
+        # The variance of an average is inversely proportional to the exposure
+        rate_err = np.sqrt(integrate(lc.countrate_err[good] ** 2) * dt) / exposure
+    return rate, rate_err, exposure / (stops - starts)
+
+
+def _match_light_curves(lc0, lc1):
+    """Calculate the rates (or colors) of two light curves in the same time intervals.
+
+    We use the bins of the light curve with the longest bins (the first, if they are equal).
+    Two light curves can have different bins even if their length is the same: those of
+    ``HENcolors`` restart at each good time interval, those of ``HENlcurve`` do not.
+    Bins with less than half of their time covered by good data are ignored.
+
+    Returns
+    -------
+    rate0, rate0_err, rate1, rate1_err : np.ndarray
+        Rates and uncertainties
+    """
+    reference = lc1 if lc1.dt > lc0.dt else lc0
+    starts, stops = reference.time - reference.dt / 2, reference.time + reference.dt / 2
+    rate0, rate0_err, coverage0 = _average_rate_in_intervals(lc0, starts, stops)
+    rate1, rate1_err, coverage1 = _average_rate_in_intervals(lc1, starts, stops)
+
+    good = (coverage0 > 0.5) & (coverage1 > 0.5)
+    if not np.any(good):
+        raise ValueError("The two files have no good time in common")
+    if not np.all(good):
+        log.info(f"Ignoring {np.sum(~good)} bins out of {good.size}, without enough good data")
+    return rate0[good], rate0_err[good], rate1[good], rate1_err[good]
+
+
 def plot_color(file0, file1, xlog=None, ylog=None, figname=None, output_data_file=None):
+    """Plot a color against another, or against the count rate.
+
+    The files can have different time bins: see `_match_light_curves`.
+    """
     import matplotlib.pyplot as plt
 
     type0, lc0 = get_file_type(file0)
@@ -721,21 +802,23 @@ def plot_color(file0, file1, xlog=None, ylog=None, figname=None, output_data_fil
         xlabel = "{3}-{2}/{1}-{0}".format(*lc0.e_intervals)
     if type1 == "color":
         ylabel = "{3}-{2}/{1}-{0}".format(*lc1.e_intervals)
+    # In a color light curve, the "count rate" is the ratio between the two bands
+    rate0, rate0_err, rate1, rate1_err = _match_light_curves(lc0, lc1)
     plt.errorbar(
-        lc0.counts,
-        lc1.counts,
-        xerr=lc0.counts_err,
-        yerr=lc1.counts_err,
+        rate0,
+        rate1,
+        xerr=rate0_err,
+        yerr=rate1_err,
         fmt="o",
         color="k",
         alpha=0.5,
     )
-    plt.scatter(lc0.counts, lc1.counts, zorder=10)
+    plt.scatter(rate0, rate1, zorder=10)
 
     if output_data_file is not None:
         save_as_qdp(
-            [lc0.counts, lc1.counts],
-            errors=[lc0.counts_err, lc1.counts_err],
+            [rate0, rate1],
+            errors=[rate0_err, rate1_err],
             filename=output_data_file,
             mode="a",
         )

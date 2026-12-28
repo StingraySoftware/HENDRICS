@@ -413,9 +413,9 @@ def main(args=None):
     description = (
         "Compute the Leahy-normalized power spectrum of an event list in parallel.\n"
         "The MPI version needs to be run with mpiexec, as follows:\n"
-        "mpiexec -n 10 python HENparfspec filename.fits --method mpi\n"
+        "mpiexec -n 10 HENparfspec filename.fits --method mpi\n"
         "To run the algorithm in parallel using multiprocessing, use:\n"
-        "python HENparfspec filename.fits --method multiprocessing --nproc 10\n"
+        "HENparfspec filename.fits --method multiprocessing --nproc 10\n"
         "To run the algorithm sequentially, for testing purposes, just execute "
         "HENparfspec filename.fits\n"
     )

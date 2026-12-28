@@ -878,6 +878,9 @@ def find_peaks_in_image(image, n=5, rough=False, **kwargs):
         best_cands = np.asarray(best_cands)[np.argsort(__best_stats)][::-1]
         return best_cands
 
+    # By default, ``skimage`` ignores the peaks on the edge of the image. But the best
+    # candidate of a search can be there
+    kwargs.setdefault("exclude_border", False)
     return peak_local_max(image, num_peaks=n, **kwargs)
 
 

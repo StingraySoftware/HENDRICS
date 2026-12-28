@@ -22,6 +22,7 @@ from .base import deorbit_events, get_model, hen_root, normalize_dyn_profile
 from .efsearch import h_test
 from .fold import create_default_template, filter_energy, get_TOAs_from_events
 from .io import load_events, load_folding
+from .known_ephemeris import extrapolate_ephemeris
 from .ml_timing import ml_pulsefit, normalized_template
 
 DEFAULT_COLORMAP = "cubehelix"
@@ -933,6 +934,46 @@ def run_interactive_phaseogram(
     return ip
 
 
+def _best_candidate(fname, pepoch=None):
+    """Read the best candidate from the file of a pulsation search.
+
+    Parameters
+    ----------
+    fname : str
+        File created by ``HENefsearch`` or ``HENzsearch``
+    pepoch : float, default None
+        Reference time (MJD) for the results. By default, we use the one of the search. It is
+        not always the start of the observation: with ``HENzsearch --fast``, it is the middle.
+
+    Returns
+    -------
+    freq, fdot : float
+        Frequency and frequency derivative at the time ``pepoch``
+    pepoch : float
+        Reference time (MJD). It is None if the user did not choose it and the file does not
+        have it
+    """
+    periodogram = load_folding(fname)
+    if periodogram.peaks is None or len(periodogram.peaks) == 0:
+        raise ValueError(
+            f"There are no candidates in {fname}. Repeat the search with --find-candidates or "
+            "--fit-frequency, or use the option -f of HENphaseogram"
+        )
+
+    # If the search was over the frequency only, a candidate is a single number
+    freq, *fdot = np.atleast_1d(periodogram.peaks[0]).astype(float)
+    fdot = fdot[0] if fdot else 0.0
+
+    if periodogram.pepoch is None:
+        return freq, fdot, pepoch
+    if pepoch is None:
+        return freq, fdot, float(periodogram.pepoch)
+    freq, fdot, _ = extrapolate_ephemeris(
+        freq, fdot=fdot, pepoch=float(periodogram.pepoch), target_epoch=pepoch
+    )
+    return freq, fdot, pepoch
+
+
 def main_phaseogram(args=None):
     description = "Plot an interactive phaseogram"
     from .base import _add_default_args, check_negative_numbers_in_args
@@ -987,13 +1028,13 @@ def main_phaseogram(args=None):
         "--emin",
         default=None,
         type=float,
-        help="Minimum energy (or PI if uncalibrated) to plot",
+        help="Minimum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--emax",
         default=None,
         type=float,
-        help="Maximum energy (or PI if uncalibrated) to plot",
+        help="Maximum energy (or PI if uncalibrated) of the events to use",
     )
     parser.add_argument(
         "--plot-only",
@@ -1031,9 +1072,7 @@ def main_phaseogram(args=None):
     if args.periodogram is None and args.freq is None:
         raise ValueError("One of -f or --periodogram arguments MUST be specified")
     elif args.periodogram is not None:
-        periodogram = load_folding(args.periodogram)
-        frequency = float(periodogram.peaks[0])
-        fdot = 0
+        frequency, fdot, args.pepoch = _best_candidate(args.periodogram, args.pepoch)
         fddot = 0
     else:
         frequency = args.freq
