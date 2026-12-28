@@ -675,7 +675,9 @@ HENfspec
                             Light curve bin time; if negative, interpreted as
                             negative power of 2. Default: 2^-12, or keep input lc
                             bin time (whatever is larger)
-      -r, --rebin REBIN     (C)PDS rebinning to apply. Default: none
+      -r, --rebin REBIN     Number of frequency bins to join together. For other
+                            types of rebinning, use HENrebin. Default: 1, no
+                            rebinning
       -f, --fftlen FFTLEN   Length of FFTs. Default: 512 s
       --fill-short-btis FILL_SHORT_BTIS
                             Fill bad time intervals shorter than this number of

@@ -93,6 +93,33 @@ def test_model_with_fixed_parameters(tmp_path, monkeypatch):
     assert np.isclose(model.amplitude_0.value, 10, rtol=0.1)
 
 
+@pytest.mark.parametrize("options", [[], ["--lombscargle"]])
+def test_rebin_joins_this_number_of_bins(options, tmp_path):
+    """``HENfspec -r 4`` averages the powers in groups of 4 bins, in all spectra."""
+    rng = np.random.default_rng(1234)
+    files = []
+    for instr in ["fpma", "fpmb"]:
+        times = np.sort(rng.uniform(0, 64, 5000))
+        files.append(str(tmp_path / (instr + "_ev" + HEN_FILE_EXTENSION)))
+        io.save_events(EventList(times, gti=[[0, 64]], mjdref=55000, instr=instr), files[-1])
+
+    results = []
+    for rebinning in [[], ["-r", "4"]]:
+        fspec.main([*files, "-b", "0.05", "-f", "16", *options, *rebinning])
+        results.append(
+            [io.load_pds(str(f)) for f in sorted(tmp_path.glob("*pds" + HEN_FILE_EXTENSION))]
+        )
+
+    assert len(results[0]) == len(results[1]) == 3
+    for original, rebinned in zip(*results):
+        n = original.freq.size // 4
+        assert rebinned.freq.size == n
+        assert np.isclose(rebinned.df, 4 * original.df)
+        for attr in ["freq", "power"]:
+            groups = getattr(original, attr)[: 4 * n].reshape(n, 4)
+            assert np.allclose(getattr(rebinned, attr), groups.mean(axis=1))
+
+
 def test_pds_fails_noclobber_exists():
     touch("bububu")
     with pytest.warns(UserWarning, match="File exists, and noclobber"):
