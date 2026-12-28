@@ -364,6 +364,39 @@ def fit(frequencies, stats, center_freq, width=None, obs_length=None, baseline=0
     return s
 
 
+def _stat_vs_frequency(frequencies, fdots, stats, peak, search_width):
+    """Get the curve of the statistic versus frequency that contains a candidate.
+
+    Parameters
+    ----------
+    frequencies, fdots, stats : np.ndarray
+        The search grid. If the search is over the frequency only, they have one dimension, and
+        ``fdots`` is not used. Otherwise, each row has a different frequency derivative.
+    peak : float or ``[freq, fdot]``
+        The candidate. If there is no frequency derivative, we choose the one with the
+        highest statistic close to the frequency of the candidate.
+    search_width : float
+        How far from the frequency of the candidate we look for the highest statistic
+
+    Returns
+    -------
+    freq : float
+        Frequency of the candidate
+    frequencies, stats : np.ndarray
+        One-dimensional arrays, at a single frequency derivative
+    """
+    freq, *fdot = np.atleast_1d(peak)
+    if np.ndim(stats) == 1:
+        return freq, frequencies, stats
+
+    if fdot:
+        row = np.argmin(np.abs(fdots[:, 0] - fdot[0]))
+    else:
+        close = np.abs(frequencies - freq) < search_width
+        row = np.argmax(np.max(np.where(close, stats, -np.inf), axis=1))
+    return freq, frequencies[row], stats[row]
+
+
 @njit(cache=True)
 def calculate_shifts(nprof: int, nbin: int, nshift: int, order: int = 1) -> np.array:
     shifts = np.linspace(-1.0, 1.0, nprof) ** order
@@ -2769,18 +2802,21 @@ def _common_main(args, func):
             warnings.warn("No peaks detected")
         elif args.fit_candidates and not (args.fast or args.ffa):
             search_width = 5 * oversample * step
-            for f in best_peaks:
-                good = np.abs(frequencies - f) < search_width
+            for peak in best_peaks:
+                f, freq_curve, stat_curve = _stat_vs_frequency(
+                    frequencies, fdots, stats, peak, search_width
+                )
+                good = np.abs(freq_curve - f) < search_width
                 if args.curve.lower() == "sinc":
                     best_fun = fit(
-                        frequencies[good],
-                        stats[good],
+                        freq_curve[good],
+                        stat_curve[good],
                         f,
                         obs_length=length,
                         baseline=baseline,
                     )
                 elif args.curve.lower() == "gaussian":
-                    best_fun = fit(frequencies[good], stats[good], f, baseline=baseline)
+                    best_fun = fit(freq_curve[good], stat_curve[good], f, baseline=baseline)
                 else:
                     raise ValueError("`--curve` arg must be sinc or gaussian")
 

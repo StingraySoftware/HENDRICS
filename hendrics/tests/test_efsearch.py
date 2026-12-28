@@ -42,6 +42,7 @@ from hendrics.io import (
     get_file_type,
     load_events,
     load_folding,
+    load_model,
     save_events,
     save_lcurve,
 )
@@ -107,6 +108,43 @@ def test_qffa_step_gives_row_ordered_profiles_to_fast_step(monkeypatch):
     times = np.sort(np.random.default_rng(0).uniform(0, 100, 1000))
     search_with_qffa_step(times, 1.0, nbin=16, nprof=32)
     assert orders == [True]
+
+
+@pytest.mark.parametrize("search", [main_efsearch, main_zsearch])
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--find-candidates"],
+        ["--fit-frequency", "9.9"],
+        ["--find-candidates", "--curve", "Gaussian"],
+    ],
+)
+def test_fit_candidates_with_fdot(tmp_path, monkeypatch, search, options):
+    """Candidates are fitted at their own frequency derivative.
+
+    The fitted curve must have the same height and position as the peak in the grid. If the
+    fit used all the derivatives together, the curve would be much lower.
+    """
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1)
+    length, freq, fdot = 1000, 9.9, 1e-6
+    times = np.sort(rng.uniform(0, length, 10000))
+    # Without ``--fast``, the reference time of the search is the start of the observation
+    phase = freq * times + 0.5 * fdot * times**2
+    times = times[rng.uniform(0, 1, times.size) < 0.5 + 0.4 * np.sin(2 * np.pi * phase)]
+    events = EventList(times, gti=np.array([[0, length]]), mjdref=55000)
+    save_events(events, "pulsar_ev" + HEN_FILE_EXTENSION)
+
+    command = "-f 9.895 -F 9.905 -n 16 -N 1 --fdotmin -2e-6 --fdotmax 2e-6 --fit-candidates"
+    outfile = search(["pulsar_ev" + HEN_FILE_EXTENSION, *command.split(), *options])[0]
+
+    result = load_folding(outfile)
+    best = np.unravel_index(np.argmax(result.stat), result.stat.shape)
+    assert np.isclose(result.fdots[best], fdot, atol=3e-7)
+    model = load_model(outfile.replace(HEN_FILE_EXTENSION, "__mod0__.p"))[0]
+    assert len(result.best_fits) == len(result.peaks)
+    assert np.isclose(model.mean.value, freq, atol=0.1 / length)
+    assert np.isclose(model.amplitude.value, result.stat[best], rtol=0.1)
 
 
 @pytest.mark.parametrize("oversample", [1, 2, 4])
