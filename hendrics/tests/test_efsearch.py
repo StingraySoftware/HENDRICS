@@ -9,7 +9,7 @@ from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
 
 from hendrics import base, efsearch
-from hendrics.base import HAS_PINT, hen_root
+from hendrics.base import HAS_PINT, HAS_SKIMAGE, hen_root
 from hendrics.efsearch import (
     HAS_IMAGEIO,
     _average_and_z_sub_search,
@@ -321,8 +321,9 @@ class TestCandidateErrors:
         )
         table = efsearch._analyze_qffa_results(ef)
         defined = ~np.isnan(table["f_err_n"])
-        assert len(table) == 3
-        assert np.count_nonzero(defined) == 2
+        # Without scikit-image, the candidates are the five highest cells, all in the first peak
+        assert len(table) == (3 if HAS_SKIMAGE else 5)
+        assert np.count_nonzero(defined) == (2 if HAS_SKIMAGE else 5)
         for name in ("f", "fdot"):
             assert np.array_equal(np.isnan(table[f"{name}_err_n"]), ~defined)
             assert np.array_equal(np.isnan(table[f"{name}_err_p"]), ~defined)
