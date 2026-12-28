@@ -1,5 +1,6 @@
 import os
 import shutil
+import warnings
 
 import numpy as np
 
@@ -11,7 +12,7 @@ except ImportError:
 
 import pytest
 import stingray
-from stingray import EventList
+from stingray import AveragedCrossspectrum, EventList
 
 from astropy import log
 from astropy.modeling import models
@@ -90,6 +91,33 @@ def test_model_with_fixed_parameters(tmp_path, monkeypatch):
     assert np.isclose(model.fwhm_0.value, 1, rtol=0.1)
     assert np.isclose(model.amplitude_1.value, 2, rtol=0.05)
     assert np.isclose(model.amplitude_0.value, 10, rtol=0.1)
+
+
+@pytest.mark.parametrize("options", [[], ["--lombscargle"]])
+def test_rebin_joins_this_number_of_bins(options, tmp_path):
+    """``HENfspec -r 4`` averages the powers in groups of 4 bins, in all spectra."""
+    rng = np.random.default_rng(1234)
+    files = []
+    for instr in ["fpma", "fpmb"]:
+        times = np.sort(rng.uniform(0, 64, 5000))
+        files.append(str(tmp_path / (instr + "_ev" + HEN_FILE_EXTENSION)))
+        io.save_events(EventList(times, gti=[[0, 64]], mjdref=55000, instr=instr), files[-1])
+
+    results = []
+    for rebinning in [[], ["-r", "4"]]:
+        fspec.main([*files, "-b", "0.05", "-f", "16", *options, *rebinning])
+        results.append(
+            [io.load_pds(str(f)) for f in sorted(tmp_path.glob("*pds" + HEN_FILE_EXTENSION))]
+        )
+
+    assert len(results[0]) == len(results[1]) == 3
+    for original, rebinned in zip(*results):
+        n = original.freq.size // 4
+        assert rebinned.freq.size == n
+        assert np.isclose(rebinned.df, 4 * original.df)
+        for attr in ["freq", "power"]:
+            groups = getattr(original, attr)[: 4 * n].reshape(n, 4)
+            assert np.allclose(getattr(rebinned, attr), groups.mean(axis=1))
 
 
 def test_pds_fails_noclobber_exists():
@@ -666,7 +694,8 @@ model = models.Const1D()
 
         command = f"{pdsfile1} -m {modelfile} --frequency-interval 0 10"
 
-        with pytest.warns(ComplexWarning):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ComplexWarning)
             modeling.main_model(command.split())
 
         out0 = os.path.join(
@@ -838,6 +867,43 @@ model = models.Const1D()
 
         cleanup_test_dir(self.datadir)
         cleanup_test_dir(".")
+
+
+@pytest.mark.parametrize("options", [[], ["--no-auxil"]])
+def test_errors_of_the_lags(tmp_path, monkeypatch, options):
+    """The errors of the lags from files are the same as those that Stingray gives in memory.
+
+    Files made by older versions of HENDRICS contain the error on the time lag, instead of the one on the
+    phase lag. They must also give the right errors.
+    """
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    events = []
+    for name in ["a", "b"]:
+        ev = EventList(np.sort(rng.uniform(0, 256, 20000)), gti=[[0, 256]], mjdref=55000)
+        ev.instr = name
+        io.save_events(ev, name + "_ev" + HEN_FILE_EXTENSION)
+        events.append(ev)
+    fspec.calc_cpds(
+        "a_ev" + HEN_FILE_EXTENSION,
+        "b_ev" + HEN_FILE_EXTENSION,
+        fftlen=4,
+        bintime=0.125,
+        outname="new_cpds" + HEN_FILE_EXTENSION,
+        no_auxil="--no-auxil" in options,
+    )
+    expected = AveragedCrossspectrum(*events, dt=0.125, segment_size=4, norm="leahy", silent=True)
+    lag, lag_err = expected.time_lag()
+
+    old = io.load_pds("new_cpds" + HEN_FILE_EXTENSION)
+    old.lag, old.lag_err = lag, lag_err
+    io.save_pds(old, "old_cpds" + HEN_FILE_EXTENSION, no_auxil="--no-auxil" in options)
+
+    for name in ["new", "old"]:
+        timelags.main([f"{name}_cpds{HEN_FILE_EXTENSION}"])
+        saved = np.genfromtxt(f"{name}_lags.qdp", skip_header=1)
+        assert np.allclose(saved[:, 1], lag)
+        assert np.allclose(saved[:, 2], lag_err)
 
 
 def test_fspec_exit_code_is_1_when_one_input_fails(tmp_path, monkeypatch):

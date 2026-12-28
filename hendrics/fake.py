@@ -15,6 +15,7 @@ from stingray.utils import assign_value_if_none
 from astropy import log
 from astropy.io.fits import Header
 
+from . import history
 from .base import deorbit_events, get_file_format, r_in
 from .fold import filter_energy
 from .io import HEN_FILE_EXTENSION, load_events, load_lcurve, save_events
@@ -516,6 +517,7 @@ def scramble(
     return new_event_list
 
 
+@history.command("HENscramble")
 def main_scramble(args=None):
     """Main function called by the `HENscramble` command line script."""
     import argparse

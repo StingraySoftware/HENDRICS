@@ -124,22 +124,111 @@ Image("fit.png")
 ```
 
 The black line is the best model. The dashed line shows how high a bin should be to be a detection, if
-the noise was 2 at all frequencies. The parameters of the model are in the file that ends with
-`_bestfit.p`:
+the noise was 2 at all frequencies.
+
+The table contains the best values of the parameters and their errors. The numbers at the end of the
+names count the components: 0 is the broad noise, 1 is the QPO, 2 is the constant. In the simulation,
+the QPO has a frequency of 3 Hz and a width of 0.3 Hz. For each Lorentzian, `Q` is the *quality
+factor*, the frequency divided by the width: the higher it is, the more regular the oscillation. The other
+numbers are useful to compare different models: {ref}`spectral-fits` explains them.
+
+The same table is in the text file that ends with `_bestfit.ecsv`. You can read it with any program, for
+example with Astropy:
 
 ```{code-cell} ipython3
-from hendrics.io import load_model
+from astropy.table import Table
 
-best_model = load_model("002A_nustar_fpma_0d00390625_128_leahy_pds_rebin0.05_bestfit.p")[0]
-for name, value in zip(best_model.param_names, best_model.parameters):
-    print(f"{name:12} {value:.3f}")
+best_fit = Table.read("002A_nustar_fpma_0d00390625_128_leahy_pds_rebin0.05_bestfit.ecsv")
+best_fit
 ```
 
-The numbers at the end of the names count the components: 0 is the broad noise, 1 is the QPO, 2 is
-the constant. In the simulation, the QPO has a frequency of 3 Hz and a width of 0.3 Hz.
+### Fit a cospectrum
 
-`HENmodel` assumes that the values are distributed as in a power spectrum. This is not true for a
-cospectrum: to fit it, use XSpec, as explained in {ref}`quicklook-tutorial`.
+`HENmodel` also accepts cross spectra. It fits their real part, the cospectrum. This time we use the `frac`
+normalization, so that `HENmodel` also calculates the fractional r.m.s. amplitude of each Lorentzian:
+
+```{code-cell} ipython3
+%%writefile cospectrum_model.py
+from astropy.modeling.models import Const1D, Lorentz1D
+
+broad_noise = Lorentz1D(amplitude=0.03, x_0=0, fwhm=1)
+broad_noise.x_0.fixed = True
+qpo = Lorentz1D(amplitude=0.02, x_0=3, fwhm=0.3)
+constant = Const1D(amplitude=0.001)
+model = broad_noise + qpo + constant
+```
+
+```{code-cell} ipython3
+!HENfspec 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -b -8 -f 128 -k CPDS --norm frac -o frac
+!HENrebin frac_cpds.h5 -r 0.03
+!HENmodel frac_cpds_rebin0.03.h5 -m cospectrum_model.py
+```
+
+With `x_0.fixed = True`, the center of the broad noise remains at 0. Some things to remember:
+
+- in a cospectrum, the constant is close to 0, so start from a small number;
+- the imaginary part is ignored. If the variability in one detector (or energy band) arrives later than in
+  the other, part of the signal is in the imaginary part, and the cospectrum is lower;
+- the fit uses the error bars of the cross spectrum. They are reliable only if you average many segments or
+  many frequencies. The cross spectra made with `HENfspec --lombscargle` do not have error bars, and
+  `HENmodel` cannot fit them.
+
+(rms-tutorial)=
+## How much does the source vary?
+
+The **fractional r.m.s. amplitude** says how much the brightness changes, compared to its average.
+`HENrms` measures it between two frequencies: it is the square root of the area between the spectrum and
+the noise level. It accepts the files of `HENfspec` with any normalization, before or after `HENrebin`.
+Here we measure all the variability between 0.1 and 9 Hz, the region of the QPO from 2 to 4 Hz, and a region
+where we see nothing, from 12 to 14 Hz:
+
+```{code-cell} ipython3
+!HENrms 002A_nustar_fpma_0d00390625_128_leahy_pds.h5 002_cpds.h5 -f 0.1 9 2 4 12 14 --noise-interval 14 20 -o rms.ecsv
+```
+
+The table is also in the file `rms.ecsv`. The power spectrum and the cross spectrum give similar
+values.
+
+**The noise level** is important. In a power spectrum, `HENrms` normally uses the theoretical one (2 in the Leahy
+normalization), but this is wrong if there is dead time. With `--noise-interval`, it measures the average
+power between two frequencies where the source does not vary. With dead time, the noise also changes with
+frequency, so this interval should be as close as possible to the signal. The cross spectrum of two
+detectors does not have this problem, because its noise level is 0: when you have it, use it. It
+only measures the variability that arrives at the same time in both files.
+
+**Detections and upper limits.** The `significance` is the power above the noise, divided by the standard
+deviation of the noise. If it is 3 or more (you can change it with `--threshold`), it is a detection. If
+not, there are two upper limits, at a confidence level of 95% (`--confidence`):
+
+- `rms_upper_limit` is for variability spread over the interval, such as a QPO;
+- `sine_upper_limit` is only for a pulsation with a constant frequency. It is the limit on the number
+  `a`, if the brightness is `mean * (1 + a * sin(x))`. It is not calculated for cross spectra.
+
+If the power is much *lower* than the noise level, the noise level is wrong: there is a warning, and no
+upper limit.
+
+Some more details:
+
+- if a bin of the spectrum is only partly inside the interval, only that part of its power is used;
+- dead time makes the variability weaker, and `HENrms` does not correct for it;
+- the average brightness includes the background. If only a part of the photons comes from the source,
+  divide the r.m.s. by that part (e.g. by 0.8 if 20% of the photons are background);
+- files made with `HENfspec --lombscargle`, and cross spectra made with `HENsumfspec`, are not accepted.
+
+```{code-cell} ipython3
+:tags: [remove-cell]
+
+# Compare the results with the true values (this cell is not shown in the documentation)
+from astropy.table import Table
+
+rms = Table.read("rms.ecsv")
+assert list(rms["detected"]) == [True, True, False] * 2
+# The amplitude of the simulated signal in these intervals, after the delays that depend on energy,
+# the constant part and the dead time, that makes it 12% weaker
+for row, true_rms in zip(rms, [0.197, 0.098, 0] * 2):
+    if row["detected"]:
+        assert abs(row["rms"] - true_rms) < 4 * row["rms_err"]
+```
 
 ## Time lags between energies
 
@@ -153,26 +242,82 @@ because of dead time, and create false lags.
 !HENlcurve 002B_nustar_fpmb_ev.h5 -b -6 -e 3 5 -o soft_lc.h5
 !HENfspec hard_lc.h5 soft_lc.h5 -k CPDS -f 100 --norm frac -o lag
 !HENrebin lag_cpds.h5 -r 0.3
-!HENlags lag_cpds_rebin0.3.h5
+!HENlags lag_cpds_rebin0.3.h5 --noise-interval 6 9
 ```
+
+`HENlags` writes two files: a simple one with frequency, lag and error (`_lags.qdp`), and a table with
+also the phase lags and the **coherence** (`_lags.ecsv`). The table can be read with Astropy, and it also
+contains the units and a description of each column.
+
+The coherence tells if the changes in the two light curves are related. It is 1 if one light curve can be
+obtained from the other, for example if they are the same but one is late. It is 0 if they have nothing in
+common: in this case, the lag has no meaning. There are two types:
+
+- the **raw** coherence is calculated from the data as they are. The noise of the photons is different in
+  the two light curves, so it makes the raw coherence small, even if the source changes in the same
+  way. It tells if there is enough signal to measure a lag;
+- the **intrinsic** coherence is what remains after subtracting the noise. It tells if the *source*
+  changes in the same way in the two bands.
+
+If there is only noise, the raw coherence is about 1/*n*, where *n* is the number of averaged powers, or less.
+We only trust the lags where it is at least 6 times larger than this:
 
 ```{code-cell} ipython3
 import numpy as np
+from astropy.table import Table
 
-frequency, lag, lag_error = np.genfromtxt("lag_cpds_rebin0.3_lags.qdp", skip_header=1).T
-good = (frequency > 0.2) & (frequency < 5)
+table = Table.read("lag_cpds_rebin0.3_lags.ecsv")
+frequency, lag, lag_error = table["frequency"], table["time_lag"], table["time_lag_err"]
+raw, intrinsic = table["raw_coherence"], table["intrinsic_coherence"]
+low, high = table["intrinsic_coherence_low"], table["intrinsic_coherence_high"]
+good = raw > 6 / table["n_averages"]
 
-plt.figure(figsize=(6, 3.5))
-plt.errorbar(frequency[good], lag[good], yerr=lag_error[good], fmt="o")
-plt.axhline(0, color="k", linestyle=":")
-plt.xscale("log")
-plt.xlabel("Frequency (Hz)")
-plt.ylabel("Lag (s)");
+fig, (top, middle, bottom) = plt.subplots(3, 1, figsize=(6, 7), sharex=True)
+top.loglog(frequency, raw, "o", color="0.7")
+top.loglog(frequency[good], raw[good], "o")
+top.loglog(frequency, 6 / table["n_averages"], "k--")
+top.set_ylabel("Raw coherence")
+
+error = [(intrinsic - low)[good], (high - intrinsic)[good]]
+middle.errorbar(frequency[good], intrinsic[good], yerr=error, fmt="o")
+middle.axhline(1, color="k", linestyle=":")
+middle.set_ylim(0, 3)
+middle.set_ylabel("Intrinsic coherence")
+
+bottom.errorbar(frequency[~good], lag[~good], yerr=lag_error[~good], fmt="o", color="0.7")
+bottom.errorbar(frequency[good], lag[good], yerr=lag_error[good], fmt="o")
+bottom.axhline(0, color="k", linestyle=":")
+bottom.set_ylim(-0.3, 0.3)
+bottom.set_ylabel("Lag (s)")
+bottom.set_xlabel("Frequency (Hz)");
 ```
 
 A **positive** lag means that the *first* file is late: here, the photons with higher energy arrive about
-0.05 s after the others. We only plot the frequencies where the source is variable. At the others there is
-only noise, and the errors are very large.
+0.05 s after the others. The gray points are below the dashed line: there is too much noise there, and we
+should not use them, even if some of them have small errors.
+
+The intrinsic coherence is about 1 in most of the points, as it should be: in our simulation, the same
+source changes in the two bands. A few points, for example at about 2.5 Hz, are well above 1. This has no
+physical meaning: there the signal is much weaker than the noise, so a small mistake in the level of the
+noise has a large effect. The upper end of the error bar is not reliable where it is equal to 2 or to the
+value itself: it means that the data cannot say how high the coherence is.
+
+Some advice about the coherence:
+
+- the two light curves **must not have photons in common**. Use different detectors, as here, or
+  energy bands that do not overlap. Otherwise, the noise is also in common, and it looks like a signal
+  with no lag;
+- the noise that is subtracted is the theoretical one, if you do not use `--noise-interval`. With **dead
+  time**, the real noise is lower, and the intrinsic coherence is wrong: it can be much larger than 1, or
+  not defined (`nan`). The option `--noise-interval 6 9` measures the noise between 6 and 9 Hz, where our
+  source is not variable. It is only an approximation, because with dead time the noise changes with
+  frequency: choose an interval close to the frequencies that you want to study. The raw coherence and
+  the lags almost do not depend on this;
+- average many powers, at least 50 in each bin. But do not use very wide bins: if the phase lag
+  changes a lot inside a bin, the coherence is lower;
+- the spectrum must contain the power spectra of the two light curves. If you used the option
+  `--no-auxil` of `HENfspec`, the coherence and the errors in the table are `nan`. The same happens with
+  spectra that are not averaged. With those summed by `HENsumfspec`, the lags in the table are `nan` too.
 
 To see how the lag changes with energy, see {ref}`variability-energy-tutorial`.
 
@@ -209,10 +354,11 @@ assert 1.5 < power.power[high].mean() < 1.8
 cospectrum = cross.power.real[high]
 assert abs(cospectrum.mean()) < 4 * cospectrum.std() / np.sqrt(cospectrum.size)
 
-fit = dict(zip(best_model.param_names, best_model.parameters))
-assert abs(fit["x_0_1"] - truth.QPO[0]) < 0.1
-assert abs(fit["fwhm_1"] - truth.QPO[1]) < 0.15
-assert abs(fit["fwhm_0"] - truth.BROAD_NOISE[1]) < 0.3
+for table in best_fit, Table.read("frac_cpds_rebin0.03_bestfit.ecsv"):
+    fit = dict(zip(table["name"], table["value"]))
+    assert abs(fit["x_0_1"] - truth.QPO[0]) < 0.1
+    assert abs(fit["fwhm_1"] - truth.QPO[1]) < 0.15
+    assert abs(fit["fwhm_0"] - truth.BROAD_NOISE[1]) < 0.3
 
 
 def average_delay(e_min, e_max):

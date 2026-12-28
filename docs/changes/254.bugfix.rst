@@ -1,0 +1,1 @@
+``HENmodel`` now fits cross spectra with the right statistics, and repeats the fit to avoid wrong results. Before, it treated the cospectrum as a power spectrum, and the best fit could be very wrong.

@@ -16,6 +16,7 @@ from stingray.utils import show_progress
 from astropy import log
 from astropy.logger import AstropyUserWarning
 
+from . import history
 from .base import (
     HENDRICS_STAR_VALUE,
     common_name,
@@ -189,6 +190,7 @@ def _provide_cross_periodograms(events1, events2, fftlen, dt, norm):
         yield pds
 
 
+@history.one_product()
 def calc_pds(
     lcfile,
     fftlen,
@@ -225,7 +227,7 @@ def calc_pds(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization: str
         'Leahy', 'frac', 'rms', or any normalization accepted by ``stingray``.
         Default 'Leahy'
@@ -305,7 +307,7 @@ def calc_pds(
         )
 
     if pdsrebin is not None and pdsrebin != 1:
-        pds = pds.rebin(pdsrebin)
+        pds = pds.rebin(f=pdsrebin)
     pds.instr = instr
     pds.fftlen = fftlen
     pds.back_phots = back_ctrate * fftlen
@@ -323,6 +325,7 @@ def calc_pds(
     return outname
 
 
+@history.one_product()
 def calc_cpds(
     lcfile1,
     lcfile2,
@@ -362,7 +365,7 @@ def calc_cpds(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization : str
         'Leahy', 'frac', 'rms', or any normalization accepted by ``stingray``.
         Default 'Leahy'
@@ -457,13 +460,16 @@ def calc_cpds(
         )
 
     if pdsrebin is not None and pdsrebin != 1:
-        cpds = cpds.rebin(pdsrebin)
+        cpds = cpds.rebin(f=pdsrebin)
 
     cpds.instrs = instr1 + "," + instr2
     cpds.fftlen = fftlen
     cpds.back_phots = back_ctrate * fftlen
     cpds.mjdref = mjdref
-    cpds.lag, cpds.lag_err = cpds.time_lag()
+    if not lombscargle:
+        # Be sure that the errors on the phase lags (``lag_err``) are calculated, and saved in
+        # the file: without the power spectra (``no_auxil``) it is not possible to do it later
+        cpds.phase_lag()
 
     log.info(f"Saving CPDS to {outname}")
     save_pds(
@@ -522,7 +528,7 @@ def calc_fspec(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization : str
         'Leahy' [3] or 'rms' [4] [5]. Default 'Leahy'.
     back_ctrate : float
@@ -653,6 +659,7 @@ def calc_fspec(
     return failed
 
 
+@history.command("HENfspec")
 def main(args=None):
     """Main function called by the `HENfspec` command line script."""
     import argparse
@@ -685,7 +692,10 @@ def main(args=None):
         "--rebin",
         type=int,
         default=1,
-        help="(C)PDS rebinning to apply. Default: none",
+        help=(
+            "Number of frequency bins to join together. For other types of rebinning, use "
+            "HENrebin. Default: 1, no rebinning"
+        ),
     )
     parser.add_argument(
         "-f",

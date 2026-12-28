@@ -5,10 +5,12 @@ from stingray.utils import assign_value_if_none
 
 from astropy import log
 
+from . import history
 from .fspec import average_periodograms
 from .io import HEN_FILE_EXTENSION, get_file_type, save_pds
 
 
+@history.one_product()
 def sum_fspec(files, outname=None):
     """Take a bunch of (C)PDSs and sums them."""
     # Read the first file, and hold on to it: the generator below would
@@ -34,6 +36,7 @@ def sum_fspec(files, outname=None):
     return tot_contents
 
 
+@history.command("HENsumfspec")
 def main(args=None):
     """Main function called by the `HENsumfspec` command line script."""
     import argparse

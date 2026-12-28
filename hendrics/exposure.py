@@ -15,6 +15,7 @@ from stingray.utils import assign_value_if_none
 
 from astropy import log
 
+from . import history
 from .base import hen_root
 from .io import HEN_FILE_EXTENSION, get_file_type, save_lcurve
 
@@ -258,6 +259,7 @@ def _plot_corrected_light_curve(time, lc, expo, gti=None, outroot="expo"):
     plt.close(fig)
 
 
+@history.one_product()
 def correct_lightcurve(lc_file, uf_file, outname=None, expo_limit=1e-7):
     """Apply exposure correction to light curve.
 
@@ -311,6 +313,7 @@ def correct_lightcurve(lc_file, uf_file, outname=None, expo_limit=1e-7):
     return outname
 
 
+@history.command("HENexposure")
 def main(args=None):
     """Main function called by the `HENexposure` command line script."""
     import argparse

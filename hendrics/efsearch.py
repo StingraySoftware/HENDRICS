@@ -31,6 +31,7 @@ from astropy import log
 from astropy.logger import AstropyUserWarning
 from astropy.table import Table, vstack
 
+from . import history
 from .base import (
     HAS_NUMBA,
     HENDRICS_STAR_VALUE,
@@ -2670,7 +2671,7 @@ def _common_main(args, func):
         warnings.warn(f"The number of bins is too small for Z search. Increasing to {args.nbin}")
 
     outfiles = []
-    for i_f, fname in enumerate(files):
+    for i_f, fname in enumerate(history.one_at_a_time(files)):
         log.info(f"Treating {fname}")
         mjdref = 0
         kwargs = {}
@@ -2898,11 +2899,13 @@ def _common_main(args, func):
     return outfiles
 
 
+@history.command("HENefsearch")
 def main_efsearch(args=None):
     """Main function called by the `HENefsearch` command line script."""
     return _common_main(args, epoch_folding_search)
 
 
+@history.command("HENzsearch")
 def main_zsearch(args=None):
     """Main function called by the `HENzsearch` command line script."""
     return _common_main(args, z_n_search)

@@ -1,0 +1,1 @@
+The errors of the time lags in ``HENlags`` and ``HEN2xspec`` were wrong (too small above 0.16 Hz) for cross spectra that were not rebinned with ``HENrebin``. Now they are right, also for the cross spectra saved by older versions: there is no need to run ``HENfspec`` again.

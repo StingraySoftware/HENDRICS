@@ -1,0 +1,1 @@
+``HENfspec -r N`` now joins ``N`` frequency bins together, as ``HENrebin`` does. Before, it made bins that were ``N`` Hz wide.
