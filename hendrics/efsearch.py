@@ -32,6 +32,7 @@ from .base import (
     HAS_NUMBA,
     HENDRICS_STAR_VALUE,
     adjust_dt_for_power_of_two,
+    cached_njit,
     deorbit_events,
     find_peaks_in_image,
     fold_detection_level,
@@ -40,7 +41,6 @@ from .base import (
     histogram,
     histogram2d,
     memmapped_arange,
-    njit,
     prange,
     scratch_file_name,
     show_progress,
@@ -397,18 +397,18 @@ def _stat_vs_frequency(frequencies, fdots, stats, peak, search_width):
     return freq, frequencies[row], stats[row]
 
 
-@njit(cache=True)
+@cached_njit()
 def calculate_shifts(nprof: int, nbin: int, nshift: int, order: int = 1) -> np.array:
     shifts = np.linspace(-1.0, 1.0, nprof) ** order
     return nshift * shifts
 
 
-@njit(cache=True)
+@cached_njit()
 def mod(num, n2):
     return np.mod(num, n2)
 
 
-@njit(cache=True)
+@cached_njit()
 def _shift_and_sum_loop(repeated_profiles, lshift, qshift, splat_prof, base_shift, quadbaseshift):
     """Shift each profile by a whole number of bins, and add them all up.
 
@@ -446,7 +446,7 @@ def _shift_and_sum_numpy(repeated_profiles, lshift, qshift, splat_prof, base_shi
 shift_and_sum = _shift_and_sum_loop if HAS_NUMBA else _shift_and_sum_numpy
 
 
-@njit(fastmath=True, cache=True)
+@cached_njit(fastmath=True)
 def z_n_fast(phase, norm, n=2):
     """Z^2_n statistics, a` la Buccheri+03, A&A, 128, 245, eq. 2.
 
@@ -487,7 +487,7 @@ def z_n_fast(phase, norm, n=2):
     return 2 / total_norm * result
 
 
-@njit(cache=True)
+@cached_njit()
 def _average_and_z_sub_search(profiles, n=2):
     """Z^2_n statistics calculated in sub-profiles.
 
@@ -921,7 +921,7 @@ def _plot_transient_search_frames(results, gif_name, force_plotting):
     return all_images
 
 
-@njit(nogil=True, parallel=True, cache=True)
+@cached_njit(nogil=True, parallel=True)
 def _fast_step_constants(nprof, nbin, n):
     """Constants of `_fast_step`, shared with its GPU version to get identical results.
 
@@ -949,7 +949,7 @@ def _fast_step_constants(nprof, nbin, n):
     return base_shift, quad_base_shift, cached_cos, cached_sin
 
 
-@njit(nogil=True, parallel=True, cache=True)
+@cached_njit(nogil=True, parallel=True)
 def _fast_step(profiles, L, Q, linbinshifts, quabinshifts, nbin, n=2):
     nprof = profiles.shape[0]
     base_shift, quad_base_shift, cached_cos, cached_sin = _fast_step_constants(nprof, nbin, n)
@@ -976,7 +976,7 @@ def _fast_step(profiles, L, Q, linbinshifts, quabinshifts, nbin, n=2):
     return stats
 
 
-@njit(parallel=True, cache=True)
+@cached_njit(parallel=True)
 def _fast_phase_fdot(ts, mean_f, mean_fdot=0):
     phases = ts * mean_f + 0.5 * ts * ts * mean_fdot
     return phases - np.floor(phases)
@@ -985,14 +985,14 @@ def _fast_phase_fdot(ts, mean_f, mean_fdot=0):
 ONE_SIXTH = 1 / 6
 
 
-@njit(parallel=True, cache=True)
+@cached_njit(parallel=True)
 def _fast_phase_fddot(ts, mean_f, mean_fdot=0, mean_fddot=0):
     tssq = ts * ts
     phases = ts * mean_f + 0.5 * tssq * mean_fdot + ONE_SIXTH * tssq * ts * mean_fddot
     return phases - np.floor(phases)
 
 
-@njit(parallel=True, cache=True)
+@cached_njit(parallel=True)
 def _fast_phase(ts, mean_f):
     phases = ts * mean_f
     return phases - np.floor(phases)
