@@ -15,6 +15,8 @@ from stingray.utils import histogram
 from astropy import log
 from astropy.logger import AstropyUserWarning
 
+from . import history
+
 
 def get_data_intervals(interval_idxs, info=None, fname=None, sample_time=None):
     """Generate light curves for specified time intervals from event data.
@@ -400,12 +402,14 @@ def main_multiprocessing(fname, sample_time, segment_size, world_size=8):
     return output
 
 
+@history.command("HENparfspec")
 def main(args=None):
     import argparse
 
     from .base import (
         _add_default_args,
         check_negative_numbers_in_args,
+        get_file_format,
         hen_root,
         interpret_bintime,
     )
@@ -550,4 +554,6 @@ def main(args=None):
     if normalization != "leahy":
         pds = pds.to_norm(normalization)
 
+    if get_file_format(outfname) == "hdf5":
+        setattr(pds, history.HISTORY_KEY, history.updated_history(pds))
     pds.write(outfname)

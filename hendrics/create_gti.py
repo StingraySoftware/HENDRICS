@@ -15,6 +15,7 @@ from stingray.utils import assign_value_if_none
 from astropy import log
 from astropy.logger import AstropyUserWarning
 
+from . import history
 from .base import hen_root
 from .io import HEN_FILE_EXTENSION, get_file_type, load_data, save_data
 
@@ -28,6 +29,7 @@ def filter_gti_by_length(gti, minimum_length):
     return eliminate_short_gtis(np.reshape(gti, (-1, 2)), minimum_length)
 
 
+@history.one_product()
 def create_gti(fname, filter_expr, safe_interval=[0, 0], outfile=None, minimum_length=0):
     """Create a GTI list by using boolean operations on file data.
 
@@ -111,6 +113,7 @@ def apply_gti(fname, gti, outname=None, minimum_length=0):
     return newgti
 
 
+@history.command("HENcreategti")
 def main(args=None):
     """Main function called by the `HENcreategti` command line script."""
     import argparse
@@ -189,7 +192,7 @@ def main(args=None):
     if filter_expr is None and args.apply_gti is None:
         sys.exit("Please specify filter expression (-f option) or input GTI file (-a option)")
 
-    for fname in files:
+    for fname in history.one_at_a_time(files):
         if args.apply_gti is not None:
             data = load_data(args.apply_gti)
             gti = data["gti"]

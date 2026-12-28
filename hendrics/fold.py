@@ -23,6 +23,7 @@ from stingray.utils import assign_value_if_none, fft, fftfreq, ifft
 from astropy import log
 from astropy.stats import poisson_conf_interval
 
+from . import history
 from .base import hen_root, normalize_dyn_profile
 from .io import filter_energy, load_events
 
@@ -915,6 +916,7 @@ def main_fold(args=None):
     )
 
 
+@history.command("HENdeorbit")
 def main_deorbit(args=None):
     import argparse
 
@@ -933,7 +935,7 @@ def main_deorbit(args=None):
         args.loglevel = "DEBUG"
 
     log.setLevel(args.loglevel)
-    for fname in args.files:
+    for fname in history.one_at_a_time(args.files):
         log.info(f"Deorbiting events from {fname}")
         events = load_events(fname)
         events = deorbit_events(events, parameter_file=args.deorbit_par)

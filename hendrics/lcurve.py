@@ -14,6 +14,7 @@ from stingray.utils import assign_value_if_none
 from astropy import log
 from astropy.logger import AstropyUserWarning
 
+from . import history
 from .base import (
     deorbit_events,
     hen_root,
@@ -94,6 +95,7 @@ def join_lightcurve_objs(lclist):
     return outlcs
 
 
+@history.one_product()
 def join_lightcurves(lcfilelist, outfile="out_lc" + HEN_FILE_EXTENSION):
     """Join light curves from different files.
 
@@ -186,6 +188,7 @@ def scrunch_lightcurve_objs(lclist):
     return lc0
 
 
+@history.one_product()
 def scrunch_lightcurves(lcfilelist, outfile="out_scrlc" + HEN_FILE_EXTENSION, save_joint=False):
     """Create a single light curve from input light curves.
 
@@ -286,6 +289,7 @@ def filter_lc_gtis(lc, safe_interval=None, delete=False, min_length=0, return_bo
         return newlc
 
 
+@history.one_product()
 def lcurve_from_events(
     f,
     safe_interval=0,
@@ -645,7 +649,7 @@ def lcurve_from_txt(
 
 
 def _baseline_lightcurves(lcurves, outroot, p, lam):
-    for i, f in enumerate(lcurves):
+    for i, f in enumerate(history.one_at_a_time(lcurves)):
         if outroot is None:
             outroot_f = hen_root(f) + "_lc_baseline"
         else:
@@ -739,7 +743,7 @@ def _execute_lcurve(args):
         for a in arglist:
             outfiles.append(wrap_fun(a))
     else:
-        with Pool(processes=args.nproc) as pool:
+        with Pool(processes=args.nproc, **history.for_workers()) as pool:
             outfiles = list(pool.imap_unordered(wrap_fun, arglist))
 
     log.debug(f"{outfiles}")
@@ -751,6 +755,7 @@ def _execute_lcurve(args):
         join_lightcurves(outfiles)
 
 
+@history.command("HENlcurve")
 def main(args=None):
     """Main function called by the `HENlcurve` command line script."""
     import argparse
@@ -849,6 +854,7 @@ def main(args=None):
     _execute_lcurve(args)
 
 
+@history.command("HENscrunchlc")
 def scrunch_main(args=None):
     """Main function called by the `HENscrunchlc` command line script."""
     import argparse
@@ -890,6 +896,7 @@ def scrunch_main(args=None):
     scrunch_lightcurves(files, args.out)
 
 
+@history.command("HENbaseline")
 def baseline_main(args=None):
     """Main function called by the `HENbaseline` command line script."""
     import argparse

@@ -1,6 +1,7 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 """Read and save event lists from FITS files."""
 
+import copy
 import os
 import warnings
 from collections.abc import Iterable
@@ -15,6 +16,7 @@ from stingray.gti import (
 
 from astropy import log
 
+from . import history
 from .base import common_name, hen_root
 from .io import HEN_FILE_EXTENSION, load_events, save_events
 
@@ -233,14 +235,22 @@ def multiple_event_concatenate(event_lists):
         if abs(ev.mjdref - mjdref) > 1e-6 / 86400:
             warnings.warn("Different MJDREF in the event lists; changing MJDREF")
             ev = ev.change_mjdref(mjdref)
+        if hasattr(ev, history.HISTORY_KEY):
+            # Stingray would join the texts, and warn that they are different
+            ev = copy.copy(ev)
+            delattr(ev, history.HISTORY_KEY)
         same_mjdref.append(ev)
 
     ev_new = same_mjdref[0].join(same_mjdref[1:])
+    all_steps = history.merge_histories([history.get_history(ev) for ev in event_lists])
+    if all_steps:
+        setattr(ev_new, history.HISTORY_KEY, history.to_text(all_steps))
     if hasattr(event_lists[0], "header"):
         ev_new.header = event_lists[0].header
     return ev_new
 
 
+@history.one_product()
 def join_eventlists(event_file1, event_file2, new_event_file=None, ignore_instr=False):
     """Join two event files.
 
@@ -284,6 +294,7 @@ def join_eventlists(event_file1, event_file2, new_event_file=None, ignore_instr=
     return new_event_file
 
 
+@history.one_product()
 def join_many_eventlists(eventfiles, new_event_file=None, ignore_instr=False):
     """Join three or more event files.
 
@@ -412,6 +423,7 @@ def split_eventlist_at_mjd(fname, mjd):
     return all_files
 
 
+@history.command("HENjoinevents")
 def main_join(args=None):
     """Main function called by the `HENjoinevents` command line script."""
     import argparse
@@ -443,6 +455,7 @@ def main_join(args=None):
         )
 
 
+@history.command("HENsplitevents")
 def main_splitevents(args=None):
     """Main function called by the `HENsplitevents` command line script."""
     import argparse
@@ -480,6 +493,7 @@ def main_splitevents(args=None):
     return split_eventlist(args.fname, max_length=args.length_split, overlap=args.overlap)
 
 
+@history.command("HENreadevents")
 def main(args=None):
     """Main function called by the `HENreadevents` command line script."""
     import argparse
@@ -597,7 +611,7 @@ def main(args=None):
     if os.name == "nt" or args.nproc == 1:
         [_wrap_fun(a) for a in arglist]
     else:
-        pool = Pool(processes=args.nproc)
+        pool = Pool(processes=args.nproc, **history.for_workers())
         for i in pool.imap_unordered(_wrap_fun, arglist):
             pass
         pool.close()

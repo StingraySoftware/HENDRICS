@@ -3,10 +3,12 @@
 
 from astropy import log
 
+from . import history
 from .base import get_file_extension
 from .io import HEN_FILE_EXTENSION, get_file_type, save_lcurve, save_pds
 
 
+@history.one_product()
 def rebin_file(filename, rebin):
     """Rebin the contents of a file, be it a light curve or a spectrum."""
     ftype, contents = get_file_type(filename)
@@ -38,6 +40,7 @@ def rebin_file(filename, rebin):
     func(contents, outfile, **options)
 
 
+@history.command("HENrebin")
 def main(args=None):
     """Main function called by the `HENrebin` command line script."""
     import argparse

@@ -12,12 +12,14 @@ from stingray.power_colors import hue_from_power_color
 
 from astropy import log
 
+from . import history
 from .base import common_name, hen_root, interpret_bintime
 from .io import HEN_FILE_EXTENSION, load_events, save_timeseries
 
 DEFAULT_FREQUENCY_EDGES = [1 / 256, 1 / 32, 0.25, 2, 16]
 
 
+@history.one_product()
 def treat_power_colors(
     fname,
     frequency_edges=None,
@@ -113,6 +115,7 @@ def treat_power_colors(
     return outfile
 
 
+@history.command("HENpowercolors")
 def main(args=None):
     """Main function called by the `HENpowercolors` command line script."""
     import argparse
