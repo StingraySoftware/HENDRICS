@@ -1260,7 +1260,8 @@ HENreadevents
       --additional ADDITIONAL [ADDITIONAL ...]
                             Additional columns to be read from the FITS file
       -o, --outfile OUTFILE
-                            Output file
+                            Output file (only with one input file, and without
+                            --gti-split or --length-split)
       --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level

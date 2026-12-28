@@ -17,7 +17,7 @@ from stingray.gti import (
 from astropy import log
 
 from . import history
-from .base import common_name, hen_root
+from .base import common_name, get_file_format, hen_root
 from .io import HEN_FILE_EXTENSION, load_events, save_events
 
 
@@ -35,6 +35,7 @@ def treat_event_file(
     fill_small_gaps=None,
     bin_time_for_occultations=None,
     safe_interval=None,
+    outfile=None,
 ):
     """Read data from an event file, with no external GTI information.
 
@@ -68,8 +69,30 @@ def treat_event_file(
     safe_interval : float or [float, float]
         A safe interval to exclude at both ends (if single float) or the start
         and the end (if pair of values) of GTIs.
+    outfile : str, default None
+        Name of the output file. Only possible if the input gives one output
+        file: no splits (``gti_split`` or ``length_split``) and only one
+        detector. If the name has no extension that HENDRICS knows, the
+        ``.h5`` extension is added.
+
+    Returns
+    -------
+    output_files : list of str
+        The names of the files written
     """
     # gtistring = assign_value_if_none(gtistring, "GTI,GTI0,STDGTI")
+    if outfile is not None:
+        if gti_split or length_split is not None:
+            raise ValueError(
+                "An output file name cannot be used with gti_split or length_split: "
+                "these options write more than one output file."
+            )
+        outfile = _output_name_with_extension(outfile)
+        if os.path.realpath(outfile) == os.path.realpath(filename):
+            raise ValueError(
+                f"The output file {outfile} is the same as the input file: refusing to overwrite it."
+            )
+
     log.info(f"Opening {filename}")
 
     events = EventList.read(
@@ -136,6 +159,13 @@ def treat_event_file(
     if fill_small_gaps is not None:
         outfile_root += f"_fix_{fill_small_gaps:g}s"
 
+    if outfile is not None and len(detectors) > 1:
+        raise ValueError(
+            "An output file name can only be used when the data give one output file, "
+            f"but this file has {len(detectors)} detectors. Use --ignore-detectors "
+            "to save all of them in one file, or do not give an output name."
+        )
+
     output_files = []
     for d in detectors:
         if d is not None:
@@ -146,10 +176,13 @@ def treat_event_file(
             good_det = np.ones_like(events.time, dtype=bool)
             outroot_local = outfile_root
 
-        outfile = outroot_local + "_ev" + HEN_FILE_EXTENSION
-        if noclobber and os.path.exists(outfile) and (not (gti_split or length_split)):
-            warnings.warn(f"{outfile} exists and using noclobber. Skipping")
-            return
+        if outfile is None:
+            outfile_this = outroot_local + "_ev" + HEN_FILE_EXTENSION
+        else:
+            outfile_this = outfile
+        if noclobber and os.path.exists(outfile_this) and (not (gti_split or length_split)):
+            warnings.warn(f"{outfile_this} exists and using noclobber. Skipping")
+            return output_files
 
         if gti_split or (length_split is not None):
             if length_split:
@@ -180,9 +213,24 @@ def treat_event_file(
         else:
             events_filt = events.apply_mask(good_det)
 
-            save_events(events_filt, outfile)
-            output_files.append(outfile)
+            save_events(events_filt, outfile_this)
+            output_files.append(outfile_this)
     return output_files
+
+
+def _output_name_with_extension(outfile):
+    """Return the output name, adding the HENDRICS extension if the name has no known one.
+
+    This is what HENlcurve does, so that the file can be read back by
+    HENDRICS.
+    """
+    try:
+        get_file_format(outfile)
+    except RuntimeError:
+        new_name = outfile + HEN_FILE_EXTENSION
+        log.info(f"{outfile} has no known extension: saving to {new_name}")
+        return new_name
+    return outfile
 
 
 def _wrap_fun(arglist):
@@ -587,11 +635,27 @@ def main(args=None):
         help="Additional columns to be read from the FITS file",
         default=None,
     )
-    _add_default_args(parser, ["output", "loglevel", "debug", "nproc"])
+    parser.add_argument(
+        "-o",
+        "--outfile",
+        type=str,
+        default=None,
+        help="Output file (only with one input file, and without --gti-split or --length-split)",
+    )
+    _add_default_args(parser, ["loglevel", "debug", "nproc"])
 
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
     files = args.files
+
+    if args.outfile is not None:
+        if len(files) > 1:
+            parser.error("-o/--outfile can only be used with one input file")
+        if args.gti_split or args.length_split is not None:
+            parser.error(
+                "-o/--outfile cannot be used with --gti-split or --length-split, "
+                "because they write more than one output file"
+            )
 
     if args.debug:
         args.loglevel = "DEBUG"
@@ -599,6 +663,7 @@ def main(args=None):
     log.setLevel(args.loglevel)
 
     argdict = {
+        "outfile": args.outfile,
         "noclobber": args.noclobber,
         "gti_split": args.gti_split,
         "min_length": args.min_length,

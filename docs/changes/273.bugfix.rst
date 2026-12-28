@@ -1,0 +1,1 @@
+``HENreadevents`` ignored the option ``-o``. Now it writes the file with the name chosen by the user, and it stops with a clear message if there would be more than one output file.
