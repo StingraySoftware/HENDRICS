@@ -10,10 +10,18 @@ from stingray.lightcurve import Lightcurve
 from astropy.io.fits import Header
 from hendrics.base import HAS_PINT, hen_root
 from hendrics.efsearch import main_zsearch
-from hendrics.io import HEN_FILE_EXTENSION, load_events, load_folding, save_events
+from hendrics.io import (
+    HEN_FILE_EXTENSION,
+    EFPeriodogram,
+    load_events,
+    load_folding,
+    save_events,
+    save_folding,
+)
 from hendrics.phaseogram import (
     BinaryPhaseogram,
     InteractivePhaseogram,
+    _best_candidate,
     get_H_label,
     main_phaseogram,
     run_interactive_phaseogram,
@@ -116,6 +124,14 @@ def test_phaseogram_from_fdot_search(pulsar_with_fdot, monkeypatch, search_optio
     phase = ip.freq * dt + 0.5 * ip.fdot * dt**2
     # It is 0.4 for the true solution
     assert np.abs(np.mean(np.exp(2j * np.pi * phase))) > 0.37
+
+
+def test_best_candidate_without_reference_time(tmp_path):
+    """If the search did not save the reference time, the phaseogram chooses it."""
+    fname = str(tmp_path / ("search" + HEN_FILE_EXTENSION))
+    freq = np.array([9.8, 9.9, 10])
+    save_folding(EFPeriodogram(freq=freq, stat=np.array([1, 50, 1]), peaks=freq[1:2]), fname)
+    assert _best_candidate(fname) == (9.9, 0, None)
 
 
 def test_phaseogram_periodogram_without_candidates(pulsar_with_fdot):
