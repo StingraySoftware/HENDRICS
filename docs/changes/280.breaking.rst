@@ -1,0 +1,1 @@
+Without ``--energy-values``, ``HENvarenergy`` uses all the photons in the file, in 5 energy bands with the same number of photons. Before, it only used the photons between 0.3 and 12 keV for all missions (and between channels 0.3 and 12 with ``--use-pi``).

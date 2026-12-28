@@ -151,6 +151,22 @@ class TestCalibrate:
         with pytest.raises(RuntimeError, match="Calibration for XMM should work"):
             calibrate.main(command.split())
 
+    def test_default_rmf_is_only_for_nustar(self, tmp_path, monkeypatch):
+        """Without --rmf, we must not use the energies of NuSTAR for another mission."""
+        infile, outfile = (str(tmp_path / (name + HEN_FILE_EXTENSION)) for name in ("in", "out"))
+        monkeypatch.setattr(calibrate, "default_nustar_rmf", lambda: self.rmf)
+        ev = EventList([1.0, 2.0], pi=[100, 200], gti=[[0, 3]], mjdref=55197)
+        ev.mission, ev.instr = "nicer", "xti"
+        save_events(ev, infile)
+        with pytest.raises(ValueError, match=r"only NuSTAR has a default rmf file.*'nicer'"):
+            calibrate.calibrate(infile, outfile)
+        assert not os.path.exists(outfile)
+
+        ev.mission, ev.instr = "nustar", "fpma"
+        save_events(ev, infile)
+        calibrate.calibrate(infile, outfile)
+        assert np.array_equal(load_events(outfile).energy, read_calibration(ev.pi, self.rmf))
+
     def test_calibrate_raises_missing_mission(self):
         """Test event file calibration."""
 

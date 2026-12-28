@@ -1,0 +1,1 @@
+Without ``--rmf``, ``HENcalibrate`` stops with an error if the data are not from NuSTAR. Before, it used the rmf file of NuSTAR, and the energies were wrong.

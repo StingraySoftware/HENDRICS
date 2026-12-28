@@ -211,7 +211,8 @@ HENcalibrate
     options:
       -h, --help           show this help message and exit
       -r, --rmf RMF        rmf file used for calibration. Not working with XMM
-                           data
+                           data. Default: the one in the CALDB for NuSTAR. It is
+                           required for the other missions
       --rough              Rough calibration, without rmf file (only for the
                            missions known to Stingray). Only for compatibility
                            purposes. This is done automatically by HENreadevents
@@ -1502,7 +1503,10 @@ HENvarenergy
                             Frequency interval
       --energy-values ENERGY_VALUES ENERGY_VALUES ENERGY_VALUES ENERGY_VALUES
                             Choose Emin, Emax, number of intervals, interval
-                            spacing, lin or log
+                            spacing, lin or log. Default: 5 intervals with the
+                            same number of photons, that cover all the energies in
+                            each file. To compare different files, choose the
+                            values
       --segment-size SEGMENT_SIZE
                             Length of the light curve intervals to be averaged
       --ref-band REF_BAND REF_BAND

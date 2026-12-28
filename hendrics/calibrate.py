@@ -101,7 +101,8 @@ def calibrate(fname, outname, rmf_file=None, rough=False):
     ----------------
     rmf_file : str
         The rmf file used to read the calibration. If None or not specified,
-        the one given by default_nustar_rmf() is used.
+        the one given by default_nustar_rmf() is used, but only if the data are from NuSTAR.
+        For the other missions, there is an error.
     rough : bool, default False
         Do not use an rmf file, but the approximate energies that Stingray knows for the
         mission. In RXTE, they depend on the date and on the detector.
@@ -122,11 +123,17 @@ def calibrate(fname, outname, rmf_file=None, rough=False):
         )
         es = convert(cal_pis, detector_id=evdata.detector_id)
     else:
-        if evdata.mission.lower() == "xmm":
+        mission = (evdata.mission or "unknown").lower()
+        if mission == "xmm":
             raise RuntimeError(
                 "Calibration for XMM should work out-of-the box in "
                 "HENreadevents. Running HENcalibrate with the --rmf option is"
                 " known to produce wrong results in XMM"
+            )
+        if rmf_file is None and mission != "nustar":
+            raise ValueError(
+                f"{fname}: only NuSTAR has a default rmf file, and the mission here is "
+                f"'{mission}'. Choose the rmf file with --rmf, or use --rough"
             )
         es = read_calibration(pis, rmf_file)
 
@@ -159,7 +166,8 @@ def main(args=None):
     parser.add_argument(
         "-r",
         "--rmf",
-        help="rmf file used for calibration. Not working with XMM data",
+        help="rmf file used for calibration. Not working with XMM data. Default: the one in the "
+        "CALDB for NuSTAR. It is required for the other missions",
         default=None,
         type=str,
     )
