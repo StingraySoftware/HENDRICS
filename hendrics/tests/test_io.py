@@ -13,6 +13,7 @@ from stingray import (
     StingrayTimeseries,
 )
 
+from astropy import log
 from astropy.io.fits import Header
 from astropy.logger import AstropyUserWarning
 from astropy.modeling import models
@@ -63,7 +64,11 @@ def _dummy(x, y=0):
     return
 
 
-def test_find_files_in_allowed_paths(capsys):
+def test_find_files_in_allowed_paths(capsys, tmp_path, monkeypatch):
+    """A file missing from its path is found in an allowed folder, with an INFO message; other missing files are not found."""
+    monkeypatch.chdir(tmp_path)
+    # The message is at INFO level, but other tests may have changed the level of the log
+    log.setLevel("INFO")
     with open("bu", "w") as fobj:
         print("blabla", file=fobj)
     fakepath = os.path.join("directory", "bu")
@@ -75,8 +80,6 @@ def test_find_files_in_allowed_paths(capsys):
     assert find_file_in_allowed_paths("bu") == "bu"
     assert not find_file_in_allowed_paths(os.path.join("directory", "bu"))
     assert not find_file_in_allowed_paths(None)
-
-    os.unlink("bu")
 
 
 class TestIO:

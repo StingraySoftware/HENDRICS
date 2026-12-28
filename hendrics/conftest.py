@@ -5,6 +5,10 @@
 
 import os
 
+import pytest
+
+from astropy import log
+
 try:
     from pytest_astropy_header.display import (
         PYTEST_HEADER_MODULES,
@@ -37,3 +41,11 @@ def pytest_configure(config):
 
         packagename = os.path.basename(os.path.dirname(__file__))
         TESTED_VERSIONS[packagename] = __version__
+
+
+@pytest.fixture(autouse=True)
+def restore_log_level():
+    """Put back the log level that a test found, because many commands change it for the whole run."""
+    level = log.level
+    yield
+    log.setLevel(level)
