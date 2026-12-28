@@ -72,10 +72,10 @@ DEFAULTS = {
 MISSION_DEFAULTS = {"nustar": {"deadtime_correction": "fad", "deadtime": 0.0025}}
 # The comments in the settings file
 HELP = {
-    "energy_band": "Energies of the photons to use, in keV. null: all of them",
+    "energy_band": "Energies of the photons to use, in keV: [E1, E2]. null: all of them",
     "hardness_bands": (
         "The hardness ratio is the number of photons in the second band, divided by the number\n"
-        "in the first. Energies in keV, as in [[3, 10], [10, 30]]. median: divide the whole band\n"
+        "in the first. Energies in keV: [[E1, E2], [E3, E4]]. median: divide the whole band\n"
         "in two, at the median energy of the photons. null: do not calculate it"
     ),
     "lightcurve_bin": "Length of each point of the light curve and of the hardness ratio, in s",
@@ -154,10 +154,10 @@ BAND = "two numbers larger than 0, and the first must be smaller than the second
 ENERGY_BAND = "two numbers, the first can be 0, and the second must be larger than the first"
 # For each setting: how to check it, and what we expect
 CHECKS = {
-    "energy_band": (lambda v: v is None or _is_energy_band(v), f"null, or {ENERGY_BAND}: [3, 30]"),
+    "energy_band": (lambda v: v is None or _is_energy_band(v), f"null, or [E1, E2]: {ENERGY_BAND}"),
     "hardness_bands": (
         lambda v: v in (None, "median") or (_is_list_of_energy_bands(v) and len(v) == 2),
-        f"median, null, or two bands: [[3, 10], [10, 30]]. Each band is {ENERGY_BAND}",
+        f"median, null, or two bands: [[E1, E2], [E3, E4]]. Each band is {ENERGY_BAND}",
     ),
     "lightcurve_bin": (_is_number, NUMBER),
     "sampling_time": (_is_number, NUMBER),
