@@ -31,7 +31,7 @@ from stingray.gti import cross_gtis, time_intervals_from_gtis
 from astropy import log
 
 from .base import common_name, hen_root
-from .colors import DEFAULT_MIN_COUNTS
+from .colors import DEFAULT_MIN_COUNTS, split_at_median
 from .fspec import FAD_MIN_SEGMENT_LENGTH, FAD_MIN_SEGMENTS
 from .history import remove_folders
 from .io import HEN_FILE_EXTENSION, get_file_type, load_events
@@ -56,7 +56,7 @@ EVENT_FILE_ENDINGS = tuple(f"{end}{HEN_FILE_EXTENSION}" for end in ("_ev", "_ev_
 
 DEFAULTS = {
     "energy_band": None,
-    "hardness_bands": None,
+    "hardness_bands": "median",
     "lightcurve_bin": 100.0,
     "sampling_time": 1 / 256,
     "segment_length": 128.0,
@@ -67,27 +67,16 @@ DEFAULTS = {
     "deadtime": None,
     "dynamical_spectrum": False,
 }
-# What is different for each mission (the names are those written in the event files)
-MISSION_DEFAULTS = {
-    "nustar": {
-        "energy_band": [3.0, 79.0],
-        "hardness_bands": [[3.0, 10.0], [10.0, 30.0]],
-        "deadtime_correction": "fad",
-        "deadtime": 0.0025,
-    },
-    "nicer": {"energy_band": [0.2, 12.0], "hardness_bands": [[0.5, 2.0], [2.0, 10.0]]},
-    "xmm": {"energy_band": [0.2, 12.0], "hardness_bands": [[0.5, 2.0], [2.0, 10.0]]},
-    "swift": {"energy_band": [0.3, 10.0], "hardness_bands": [[0.5, 2.0], [2.0, 10.0]]},
-    "chandra": {"energy_band": [0.5, 7.0], "hardness_bands": [[0.5, 2.0], [2.0, 7.0]]},
-    "xte": {"energy_band": [2.0, 60.0], "hardness_bands": [[2.0, 6.0], [6.0, 13.0]]},
-    "ixpe": {"energy_band": [2.0, 8.0], "hardness_bands": [[2.0, 4.0], [4.0, 8.0]]},
-}
+# What is different for each mission (the names are those written in the event files). There are no
+# energies here: by default we use all the photons of the file, and this works for any mission
+MISSION_DEFAULTS = {"nustar": {"deadtime_correction": "fad", "deadtime": 0.0025}}
 # The comments in the settings file
 HELP = {
-    "energy_band": "Energies of the photons to use, in keV. null: all of them",
+    "energy_band": "Energies of the photons to use, in keV: [E1, E2]. null: all of them",
     "hardness_bands": (
         "The hardness ratio is the number of photons in the second band, divided by the number\n"
-        "in the first. Energies in keV. null: do not calculate it"
+        "in the first. Energies in keV: [[E1, E2], [E3, E4]]. median: divide the whole band\n"
+        "in two, at the median energy of the photons. null: do not calculate it"
     ),
     "lightcurve_bin": "Length of each point of the light curve and of the hardness ratio, in s",
     "sampling_time": (
@@ -144,14 +133,31 @@ def _is_list_of_bands(value):
     return isinstance(value, list) and len(value) > 0 and all(map(_is_band, value))
 
 
+def _is_energy(value):
+    """Tell if a value is a number that is 0 or larger, as an energy can be."""
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return is_number and 0 <= value < math.inf
+
+
+def _is_energy_band(value):
+    """Tell if a value is an energy band: two numbers, the first can be 0, the second is larger."""
+    is_pair = isinstance(value, list) and len(value) == 2 and all(map(_is_energy, value))
+    return is_pair and value[0] < value[1]
+
+
+def _is_list_of_energy_bands(value):
+    return isinstance(value, list) and len(value) > 0 and all(map(_is_energy_band, value))
+
+
 NUMBER = "a number larger than 0 (0.001 or 1.0e-3, not 1e-3)"
 BAND = "two numbers larger than 0, and the first must be smaller than the second"
+ENERGY_BAND = "two numbers, the first can be 0, and the second must be larger than the first"
 # For each setting: how to check it, and what we expect
 CHECKS = {
-    "energy_band": (lambda v: v is None or _is_band(v), f"null, or {BAND}: [3, 30]"),
+    "energy_band": (lambda v: v is None or _is_energy_band(v), f"null, or [E1, E2]: {ENERGY_BAND}"),
     "hardness_bands": (
-        lambda v: v is None or (_is_list_of_bands(v) and len(v) == 2),
-        f"null, or two bands: [[3, 10], [10, 30]]. Each band is {BAND}",
+        lambda v: v in (None, "median") or (_is_list_of_energy_bands(v) and len(v) == 2),
+        f"median, null, or two bands: [[E1, E2], [E3, E4]]. Each band is {ENERGY_BAND}",
     ),
     "lightcurve_bin": (_is_number, NUMBER),
     "sampling_time": (_is_number, NUMBER),
@@ -260,6 +266,7 @@ def describe_observation(fname):
         "mjdref": float(events.mjdref or 0),
         "time_system": (getattr(events, "timesys", None) or "").upper(),
         "has_energy": events.energy is not None,
+        "has_pi": events.pi is not None,
         # How precise the arrival times are. Some detectors are only read every few seconds
         "time_resolution": resolution if _is_number(resolution) else 0.0,
     }
@@ -342,9 +349,16 @@ def choose_settings(observations, user_settings=None):
         settings[name] = value
 
     if not all(obs["has_energy"] for obs in observations):
-        for name in ("energy_band", "hardness_bands"):
-            if settings[name] is not None:
-                change(name, None, "the energy of the photons is not known. Try HENcalibrate")
+        reason = "the energy of the photons is not known. Try HENcalibrate"
+        if settings["energy_band"] is not None:
+            change("energy_band", None, reason)
+        # We can find the median of the PI channels, too
+        if settings["hardness_bands"] == "median" and all(obs["has_pi"] for obs in observations):
+            notes.append(
+                "The hardness ratio uses the PI channels, and not the energies in keV: " + reason
+            )
+        elif settings["hardness_bands"] is not None:
+            change("hardness_bands", None, reason)
 
     resolution = max(obs["time_resolution"] for obs in observations)
     if resolution > settings["sampling_time"]:
@@ -496,8 +510,52 @@ class _Steps:
         return files
 
 
-def _analyze(steps, event_files, observations, settings, root):
+def _choose_colors(event_files, observations, settings):
+    """Choose the files and the energies for each run of ``HENcolors``.
+
+    Returns
+    -------
+    colors : list of (list of str, list of float, bool)
+        The event files, the limits of the two bands, and if they are PI channels. With the
+        median, there is one element for each mission: the same bands are not good for all of them
+    """
+    if settings["hardness_bands"] is None:
+        return []
+    if settings["hardness_bands"] != "median":
+        limits = [limit for band in settings["hardness_bands"] for limit in band]
+        return [(event_files, limits, False)]
+
+    use_pi = not all(obs["has_energy"] for obs in observations)
+    colors = []
+    for mission in dict.fromkeys(obs["mission"] for obs in observations):
+        files = [f for f, obs in zip(event_files, observations) if obs["mission"] == mission]
+        limits = split_at_median(files, band=settings["energy_band"], use_pi=use_pi)
+        if limits is not None:
+            colors.append((files, limits, use_pi))
+    return colors
+
+
+def _describe_color_bands(fname):
+    """Get the two bands from the name of a file with the hardness ratio.
+
+    Examples
+    --------
+    >>> _describe_color_bands("a_E_79-8.25_over_8.25-1.png")
+    ('1–8.25 keV', '8.25–79 keV')
+    >>> _describe_color_bands("a_PI_1909-210_over_210-35.png")
+    ('PI channels 35–210', 'PI channels 210–1909')
+    """
+    number = r"(\d+(?:\.\d+)?(?:e[+-]\d+)?)"
+    match = re.search(f"_(E|PI)_{number}-{number}_over_{number}-{number}", fname)
+    unit, *limits = match.groups()
+    text = "{}–{} keV" if unit == "E" else "PI channels {}–{}"
+    return text.format(limits[3], limits[2]), text.format(limits[1], limits[0])
+
+
+def _analyze(steps, event_files, observations, settings, colors, root):
     """Run all the commands after ``HENreadevents``.
+
+    ``colors`` comes from :func:`_choose_colors`.
 
     Returns
     -------
@@ -521,14 +579,15 @@ def _analyze(steps, event_files, observations, settings, root):
         )
 
     # Hardness ratio
-    if settings["hardness_bands"] is not None:
-        limits = [limit for band in settings["hardness_bands"] for limit in band]
+    for color_files, limits, use_pi in colors:
         ending = f"_over_{limits[1]:g}-{limits[0]:g}{HEN_FILE_EXTENSION}"
-        arguments = [*event_files, "-e", *map(_number, limits)]
+        arguments = [*color_files, "-e", *map(_number, limits)]
         arguments += ["-b", _number(settings["lightcurve_bin"])]
+        if use_pi:
+            arguments.append("--use-pi")
         # With too few photons, there is a warning and no file: this is not a failure
         if files := steps.run("HENcolors", arguments, ending, n_files=0):
-            results["colors"] = steps.run("HENplot", [*files, "--noplot"], ".png", len(files))
+            results["colors"] += steps.run("HENplot", [*files, "--noplot"], ".png", len(files))
 
     # Frequency spectra. We use the events, and not the light curves, because the corrections
     # for dead time need the photons of all energies
@@ -804,8 +863,9 @@ def make_page(title, steps, observations, settings, notes, results, folders=()):
         band = "all energies" if energies is None else f"{energies[0]:g}–{energies[1]:g} keV"
 
         def describe_lightcurve(fname):
+            name = re.sub(r"(_E[^_]*)?_lc\.png$", "", fname)
             return "Light curve: number of photons against time", (
-                f"Light curve of {fname.split('_E')[0]} ({band}): photons in each bin of "
+                f"Light curve of {name} ({band}): photons in each bin of "
                 f"{settings['lightcurve_bin']:g} s. "
                 "The red areas, if any, are times without good data: ignore the lines there."
             )
@@ -813,11 +873,12 @@ def make_page(title, steps, observations, settings, notes, results, folders=()):
         body += "<h2>Light curve</h2>\n" + _figures(results["lightcurves"], describe_lightcurve)
 
     if results["colors"]:
-        soft, hard = (f"{low:g}–{high:g} keV" for low, high in settings["hardness_bands"])
 
         def describe_color(fname):
+            soft, hard = _describe_color_bands(fname)
+            name = re.split("_(?:E|PI)_", fname)[0]
             return "Hardness ratio against time", (
-                f"Hardness ratio of {fname.split('_E_')[0]}: photons at {hard}, divided by photons "
+                f"Hardness ratio of {name}: photons at {hard}, divided by photons "
                 f"at {soft}. When it is higher, the source emits a larger fraction of its photons at "
                 "high energy. Some bins are longer than those of the light curve, if they are needed "
                 f"to have at least {DEFAULT_MIN_COUNTS} photons in both bands."
@@ -952,7 +1013,13 @@ def quicklook(files, outdir, user_settings=None, loglevel="WARNING"):
                     notes.append("The hardness ratio was not calculated: hardness_bands is null")
                 if len(observations) > 1 and not _is_pair(observations):
                     notes.append(f"No cross spectrum: it needs {PAIR}")
-                results = _analyze(steps, event_files, observations, settings, root)
+                colors = _choose_colors(event_files, observations, settings)
+                if settings["hardness_bands"] == "median" and not colors:
+                    notes.append(
+                        "The hardness ratio was not calculated: it was not possible to divide the "
+                        "photons in two energy bands"
+                    )
+                results = _analyze(steps, event_files, observations, settings, colors, root)
             folders = {workdir, outdir, *(f.parent for f in files), Path.cwd(), Path.home()}
             folders |= {Path(folder).resolve() for folder in folders}
             page = make_page(root, steps, observations, settings, notes, results, folders)

@@ -293,6 +293,17 @@ def filter_lc_gtis(lc, safe_interval=None, delete=False, min_length=0, return_bo
         return newlc
 
 
+def _is_selection(interval):
+    """Tell if an energy or PI interval selects some photons.
+
+    ``None``, an interval with a missing limit, and the defaults ``[-1, -1]`` (PI) and
+    ``[0, 0]`` mean that all photons are used.
+    """
+    if interval is None or any(limit is None for limit in interval):
+        return False
+    return tuple(float(limit) for limit in interval) not in ((-1, -1), (0, 0))
+
+
 @history.one_product()
 def lcurve_from_events(
     f,
@@ -330,11 +341,15 @@ def lcurve_from_events(
         float, these safe windows are equal, otherwise the two numbers refer
         to the start and end of the GTI respectively
     pi_interval : [int, int]
-        PI channel interval to select. Default None, meaning that all PI
-        channels are used
+        PI channel interval to select. A photon is kept if its PI is larger
+        than the first number and not larger than the second one, so a
+        photon with PI exactly 0 is never kept. Default None, meaning that all
+        PI channels are used
     e_interval : [float, float]
         Energy interval to select (only works if event list is calibrated with
-        `calibrate`). Default None
+        `calibrate`). A photon is kept if its energy is larger than the first
+        number and not larger than the second one, so a photon with energy
+        exactly 0 is never kept. Default None
     min_length : float
         GTIs below this length will be filtered out
     gti_split : bool
@@ -384,13 +399,13 @@ def lcurve_from_events(
     total_lc.instr = instr
 
     # Then, apply filters
-    if pi_interval is not None and np.all(np.array(pi_interval) > 0):
+    if _is_selection(pi_interval):
         pis = evdata.pi
         good = np.logical_and(pis > pi_interval[0], pis <= pi_interval[1])
         events = events[good]
         weights = weights[good] if weights is not None else None
         tag = f"_PI{pi_interval[0]}-{pi_interval[1]}"
-    elif e_interval is not None and np.all(np.array(e_interval) > 0):
+    elif _is_selection(e_interval):
         if not hasattr(evdata, "energy") or evdata.energy is None:
             raise ValueError(
                 "No energy information is present in the file." + " Did you run HENcalibrate?"

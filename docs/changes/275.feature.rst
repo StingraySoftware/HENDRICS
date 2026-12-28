@@ -1,0 +1,1 @@
+The option ``-e`` of ``HENcolors`` is not required anymore. By default, the two bands cover all the energies in the files, and are divided at the median energy of the photons.

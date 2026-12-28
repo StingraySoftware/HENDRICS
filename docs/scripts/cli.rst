@@ -229,7 +229,7 @@ HENcolors
 
 ::
 
-    usage: HENcolors [-h] -e ENERGIES ENERGIES ENERGIES ENERGIES
+    usage: HENcolors [-h] [-e ENERGIES ENERGIES ENERGIES ENERGIES]
                      [--min-counts MIN_COUNTS] [-b BINTIME] [--use-pi]
                      [-o OUTFILE] [--loglevel LOGLEVEL] [--debug]
                      files [files ...]
@@ -245,7 +245,9 @@ HENcolors
                             The energy boundaries in keV used to calculate the
                             color. E.g. -e 2 3 4 6 means that the color will be
                             calculated as 4.-6./2.-3. keV. If --use-pi is
-                            specified, these are interpreted as PI channels
+                            specified, these are interpreted as PI channels.
+                            Default: all the energies in the files, divided in two
+                            at the median energy of the photons
       --min-counts MIN_COUNTS
                             Minimum number of photons in each bin, in both energy
                             bands. If there are fewer, consecutive bins are

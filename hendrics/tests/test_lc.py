@@ -69,6 +69,34 @@ def test_weighted_lcurve_counts_and_errors(tmp_path, e_interval):
     assert np.allclose(lc.counts_err, np.sqrt(variance))
 
 
+@pytest.mark.parametrize(
+    "option, column, limits, tag",
+    [("-e", "energy", (0, 10), "_E0-10"), ("--pi-interval", "pi", (0, 100), "_PI0-100")],
+)
+def test_selection_starting_at_zero_is_applied(tmp_path, option, column, limits, tag):
+    """An interval that starts at 0 keeps the photons above 0 and up to the upper limit.
+
+    Photons with a value of exactly 0 are not kept, because the selection is ``value > minimum``.
+    """
+    rng = np.random.default_rng(42)
+    times = np.sort(rng.uniform(0, 100, 5000))
+    energy = rng.uniform(0.5, 20, times.size)
+    energy[:300] = 0
+    pi = rng.integers(1, 300, times.size)
+    pi[:300] = 0
+    values = {"energy": energy, "pi": pi}[column]
+    events = EventList(times, gti=[[0, 100]], energy=energy, pi=pi, mjdref=55000)
+    evfile = str(tmp_path / ("zero" + HEN_FILE_EXTENSION))
+    io.save_events(events, evfile)
+
+    lcurve.main([evfile, option, *map(str, limits), "-b", "1"])
+    lc = io.load_lcurve(str(tmp_path / ("zero" + tag + "_lc" + HEN_FILE_EXTENSION)))
+
+    good = (values > limits[0]) & (values <= limits[1])
+    assert good.sum() < times.size
+    assert lc.counts.sum() == good.sum()
+
+
 def test_filter_lc_gtis_does_not_modify_input():
     """The bins outside GTIs are set to zero in the output, not in the input light curve."""
     lc = Lightcurve(np.arange(100) + 0.5, np.full(100, 5), dt=1, gti=[[0, 40], [60, 100]])

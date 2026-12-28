@@ -128,6 +128,10 @@ and ``HENrms`` recognize the cross spectra made in this way, and ask you to run 
 Bins and error bars of the colors
 ---------------------------------
 
+If you do not choose the bands with ``-e``, ``HENcolors`` uses all the energies in the files, and divides them at the
+median: half of the photons are below it, and half above. The median depends on the source and on the mission. To
+compare the colors of different observations, always choose the same bands.
+
 A color is the number of photons in an energy band, :math:`N_2`, divided by the number of photons in another
 band, :math:`N_1`. With very few photons this ratio is not useful: it can be zero or infinite, and its
 error bar has no meaning. So, ``HENcolors`` needs at least 20 photons in both bands (you can change this number

@@ -46,6 +46,13 @@ These are the values used for all missions, if you do not choose others:
    * - Setting
      - Value
      - Why
+   * - ``energy_band``
+     - ``null``
+     - All the photons in the file. This works for any mission
+   * - ``hardness_bands``
+     - ``median``
+     - Divide the whole band in two, at the median energy: half of the photons are below it, and half above. So, both
+       bands have enough photons, for any mission and source
    * - ``lightcurve_bin``
      - 100 s
      - A source with 1 photon/s gives 100 photons in each bin, with an error of 10%
@@ -73,38 +80,8 @@ These are the values used for all missions, if you do not choose others:
      - ``false``
      - It is useful for some sources only
 
-The energies depend on the mission. These are ranges where the instruments work well:
-
-.. list-table::
-   :header-rows: 1
-
-   * - Mission
-     - Energy band (keV)
-     - Bands of the hardness ratio (keV)
-   * - NuSTAR
-     - 3--79
-     - 3--10, 10--30
-   * - NICER, XMM-Newton
-     - 0.2--12
-     - 0.5--2, 2--10
-   * - Swift (XRT)
-     - 0.3--10
-     - 0.5--2, 2--10
-   * - Chandra (ACIS)
-     - 0.5--7
-     - 0.5--2, 2--7
-   * - RXTE (PCA)
-     - 2--60
-     - 2--6, 6--13
-   * - IXPE
-     - 2--8
-     - 2--4, 4--8
-   * - Others
-     - All the photons
-     - No hardness ratio
-
 **These values are only a starting point.** They know nothing about your source. For example, if the source is faint, the
-background can be brighter than it above 30 keV in NuSTAR data: use a smaller energy band.
+background can be brighter than it above 30 keV in NuSTAR data: in this case, choose an ``energy_band``.
 
 For NuSTAR, the correction for dead time is FAD, that compares the two detectors.
 
@@ -119,7 +96,8 @@ which ones and why:
   is ``model``, with a dead time of 2.5 ms;
 - if the good time intervals are shorter than the segments, or than the bins of the light curve, these are divided by two
   until they fit;
-- if the energies are not known, all the photons are used, and there is no hardness ratio;
+- if the energies are not known, the hardness ratio uses the PI channels (the numbers that the detector gives instead
+  of the energies). This is usual if ``HENquicklook`` does not know the mission;
 - if there are fewer than 20 photons in a bin of the hardness ratio, in one of the two bands, the bin becomes longer
   (see :ref:`color-bins`). If all the photons are not enough for one bin, there is no hardness ratio;
 - some detectors are read only every few milliseconds or seconds. If the event file says it (keyword ``TIMEDEL``), the

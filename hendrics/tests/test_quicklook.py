@@ -24,6 +24,7 @@ from hendrics.quicklook import (
     DEFAULTS,
     HELP,
     MISSION_DEFAULTS,
+    _choose_colors,
     _link,
     _rms_rows,
     _Steps,
@@ -202,10 +203,11 @@ def test_all_settings_are_documented_and_valid():
         ("sampling_time: -1", "sampling_time: -1 is not valid"),
         ("rebin: true", "rebin: True is not valid"),
         ("energy_band: [30, 3]", "energy_band: .* is not valid"),
-        # HENlcurve would ignore a band that starts at 0
-        ("energy_band: [0, 3]", "energy_band: .* is not valid"),
+        ("energy_band: [-1, 3]", "energy_band: .* is not valid"),
         ("hardness_bands: [[3, 10]]", "hardness_bands: .* is not valid"),
         ("frequency_bands: [1, 10]", "frequency_bands: .* is not valid"),
+        # A frequency band must start above 0
+        ("frequency_bands: [[0, 10]]", "frequency_bands: .* is not valid"),
         ("normalization: [leahy]", "normalization: .* is not valid"),
         ("deadtime_correction: yes", "deadtime_correction: True is not valid"),
         ("just some words", "one setting per line"),
@@ -302,16 +304,87 @@ def test_no_energies(tmp_path):
         main([fname, "-o", str(tmp_path / "out"), "-c", config])
 
 
-def test_faint_source(tmp_path):
-    """If there are too few photons for the hardness ratio, the page says it, and nothing fails."""
-    time = np.sort(np.random.default_rng(1).uniform(0, 640, 60)) + 1e8
-    energy = np.where(np.arange(60) < 10, 20.0, 5.0)
+def test_energy_bands_can_start_at_zero(tmp_path):
+    """Energy bands starting at 0 keV are accepted, and all the commands run with them."""
+    fname = simulate(tmp_path / "a_ev.h5")
+    config = write_settings(
+        tmp_path,
+        energy_band=[0, 10],
+        hardness_bands=[[0, 10], [10, 79]],
+        dynamical_spectrum=True,
+    )
+    assert read_settings(config)["energy_band"] == [0, 10]
+    assert main([fname, "-o", str(tmp_path / "out"), "-c", config]) is None
+    page = read_page(tmp_path / "out")
+    assert "Light curve of a (0–10 keV)" in page
+    assert "Some steps failed" not in page
+    assert "The hardness ratio was not calculated" not in page
+
+
+@pytest.mark.parametrize("mission", ["nustar", "", "new"])
+def test_default_hardness_ratio(tmp_path, mission):
+    """For any mission, also unknown, use the whole band and divide it at the median energy."""
+    fname = simulate(tmp_path / "a_ev.h5", mission=mission)
+    assert main([fname, "-o", str(tmp_path / "out")]) is None
+    page = read_page(tmp_path / "out")
+    assert "Light curve of a (all energies)" in page
+    bands = re.search(r"photons at (.+?)–(.+?) keV, divided by photons at (.+?)–(.+?) keV", page)
+    middle, highest, lowest, same_middle = map(float, bands.groups())
+    assert (lowest, highest) == (3, 79)
+    assert middle == same_middle == pytest.approx(41, abs=1)
+    assert "Some steps failed" not in page
+
+
+def test_hardness_ratio_with_pi_channels(tmp_path):
+    """If the energies are not known, as in unknown missions, use the median PI channel."""
+    pi = np.random.default_rng(1).integers(30, 1000, 20000)
+    time = np.linspace(1e8, 1e8 + 640, pi.size)
+    events = EventList(time, pi=pi, gti=[[1e8, 1e8 + 640]], mission="new", mjdref=55197)
+    fname = str(tmp_path / "a_ev.h5")
+    save_events(events, fname)
+    assert main([fname, "-o", str(tmp_path / "out")]) is None
+    page = read_page(tmp_path / "out")
+    assert re.search(
+        r"photons at PI channels 5\d\d–1000, divided by photons at PI .* 30–5\d\d", page
+    )
+    assert "The hardness ratio uses the PI channels" in page
+    assert "Some steps failed" not in page
+
+
+def test_median_depends_on_mission_and_energy_band(tmp_path):
+    """Each mission has its own median, of the photons in the energy band."""
+    files = [simulate(tmp_path / f"{m}_ev.h5", mission=m) for m in ("nustar", "nicer")]
+    _, nicer = get_file_type(files[1])
+    nicer.energy = nicer.energy / 10
+    save_events(nicer, files[1])
+    observations = [describe_observation(f) for f in files]
+    settings, _ = choose_settings(observations)
+    (_, one, _), (_, two, _) = _choose_colors(files, observations, settings)
+    assert (one[0], one[3], two[0], two[3]) == (3, 79, 0, 8)
+    assert one[1] == pytest.approx(41, abs=1)
+    assert two[1] == pytest.approx(4.1, abs=0.1)
+    settings, _ = choose_settings(observations[:1], {"energy_band": [10, 20]})
+    ((_, limits, _),) = _choose_colors(files[:1], observations[:1], settings)
+    assert (limits[0], limits[3]) == (10, 20)
+    assert limits[1] == pytest.approx(15, abs=0.5)
+
+
+@pytest.mark.parametrize(
+    "energy,message",
+    [
+        (np.linspace(3, 30, 30), "not enough photons. There are 15 at 3-16.5 keV and 15 at"),
+        (np.full(30, 5.0), "it was not possible to divide the photons in two energy bands"),
+    ],
+)
+def test_faint_source(tmp_path, energy, message):
+    """If the photons are not enough for the hardness ratio, the page says it. Nothing fails."""
+    time = np.sort(np.random.default_rng(1).uniform(0, 640, energy.size)) + 1e8
     events = EventList(time, energy=energy, gti=[[1e8, 1e8 + 640]], mission="nustar", mjdref=55197)
     fname = str(tmp_path / "a_ev.h5")
     save_events(events, fname)
     assert main([fname, "-o", str(tmp_path / "out")]) is None
     page = read_page(tmp_path / "out")
-    assert "not enough photons. There are 50 at 3-10 keV and 10 at 10-30 keV" in page
+    assert message in page
     assert "<h2>Hardness ratio</h2>" not in page
 
 
@@ -324,7 +397,7 @@ def test_failed_step(tmp_path):
     assert Path.cwd() == folder
     page = read_page(tmp_path / "out")
     assert "<b>HENfspec</b>: " in page
-    assert "<h2>Hardness ratio</h2>" in page
+    assert "<h2>Light curve</h2>" in page
     assert "<h2>Frequency spectra</h2>" not in page
 
 
@@ -403,7 +476,7 @@ def test_empty_settings_file(tmp_path):
     [
         # Exception, exit code, and message instead of the exit code
         ("HENcolors", ["a_ev.h5", "-e", "3", "10", "10", "30"], "ValueError: Energy information"),
-        ("HENcolors", ["a_ev.h5"], "Exit code 2"),
+        ("HENcolors", ["a_ev.h5", "-e", "3"], "Exit code 2"),
         ("HENrms", ["a_ev.h5", "-f", "1", "10"], "HENrms: "),
     ],
 )

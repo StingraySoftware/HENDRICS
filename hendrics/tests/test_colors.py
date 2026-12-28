@@ -218,6 +218,37 @@ def test_plot_colors_with_different_bins(tmp_path):
     assert np.allclose(yerr, bin_error * np.sqrt(5 / np.array([50, 50, 55, 60])), rtol=0.02)
 
 
+def test_default_energies(tmp_path):
+    """Without -e, use all the energies, divided at the median of the photons of all the files."""
+    rng = np.random.default_rng(5)
+    files = []
+    for i, scale in enumerate([1, 3]):
+        energy = 1.5 + scale * rng.exponential(2, 5000)
+        events = EventList(np.linspace(0, 1000, 5000), energy=energy, gti=[[0, 1000]], mjdref=55197)
+        files.append(str(tmp_path / f"f{i}_ev{HEN_FILE_EXTENSION}"))
+        io.save_events(events, files[-1])
+
+    colors.main([*files, "-b", "100"])
+
+    outputs = sorted(tmp_path.glob("*_over_*"))
+    assert len(outputs) == 2
+    limits = [io.load_lcurve(str(f)).e_intervals for f in outputs]
+    assert np.array_equal(*limits)
+    energy = np.concatenate([io.load_events(f).energy for f in files])
+    lowest, median, same_median, highest = limits[0]
+    assert median == same_median
+    assert lowest <= energy.min()
+    assert highest > energy.max()
+    assert np.mean(energy < median) == pytest.approx(0.5, abs=0.01)
+
+
+def test_default_energies_same_energy(tmp_path):
+    """If all the photons have the same energy, we cannot divide them in two."""
+    fname = _save_events(tmp_path / f"a{HEN_FILE_EXTENSION}", np.arange(10.0), [], [[0, 10]])
+    with pytest.raises(ValueError, match="Cannot divide the photons in two energy bands"):
+        colors.main([fname, "-b", "1"])
+
+
 class TestFullRun:
     """Test how command lines work.
 
