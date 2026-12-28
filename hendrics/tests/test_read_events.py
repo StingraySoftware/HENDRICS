@@ -473,3 +473,107 @@ def test_read_events_exit_code_is_1_when_one_input_fails(tmp_path, monkeypatch):
 
     assert read_events.main([str(bad), str(good), "--nproc", "1"]) == 1
     assert (tmp_path / "monol_testA_nustar_fpma_ev.h5").exists()
+
+
+TESTA = os.path.join(os.path.dirname(__file__), "data", "monol_testA.evt")
+TEST_XTE = os.path.join(os.path.dirname(__file__), "data", "xte_test.evt.gz")
+
+
+def _copy_input(tmp_path, source=TESTA):
+    """Copy an input event file to tmp_path, so that the tests never write into tests/data."""
+    dest = tmp_path / os.path.basename(source)
+    shutil.copy(source, dest)
+    return str(dest)
+
+
+def test_outfile_is_the_chosen_name(tmp_path):
+    """With one input file, the event list is saved with exactly the name the user chose."""
+    infile = _copy_input(tmp_path)
+    outfile = str(tmp_path / "mine_ev.h5")
+    assert treat_event_file(infile, outfile=outfile) == [outfile]
+    assert os.path.exists(outfile)
+    assert not os.path.exists(str(tmp_path / ("monol_testA_nustar_fpma_ev" + HEN_FILE_EXTENSION)))
+    assert len(load_events(outfile).time) == 1000
+
+
+def test_outfile_without_known_extension_gets_hen_extension(tmp_path):
+    """A name with no extension that HENDRICS knows gets the .h5 extension, as in HENlcurve."""
+    infile = _copy_input(tmp_path)
+    outfile = str(tmp_path / "mine_ev")
+    assert treat_event_file(infile, outfile=outfile) == [outfile + HEN_FILE_EXTENSION]
+    assert os.path.exists(outfile + HEN_FILE_EXTENSION)
+
+
+def test_outfile_same_as_input_is_refused(tmp_path):
+    """Choosing the input file as output raises an error and leaves the input untouched."""
+    infile = _copy_input(tmp_path)
+    with open(infile, "rb") as fobj:
+        before = fobj.read()
+    with pytest.raises(ValueError, match="same as the input"):
+        treat_event_file(infile, outfile=infile)
+    with open(infile, "rb") as fobj:
+        assert fobj.read() == before
+
+
+def test_outfile_with_several_detectors_writes_nothing(tmp_path):
+    """If the data have more than one detector, an output name raises an error before any file is written."""
+    infile = _copy_input(tmp_path, TEST_XTE)
+    with pytest.raises(ValueError, match="2 detectors"):
+        treat_event_file(infile, outfile=str(tmp_path / "mine_ev.h5"))
+    assert sorted(os.listdir(tmp_path)) == [os.path.basename(TEST_XTE)]
+
+
+def test_outfile_noclobber_keeps_existing_file(tmp_path):
+    """With noclobber, an existing file with the chosen name is not overwritten."""
+    infile = _copy_input(tmp_path)
+    outfile = str(tmp_path / "mine_ev.h5")
+    with open(outfile, "w") as fobj:
+        fobj.write("old")
+    with pytest.warns(UserWarning, match="noclobber"):
+        assert treat_event_file(infile, noclobber=True, outfile=outfile) == []
+    with open(outfile) as fobj:
+        assert fobj.read() == "old"
+
+
+def test_outfile_with_gti_split_raises(tmp_path):
+    """A chosen output name cannot be used with splits, which make several files."""
+    infile = _copy_input(tmp_path)
+    with pytest.raises(ValueError, match="gti_split or length_split"):
+        treat_event_file(infile, gti_split=True, outfile=str(tmp_path / "mine_ev.h5"))
+    with pytest.raises(ValueError, match="gti_split or length_split"):
+        treat_event_file(infile, length_split=100, outfile=str(tmp_path / "mine_ev.h5"))
+
+
+def test_main_outfile_is_the_chosen_name(tmp_path):
+    """The command line option -o sets the name of the output file."""
+    infile = _copy_input(tmp_path)
+    outfile = str(tmp_path / "mine_ev.h5")
+    read_events.main([infile, "-o", outfile, "--nproc", "1"])
+    assert os.path.exists(outfile)
+    assert len(load_events(outfile).time) == 1000
+
+
+def test_main_outfile_with_several_inputs_stops_before_reading(tmp_path):
+    """With several input files, -o stops the command at once, even if an input does not exist."""
+    infile = _copy_input(tmp_path)
+    with pytest.raises(SystemExit) as excinfo:
+        read_events.main([infile, str(tmp_path / "missing.evt"), "-o", "mine_ev.h5"])
+    assert excinfo.value.code == 2
+    assert sorted(os.listdir(tmp_path)) == [os.path.basename(TESTA)]
+
+
+@pytest.mark.parametrize("option", [["--gti-split"], ["-l", "100"]])
+def test_main_outfile_with_splits_stops(tmp_path, option):
+    """Options that make several output files cannot be combined with -o."""
+    infile = _copy_input(tmp_path)
+    with pytest.raises(SystemExit) as excinfo:
+        read_events.main([infile, "-o", str(tmp_path / "mine_ev.h5")] + option)
+    assert excinfo.value.code == 2
+    assert not os.path.exists(str(tmp_path / "mine_ev.h5"))
+
+
+def test_main_outfile_several_detectors_exits_with_error(tmp_path):
+    """The command returns exit code 1 if the output name would need several files."""
+    infile = _copy_input(tmp_path, TEST_XTE)
+    assert read_events.main([infile, "-o", str(tmp_path / "mine_ev.h5"), "--nproc", "1"]) == 1
+    assert not os.path.exists(str(tmp_path / "mine_ev.h5"))
