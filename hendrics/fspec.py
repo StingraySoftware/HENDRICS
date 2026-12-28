@@ -753,6 +753,7 @@ def _apply_fad(spectrum, fad_table, kind, info):
     _set_attributes(spectrum, info)
 
 
+@history.one_product()
 def calc_fad_spectra(
     lcfile1,
     lcfile2,

@@ -7,7 +7,7 @@ import pytest
 from stingray import EventList
 from stingray.filters import filter_for_deadtime
 
-from hendrics import fspec, io, lcurve, rebin
+from hendrics import fspec, history, io, lcurve, rebin
 
 DEADTIME = 2.5e-3
 LENGTH = 640
@@ -201,6 +201,32 @@ def test_fad_needs_pairs(run):
     for files in [[name], [name, name]]:
         with pytest.raises(ValueError, match="FAD needs pairs of files"):
             run("--deadtime-correct", "fad", files=files)
+
+
+def test_fad_history_of_many_pairs(tmp_path, monkeypatch):
+    """With two pairs of files, each output file only has the history of its own inputs."""
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(3)
+    files = []
+    for pair in ["first", "second"]:
+        for detector in "AB":
+            events = EventList(np.sort(rng.uniform(0, 64, 3000)), gti=[[0, 64]], mjdref=55000)
+            events.hen_history = f"2026-01-01 00:00:00 UTC | HENDRICS | Stingray | {pair}{detector}"
+            files.append(f"{pair}{detector}_ev{io.HEN_FILE_EXTENSION}")
+            io.save_events(events, files[-1])
+
+    fspec.main(
+        [*files, "--ignore-instr", "-b", "-4", "-f", f"{SEGMENT}", "--deadtime-correct", "fad"]
+    )
+
+    for pair, other in [("first", "second"), ("second", "first")]:
+        output_files = list(tmp_path.glob(f"{pair}*_fad*{io.HEN_FILE_EXTENSION}"))
+        assert len(output_files) == 4  # One for each detector, their sum, and the cross spectrum
+        for output_file in output_files:
+            text = "\n".join(history.get_history(io.load_pds(str(output_file)))[:-1])
+            assert f"{pair}A" in text
+            assert f"{pair}B" in text
+            assert other not in text
 
 
 def test_fad_warnings(run):
