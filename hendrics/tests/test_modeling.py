@@ -4,8 +4,12 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.integrate import quad
 from stingray import AveragedCrossspectrum, AveragedPowerspectrum, Lightcurve
+from stingray.modeling import fit_powerspectrum
 
+from astropy.modeling.models import Const1D, Lorentz1D
+from astropy.table import Table
 from hendrics import io, modeling, rebin
 from hendrics.io import HEN_FILE_EXTENSION
 
@@ -101,3 +105,98 @@ def test_fit_cross_spectrum_without_errors(workdir, spectra):
     (workdir / "qpo.py").write_text(MODEL.format(0.03, 0.02, 0.001))
     with pytest.raises(ValueError, match="no valid error bars"):
         modeling.main_model(["noerr" + HEN_FILE_EXTENSION, "-m", "qpo.py"])
+
+
+@pytest.mark.parametrize("kind", ["cpds", "pds"])
+def test_table_of_results(workdir, capsys, kind):
+    """``HENmodel`` always prints the results, and saves the same ones in a text file, including
+    the r.m.s. amplitude of the simulated components."""
+    np.random.seed(1)
+    rebin.rebin_file(kind + HEN_FILE_EXTENSION, 0.03)
+    constant = 0.001 if kind == "cpds" else 0.004
+    (workdir / "qpo.py").write_text(
+        MODEL.format(0.03, 0.02, constant) + "model.x_0_0.fixed = True\n"
+    )
+    root = f"{kind}_rebin0.03"
+    modeling.main_model([root + HEN_FILE_EXTENSION, "-m", "qpo.py", "--loglevel", "ERROR"])
+
+    table = Table.read(root + "_bestfit.ecsv")
+    rows = {row["name"]: row for row in table}
+    # The broad noise is centered at 0, so its quality factor makes no sense
+    assert [name for name in rows if name[0] in "Qr"] == ["rms_0", "Q_1", "rms_1"]
+    assert rows["x_0_0"]["type"] == "fixed"
+    assert np.isnan(rows["x_0_0"]["error"])
+    for name, true_value in [
+        ("fwhm_0", NOISE_WIDTH),
+        ("rms_0", NOISE_RMS),
+        ("x_0_1", QPO_FREQUENCY),
+        ("Q_1", QPO_FREQUENCY / QPO_WIDTH),
+        ("rms_1", QPO_RMS),
+    ]:
+        assert 0 < rows[name]["error"] < 0.2 * true_value
+        assert np.abs(rows[name]["value"] - true_value) < 5 * rows[name]["error"]
+    assert table.meta["errors_reliable"]
+    assert table.meta["dof"] == table.meta["n_bins"] - 6
+    assert np.isclose(table.meta["aic"], table.meta["deviance"] + 12)
+
+    printed = capsys.readouterr().out
+    assert all(f"{row['value']:.5g}" in printed for row in table)
+    assert f"degrees of freedom: {table.meta['dof']}" in printed
+    assert "not reliable" not in printed
+
+
+@pytest.mark.parametrize(("x_0", "fwhm"), [(0, 1), (0.2, 1), (-0.3, 1), (3, 0.3), (0.5, -2)])
+def test_lorentzian_integral(x_0, fwhm):
+    """The formula of the area of a Lorentzian above 0 Hz, and its derivatives, agree with
+    numerical calculations, also if the peak is broad and close to 0."""
+    pars = np.array([0.7, x_0, fwhm])
+
+    def integrate(pars):
+        # Below and above the peak, to help the numerical integration
+        split = max(pars[1], 0) + 1
+        function = Lorentz1D(*pars)
+        return quad(function, 0, split, epsabs=1e-11)[0] + quad(function, split, np.inf)[0]
+
+    integral, derivatives = modeling._lorentzian_integral(*pars)
+    assert np.isclose(integral, integrate(pars), rtol=1e-6)
+    for shift, derivative in zip(1e-3 * np.eye(3), derivatives):
+        numerical = (integrate(pars + shift) - integrate(pars - shift)) / 2e-3
+        assert np.isclose(derivative, numerical, rtol=1e-3, atol=1e-5)
+
+
+def test_errors_with_tied_parameters_and_negative_width(spectra):
+    """The errors of the calculated quantities take into account the ties and the correlations
+    between parameters, and a width with the wrong sign does not matter."""
+    np.random.seed(1)
+    model = Lorentz1D(0.05, 0, 1, fixed={"x_0": True}) + Lorentz1D(0.05, 3, -0.3) + Const1D(0.004)
+    model.fwhm_1.tied = lambda m: -0.1 * m.x_0_1
+    pds = spectra["pds"].rebin_log(0.03)
+    _, res = fit_powerspectrum(pds, model)
+
+    rows = {row["name"]: row for row in modeling._best_fit_table(res, norm="frac")}
+    assert rows["fwhm_1"]["type"] == "tied"
+    assert np.isclose(rows["fwhm_1"]["value"], 0.1 * rows["x_0_1"]["value"])
+    assert np.isclose(rows["fwhm_1"]["error"], 0.1 * rows["x_0_1"]["error"])
+    # The width is always 0.1 times the frequency: the quality factor has no errors
+    assert np.isclose(rows["Q_1"]["value"], 10)
+    assert np.isclose(rows["Q_1"]["error"], 0, atol=1e-6)
+
+    # The amplitude and the width of the broad noise are correlated
+    amplitude, fwhm = np.random.multivariate_normal(res.p_opt[:2], res.cov[:2, :2], 10000).T
+    scatter = np.std(np.sqrt(amplitude * fwhm * np.pi / 4))
+    assert np.isclose(rows["rms_0"]["error"], scatter, rtol=0.05)
+
+    # The area has a meaning only with the right normalization
+    assert "rms_0" not in modeling._best_fit_table(res, norm="leahy")["name"]
+
+
+def test_unreliable_errors_are_reported(workdir, capsys):
+    """With two constants, the data only know their sum: the results say that the errors are
+    wrong."""
+    (workdir / "two.py").write_text(
+        "from astropy.modeling.models import Const1D\nmodel = Const1D(0.002) + Const1D(0.002)\n"
+    )
+    with pytest.warns(UserWarning, match="errors of the fit are not reliable"):
+        modeling.main_model(["pds" + HEN_FILE_EXTENSION, "-m", "two.py"])
+    assert "not reliable" in capsys.readouterr().out
+    assert not Table.read("pds_bestfit.ecsv").meta["errors_reliable"]
