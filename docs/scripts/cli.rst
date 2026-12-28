@@ -821,7 +821,8 @@ HENmodel
                     [--loglevel LOGLEVEL] [--debug]
                     files [files ...]
 
-    Fit frequency spectra (PDS, CPDS, cospectrum) with user-defined models
+    Fit frequency spectra (PDS, CPDS) with user-defined models. Of the cross
+    spectra (CPDS), only the real part (the cospectrum) is fitted
 
     positional arguments:
       files                 List of (C)PDS files

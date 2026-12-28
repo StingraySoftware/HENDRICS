@@ -1,5 +1,6 @@
 import os
 import shutil
+import warnings
 
 import numpy as np
 
@@ -666,7 +667,8 @@ model = models.Const1D()
 
         command = f"{pdsfile1} -m {modelfile} --frequency-interval 0 10"
 
-        with pytest.warns(ComplexWarning):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ComplexWarning)
             modeling.main_model(command.split())
 
         out0 = os.path.join(

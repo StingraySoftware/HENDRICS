@@ -1,11 +1,35 @@
 import os
 
 import numpy as np
-from stingray.modeling import fit_powerspectrum
+from stingray import Powerspectrum
+from stingray.modeling import fit_crossspectrum, fit_powerspectrum
 
 from astropy import log
 
 from .io import HEN_FILE_EXTENSION, load_model, load_pds, save_model, save_pds
+
+# Number of times that the fit of a cross spectrum is repeated, to keep the best
+N_CROSS_FITS = 5
+
+
+def _fit_cospectrum(spectrum, model, **kwargs):
+    """Fit the real part of a cross spectrum, and choose the best of a few attempts.
+
+    Stingray starts each fit close to the values in the model, but not
+    exactly there: it moves them at random. In the cospectrum, where the
+    data can be negative, some of these fits end very far from the data,
+    even with good starting values. So we repeat the fit, and we keep the
+    one with the highest likelihood (or posterior probability, if there are
+    priors).
+    """
+    error = spectrum.power_err
+    if error is None or not np.all(np.real(error) > 0):
+        raise ValueError(
+            "This cross spectrum has no valid error bars (power_err), so it cannot be fitted. "
+            "Calculate it with HENfspec, without --lombscargle"
+        )
+    fits = [fit_crossspectrum(spectrum, model.copy(), **kwargs) for _ in range(N_CROSS_FITS)]
+    return min(fits, key=lambda fit: fit[1].result)
 
 
 def main_model(args=None):
@@ -14,7 +38,10 @@ def main_model(args=None):
 
     from .base import _add_default_args, check_negative_numbers_in_args
 
-    description = "Fit frequency spectra (PDS, CPDS, cospectrum) with user-defined models"
+    description = (
+        "Fit frequency spectra (PDS, CPDS) with user-defined models. Of the cross spectra "
+        "(CPDS), only the real part (the cospectrum) is fitted"
+    )
     parser = argparse.ArgumentParser(description=description)
 
     parser.add_argument("files", help="List of (C)PDS files", nargs="+")
@@ -86,7 +113,10 @@ def main_model(args=None):
 
         # The fit starts from the values in the model. Stingray leaves out by itself the
         # parameters that are fixed or tied
-        parest, res = fit_powerspectrum(
+        # Power spectra are a special type of cross spectra in Stingray, not the opposite
+        is_power = isinstance(spectrum, Powerspectrum)
+        fit_function = fit_powerspectrum if is_power else _fit_cospectrum
+        _, res = fit_function(
             spectrum_filt,
             model,
             max_post=max_post,

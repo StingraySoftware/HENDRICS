@@ -138,8 +138,16 @@ for name, value in zip(best_model.param_names, best_model.parameters):
 The numbers at the end of the names count the components: 0 is the broad noise, 1 is the QPO, 2 is
 the constant. In the simulation, the QPO has a frequency of 3 Hz and a width of 0.3 Hz.
 
-`HENmodel` assumes that the values are distributed as in a power spectrum. This is not true for a
-cospectrum: to fit it, use XSpec, as explained in {ref}`quicklook-tutorial`.
+### Fit a cospectrum
+
+`HENmodel` also accepts cross spectra. It fits their real part, the cospectrum. Some things to remember:
+
+- in a cospectrum, the constant is close to 0, so start from a small number;
+- the imaginary part is ignored. If the variability in one detector (or energy band) arrives later than in
+  the other, part of the signal is in the imaginary part, and the cospectrum is lower;
+- the fit uses the error bars of the cross spectrum. They are reliable only if you average many segments or
+  many frequencies. The cross spectra made with `HENfspec --lombscargle` do not have error bars, and
+  `HENmodel` cannot fit them.
 
 ## Time lags between energies
 
