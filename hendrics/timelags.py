@@ -47,15 +47,51 @@ def _has_channel_spectra(cross):
     return hasattr(cross, "pds1") and hasattr(cross, "pds2")
 
 
-def _is_consistent(cross):
-    """Tell if all the spectra in the object come from the same data.
+def is_consistent(spectrum):
+    """Tell if all the quantities in a spectrum come from the same data.
 
-    ``HENsumfspec`` averages ``power``, but all the rest is from the first file. In this case,
-    ``power`` and ``unnorm_power`` have different phases.
+    Old versions of ``HENsumfspec`` only averaged ``power``, and all the rest was from the first
+    file. In this case, ``power`` is not proportional to ``unnorm_power``. In a cross spectrum,
+    they have different phases.
+
+    In the new sums this can also happen, if the count rates of the files are different, but
+    everything was averaged. We recognize them because they have the attribute ``m_files``.
+
+    Examples
+    --------
+    >>> cross = AveragedCrossspectrum()
+    >>> cross.m, cross.unnorm_power = 10, np.array([10 + 1j, 5 - 2j])
+    >>> cross.power = cross.unnorm_power / 10
+    >>> is_consistent(cross)
+    True
+    >>> cross.power = cross.power + 0.1j
+    >>> is_consistent(cross)
+    False
+    >>> cross.m_files = [5, 5]
+    >>> is_consistent(cross)
+    True
+
+    If there is only the real part, we cannot tell.
+
+    >>> del cross.m_files
+    >>> cross.power = cross.power.real
+    >>> is_consistent(cross)
+    True
     """
-    if not np.iscomplexobj(cross.power):
+    if hasattr(spectrum, "m_files") or getattr(spectrum, "unnorm_power", None) is None:
         return True
-    difference = np.angle(cross.power * np.conj(cross.unnorm_power))
+    power, unnorm_power = np.asarray(spectrum.power), np.asarray(spectrum.unnorm_power)
+    if spectrum.type == "powerspectrum":
+        factor = np.nansum(power) / np.nansum(unnorm_power)
+        return np.allclose(power, factor * unnorm_power, rtol=1e-3, atol=0, equal_nan=True)
+    if any(
+        hasattr(spectrum, name) and not np.array_equal(getattr(spectrum, name).m, spectrum.m)
+        for name in ("pds1", "pds2")
+    ):
+        return False
+    if not np.iscomplexobj(power):
+        return True
+    difference = np.angle(power * np.conj(unnorm_power))
     return np.allclose(difference, 0, atol=1e-6)
 
 
@@ -166,11 +202,12 @@ def lag_table(cross, noise_interval=None, label="This spectrum"):
     }
 
     problem = None
-    if not _is_consistent(cross):
+    if not is_consistent(cross):
         problem = (
-            "it seems the sum of more spectra, and only the normalized powers were summed. "
-            "The lags in the .qdp file are not the average ones. Lags and coherence are NaN in "
-            "the table"
+            "it seems the sum of more spectra, made by an old version of HENsumfspec, that only "
+            "averaged the normalized powers. The lags in the .qdp file are wrong: they are those of "
+            "the first spectrum. Lags and coherence are NaN in the table. Please run HENsumfspec "
+            "again"
         )
     else:
         phase_lag = np.angle(cross.unnorm_power)

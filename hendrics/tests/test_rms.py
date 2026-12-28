@@ -6,7 +6,7 @@ from stingray import AveragedCrossspectrum, AveragedPowerspectrum, Lightcurve
 from stingray.lombscargle import LombScarglePowerspectrum
 
 from astropy.table import Table
-from hendrics.io import HEN_FILE_EXTENSION, save_lcurve, save_pds
+from hendrics.io import HEN_FILE_EXTENSION, load_pds, save_lcurve, save_pds
 from hendrics.rms import main, measure_rms
 from hendrics.sum_fspec import sum_fspec
 
@@ -15,7 +15,7 @@ SEGMENT = 16
 RATE = 100
 
 
-def simulate_lcs(rng, rms=0.0, sine=0.0, n_lcs=1, n_segments=40):
+def simulate_lcs(rng, rms=0.0, sine=0.0, n_lcs=1, n_segments=40, rate=RATE):
     """Light curves with random variability between 2.2 and 3.8 Hz, and a sinusoid at 3 Hz."""
     n = int(n_segments * SEGMENT / DT)
     freq = np.fft.rfftfreq(n, DT)
@@ -27,7 +27,7 @@ def simulate_lcs(rng, rms=0.0, sine=0.0, n_lcs=1, n_segments=40):
     return [
         Lightcurve(
             (np.arange(n) + 0.5) * DT,
-            rng.poisson(np.clip(flux, 0, None) * RATE * DT),
+            rng.poisson(np.clip(flux, 0, None) * rate * DT),
             dt=DT,
             gti=[[0, n * DT]],
             skip_checks=True,
@@ -197,5 +197,36 @@ def test_refused_files(variable_lcs, tmp_path):
     save_pds(cross, path("cpds"))
     save_pds(cross, path("no_auxil"), no_auxil=True)
     refused("no_auxil", "no-auxil")
-    sum_fspec([path("cpds")] * 2, path("sum"))
-    refused("sum", "HENsumfspec")
+
+    # Old versions of HENsumfspec only averaged the power
+    cross.m = 2 * cross.m
+    save_pds(cross, path("sum"))
+    refused("sum", "old version of HENsumfspec")
+
+
+@pytest.mark.parametrize("norm", ["leahy", "frac", "abs", "none"])
+@pytest.mark.parametrize("n_lcs", [1, 2])
+def test_sum_of_files_with_different_count_rates(tmp_path, norm, n_lcs):
+    """The r.m.s. and the noise level are right in the sum of files with different count rates."""
+    rng = np.random.default_rng(5)
+    files = [str(tmp_path / (name + HEN_FILE_EXTENSION)) for name in ("a", "b", "sum")]
+    for fname, rate, n_segments in zip(files, (50, 200), (240, 80)):
+        lcs = simulate_lcs(rng, rms=0.2, n_lcs=n_lcs, n_segments=n_segments, rate=rate)
+        save_pds(spectrum(lcs, norm), fname)
+    spec = sum_fspec(files[:2], files[2])
+    results = measure_rms(load_pds(files[2]), 2, 4)
+    assert results["detected"]
+    assert abs(results["rms"] - 0.2) < 4 * results["rms_err"]
+    assert results["rms_err"] < 0.01
+
+    noise = np.mean(np.real(spec.power)[spec.freq > 5])
+    if n_lcs == 1:
+        assert np.isclose(results["noise_level"], noise, rtol=0.02)
+
+
+def test_old_sum_of_power_spectra(variable_lcs, caplog):
+    """There is a warning if only the powers were averaged, as in old versions of HENsumfspec."""
+    first, second = (spectrum([lc]) for lc in variable_lcs)
+    first.power = (first.power + second.power) / 2
+    measure_rms(first, 2, 4)
+    assert "old version of HENsumfspec" in caplog.text

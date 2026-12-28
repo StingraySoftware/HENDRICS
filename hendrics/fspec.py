@@ -30,6 +30,7 @@ from .io import (
     save_pds,
     sort_files,
 )
+from .timelags import is_consistent
 
 # Methods to correct for dead time, and the label that they add to the file names
 DEADTIME_LABELS = {"fad": "_fad", "model": "_dtcorr"}
@@ -39,6 +40,9 @@ FAD_MIN_SEGMENTS = 30
 FAD_MIN_SEGMENT_LENGTH = 16
 # FAD: with larger relative differences of the count rates, the errors are of several %
 FAD_MAX_RATE_DIFFERENCE = 0.1
+# Sum of cross spectra: if the count rates differ by a larger factor, the errors on the lags are
+# too small by more than 10%
+SUM_MAX_RATE_RATIO = 3
 
 
 def _square_error(error):
@@ -58,11 +62,200 @@ def _square_root_error(squared):
     return np.sqrt(squared)
 
 
-def average_periodograms(fspec_iterable, total=None):
-    """Sum a list (or iterable) of power density spectra.
+class _SpectrumAverage:
+    """Weighted average of many spectra, that are added one at a time.
 
-    The powers of each spectrum have a weight equal to ``m``, the number of powers that were
-    averaged in it. So, their errors are multiplied by ``m`` before we sum their squares.
+    The weight is the number of powers averaged in each spectrum, ``m``.
+    """
+
+    # Powers, and their errors
+    POWERS = ["power", "unnorm_power"]
+    # What the spectrum knows about the data: numbers of photons in a segment, mean counts in a bin,
+    # count rates. The noise level and the normalization depend on them.
+    NUMBERS = [
+        name + channel
+        for name in [
+            "nphots",
+            "mean",
+            "countrate",
+            "variance",
+            "deadtime_rate",
+            "deadtime_total_rate",
+        ]
+        for channel in ["", "1", "2"]
+    ] + ["back_phots"]
+    # These have one element per segment
+    SEGMENTS = ["cs_all", "unnorm_cs_all", "nphots_all"]
+    # These are only right for one of the files, and they cannot be averaged
+    ONLY_ONE_FILE = [
+        "lag",
+        "lag_err",
+        "lc1",
+        "lc2",
+        "fad_smoothing_length",
+        "fad_delta",
+        "fad_is_compliant",
+    ]
+
+    def __init__(self):
+        self.first = None
+        self.sums = {}
+        self.missing = set()
+        self.segments = {name: [] for name in self.SEGMENTS}
+        self.has_variance = False
+        self.consistent = True
+        self.m = 0
+        self.weights = []
+        self.nphots = []
+        self.channels = None
+
+    def _add_to(self, name, value):
+        """Add a value to one of the sums.
+
+        If a spectrum does not have it, there is no average.
+        """
+        if value is None:
+            self.missing.add(name)
+        else:
+            self.sums[name] = self.sums.get(name, 0) + value
+
+    def _get(self, name, total):
+        """Get a sum divided by the total weight, or None."""
+        return None if name in self.missing else self.sums[name] / total
+
+    def add(self, spectrum):
+        """Add a spectrum to the average."""
+        m = spectrum.m
+        # In rebinned spectra, ``m`` is different in each bin, but the ratios between files are not
+        weight = float(np.mean(m))
+        if self.first is None:
+            self.first = copy.deepcopy(spectrum)
+        self.m = self.m + m
+
+        for name in self.POWERS:
+            power, error = (getattr(spectrum, attr, None) for attr in (name, name + "_err"))
+            self._add_to(name, None if power is None else power * m)
+            self._add_to(name + "_err", None if error is None else _square_error(error * m))
+
+        for name in self.NUMBERS:
+            value = getattr(spectrum, name, None)
+            if name.startswith("variance"):
+                nphots = getattr(spectrum, name.replace("variance", "nphots"), None)
+                if value is not None:
+                    self.has_variance = True
+                elif nphots is not None:
+                    # Photon counts: the variance is equal to the mean counts per bin
+                    value = nphots / spectrum.n
+            self._add_to(name, None if value is None else value * weight)
+
+        for name in self.SEGMENTS:
+            values = getattr(spectrum, name, None)
+            if values is not None:
+                self.segments[name].extend(values)
+
+        self.consistent = self.consistent and is_consistent(spectrum)
+        self.weights.extend(getattr(spectrum, "m_files", [weight]))
+        self.nphots.extend(getattr(spectrum, "nphots_files", [getattr(spectrum, "nphots", None)]))
+
+        channels = [getattr(spectrum, name, None) for name in ("pds1", "pds2")]
+        if self.channels is None:
+            self.channels = [_SpectrumAverage(), _SpectrumAverage()]
+        for average, channel in zip(self.channels, channels):
+            if channel is None:
+                self.missing.add("channels")
+            else:
+                average.add(channel)
+
+    def result(self):
+        """Get the average spectrum."""
+        total = self.first
+        total.m = self.m
+        for name in self.POWERS:
+            setattr(total, name, self._get(name, self.m))
+            error = self._get(name + "_err", 1)
+            setattr(
+                total, name + "_err", None if error is None else _square_root_error(error) / self.m
+            )
+
+        for name in self.NUMBERS:
+            value = self._get(name, sum(self.weights))
+            if name.startswith("variance") and not self.has_variance:
+                value = None
+            if value is not None or hasattr(total, name):
+                setattr(total, name, value)
+        if self.has_variance:
+            total.err_dist = "gauss"
+        if total.type != "powerspectrum" and total.nphots1 is not None:
+            # As in Stingray: they are the geometrical means of the two channels
+            total.nphots = total.nph = np.sqrt(total.nphots1 * total.nphots2)
+            total.mean = total.nphots / total.n
+            if self.has_variance:
+                total.variance = np.sqrt(total.variance1 * total.variance2)
+
+        for name, values in self.segments.items():
+            if len(values) > 0:
+                # The spectra can be objects, but the numbers of photons must be an array to be saved
+                setattr(total, name, np.asarray(values) if name == "nphots_all" else values)
+        for name in self.ONLY_ONE_FILE:
+            if hasattr(total, name):
+                delattr(total, name)
+        # The files can overlap, or have different reference times: these intervals cannot be joined
+        total.gti = None
+        total.best_fits = None
+
+        if "channels" not in self.missing:
+            total.pds1, total.pds2 = (average.result() for average in self.channels)
+        elif self.channels[0].first is not None or self.channels[1].first is not None:
+            warnings.warn(
+                "Some of the files do not contain the power spectra of the two channels (were they "
+                "made with --no-auxil?). They will not be in the sum, and HENlags will not "
+                "calculate the errors on the lags, and the coherence"
+            )
+            for name in ("pds1", "pds2"):
+                if hasattr(total, name):
+                    delattr(total, name)
+
+        for name in ("m_files", "nphots_files"):
+            if hasattr(total, name):
+                delattr(total, name)
+        if self.consistent:
+            # These also tell that everything was averaged, and not only the powers (see
+            # `hendrics.timelags.is_consistent`)
+            total.m_files = np.asarray(self.weights)
+            if None not in self.nphots:
+                total.nphots_files = np.asarray(self.nphots, dtype=float)
+                ratio = np.max(total.nphots_files) / np.min(total.nphots_files)
+                if total.type != "powerspectrum" and ratio > SUM_MAX_RATE_RATIO:
+                    warnings.warn(
+                        f"The count rates of the files are very different (by a factor {ratio:.2g}). "
+                        "The errors on lags, coherence and r.m.s. calculated from this sum will be "
+                        "too small, by 10% or more"
+                    )
+        else:
+            warnings.warn(
+                "Some of the files are sums made by an old version of HENsumfspec, with wrong "
+                "error bars. Only the powers of the new sum are right. Please sum the original "
+                "files instead"
+            )
+        return total
+
+
+def average_periodograms(fspec_iterable, total=None):
+    """Average a list (or iterable) of power density spectra, or cross spectra.
+
+    The weight of each spectrum is ``m``, the number of powers that were
+    averaged in it. So, its errors are multiplied by ``m`` before we sum
+    their squares.
+
+    Everything that is needed to calculate lags, coherence and r.m.s. is averaged in
+    the same way: the powers without normalization (``unnorm_power``), the power spectra
+    of the two channels (``pds1`` and ``pds2``), and the number of photons per segment.
+    Each spectrum is normalized with its own count rate *before* the average. If the count
+    rates are different, the result is not the same as normalizing the average
+    ``unnorm_power``, that is what ``to_norm`` does.
+
+    The number of averaged powers and the number of photons per segment of each spectrum are
+    in the attributes ``m_files`` and ``nphots_files``.
 
     Examples
     --------
@@ -80,50 +273,24 @@ def average_periodograms(fspec_iterable, total=None):
     >>> assert np.allclose(tot_pds.power_err, np.sqrt(0.1**2 + (2 * 0.1) ** 2) / 3)
     >>> assert tot_pds.m == 3
     """
-    all_spec = []
-    tot_contents = None
-    for i, contents in enumerate(show_progress(fspec_iterable, total=total)):
-        freq = contents.freq
-        pds = contents.power
-        epds = contents.power_err
-        nchunks = contents.m
-        if hasattr(contents, "cs_all") and contents.cs_all is not None:
-            all_spec.extend(contents.cs_all)
-        norm = contents.norm
-        fftlen = contents.fftlen
-        if i == 0:
-            norm0, freq0 = norm, freq
-            tot_pds = pds * nchunks
-
-            tot_epds = _square_error(epds * nchunks)
-            tot_npds = nchunks
-            tot_contents = copy.deepcopy(contents)
-        else:
+    average = _SpectrumAverage()
+    for contents in show_progress(fspec_iterable, total=total):
+        if average.first is not None:
             # Any difference in the rebinning shows up as a different frequency
             # grid, so this check covers that too.
             np.testing.assert_array_almost_equal(
-                freq,
-                freq0,
-                decimal=int(-np.log10(1 / fftlen) + 2),
+                contents.freq,
+                average.first.freq,
+                decimal=int(-np.log10(1 / contents.fftlen) + 2),
                 err_msg="Frequencies must coincide",
             )
-            assert norm == norm0, "Files must have the same normalization"
+            assert contents.norm == average.first.norm, "Files must have the same normalization"
+        average.add(contents)
 
-            tot_pds += pds * nchunks
-            tot_epds += _square_error(epds * nchunks)
-            tot_npds += nchunks
-
-    if tot_contents is None:
+    if average.first is None:
         raise ValueError("No periodograms to average")
 
-    if len(all_spec) > 0:
-        tot_contents.cs_all = all_spec
-
-    tot_contents.power = tot_pds / tot_npds
-    tot_contents.power_err = _square_root_error(tot_epds) / tot_npds
-    tot_contents.m = tot_npds
-
-    return tot_contents
+    return average.result()
 
 
 def _spectrum_label(

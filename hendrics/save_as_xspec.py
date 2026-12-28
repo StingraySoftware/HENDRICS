@@ -1,6 +1,8 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 """Functions to save data in a Xspec-readable format."""
 
+import warnings
+
 import numpy as np
 from stingray.io import run_flx2xsp
 
@@ -8,6 +10,7 @@ from astropy import log
 
 from .base import splitext_improved
 from .io import get_file_type
+from .timelags import _time_lag, is_consistent
 
 
 def save_as_xspec(fname, direct_save=False, save_lags=True):
@@ -46,7 +49,19 @@ def save_as_xspec(fname, direct_save=False, save_lags=True):
         run_flx2xsp(outname, outroot)
 
     if save_lags and ftype == "cpds":
-        lags, lags_err = contents.time_lag()
+        if not is_consistent(contents):
+            warnings.warn(
+                f"{fname}: this sum of spectra was made by an old version of HENsumfspec, and its "
+                "lags are not known. They will not be saved. Please run HENsumfspec again"
+            )
+            return
+        lags, lags_err = _time_lag(contents)
+        if lags_err is None:
+            warnings.warn(
+                f"{fname}: the errors on the lags are not known, because the power spectra of the "
+                "two channels are missing (--no-auxil?). The lags will not be saved"
+            )
+            return
         np.savetxt(
             outname_lags,
             np.transpose([flo, fhi, lags * contents.df, lags_err * contents.df]),

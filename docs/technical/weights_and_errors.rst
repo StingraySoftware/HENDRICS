@@ -85,6 +85,44 @@ If the file has no error bars, or if they are just the square root of the counts
 HENDRICS assumes that the light curve contains photon counts, with no background
 subtracted.
 
+.. _sum-of-spectra:
+
+Sum of spectra from many files
+------------------------------
+
+``HENsumfspec`` averages power spectra or cross spectra. If each file :math:`i` contains the average of
+:math:`m_i` powers (one per segment of the light curve), with error bars :math:`\sigma_i`, the
+average power and its error bar are
+
+.. math::
+
+    P = \frac{\sum_i m_i P_i}{\sum_i m_i} , \qquad
+    \sigma = \frac{\sqrt{\sum_i m_i^2 \sigma_i^2}}{\sum_i m_i} .
+
+So, all the segments have the same importance, as if they were in the same file. In cross spectra, this is done
+separately for the real and the imaginary part. In simulations, the scatter of the powers is equal to their error
+bars. Only for power spectra from files with very few segments are the error bars too large: by 2% if
+each file has 20 segments, by 40% if it has only one.
+
+What ``HENlags`` and ``HENrms`` need is averaged in the same way: the powers without
+normalization, the power spectra of the two light curves, and the number of photons per segment. The lags, the
+coherence and their errors are calculated *after* the average. If the source has the same count rate in all files, the
+results are the same that one gets from a single file with all the data.
+
+If the count rates are different, remember that:
+
+- each spectrum is normalized with its own count rate before the average. This is not the same as averaging
+  first and normalizing later, as the method ``to_norm`` of Stingray does with a sum. ``HENrms`` takes this into account;
+- in the lags and the coherence, the files with more photons count more, because the powers without normalization are
+  larger;
+- the errors on lags, coherence and r.m.s. are calculated as if the count rate was always the same, so they are too small. In our
+  simulations, the errors on the lags were too small by about 10% with count rates of 100, 200 and 300 photons/s, and by
+  20% with 100 and 1000 photons/s. There is a warning if the count rates of cross spectra differ by more than a
+  factor of 3.
+
+Old versions of HENDRICS only averaged the powers, with error bars that were too small, and took all the rest from the first file. ``HENlags``
+and ``HENrms`` recognize the cross spectra made in this way, and ask you to run ``HENsumfspec`` again.
+
 .. _color-bins:
 
 Bins and error bars of the colors

@@ -252,7 +252,7 @@ Some more details:
 - dead time makes the variability weaker, and `HENrms` does not correct for it;
 - the average brightness includes the background. If only a part of the photons comes from the source,
   divide the r.m.s. by that part (e.g. by 0.8 if 20% of the photons are background);
-- files made with `HENfspec --lombscargle`, and cross spectra made with `HENsumfspec`, are not accepted.
+- files made with `HENfspec --lombscargle` are not accepted.
 
 ```{code-cell} ipython3
 :tags: [remove-cell]
@@ -356,7 +356,7 @@ Some advice about the coherence:
   changes a lot inside a bin, the coherence is lower;
 - the spectrum must contain the power spectra of the two light curves. If you used the option
   `--no-auxil` of `HENfspec`, the coherence and the errors in the table are `nan`. The same happens with
-  spectra that are not averaged. With those summed by `HENsumfspec`, the lags in the table are `nan` too.
+  spectra that are not averaged.
 
 To see how the lag changes with energy, see {ref}`variability-energy-tutorial`.
 
@@ -370,6 +370,9 @@ If the observations are more than one, calculate a spectrum for each, and then a
 !HENfspec 002A_nustar_fpma_0.h5 002A_nustar_fpma_1.h5 -b -8 -f 128 -k PDS
 !HENsumfspec 002A_nustar_fpma_0_*_pds.h5 002A_nustar_fpma_1_*_pds.h5 -o total_pds.h5
 ```
+
+It also works with cross spectra: `HENlags` and `HENrms` can use their sum. See {ref}`sum-of-spectra`
+for the details.
 
 If a single observation is very long, or if you need very short bins, `HENparfspec` uses many
 processors at the same time, and it only loads a few photons at a time in the memory. It reads the original
