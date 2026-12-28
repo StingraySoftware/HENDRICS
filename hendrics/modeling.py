@@ -10,6 +10,7 @@ from astropy import log
 from astropy.modeling.models import Lorentz1D
 from astropy.table import Table
 
+from . import history
 from .io import HEN_FILE_EXTENSION, load_model, load_pds, save_model, save_pds
 
 # Number of times that the fit of a cross spectrum is repeated, to keep the best
@@ -204,6 +205,7 @@ def _print_best_fit_table(table):
         print(f"WARNING! {UNRELIABLE_ERRORS}: see the warnings of the fit")
 
 
+@history.command("HENmodel")
 def main_model(args=None):
     """Main function called by the `HENmodel` command line script."""
     import argparse
@@ -260,7 +262,7 @@ def main_model(args=None):
     if kind != "Astropy":
         raise TypeError("At the moment, only Astropy models are accepted")
 
-    for f in args.files:
+    for f in history.one_at_a_time(args.files):
         root = os.path.splitext(f)[0]
         spectrum = load_pds(f)
 

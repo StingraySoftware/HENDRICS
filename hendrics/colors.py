@@ -6,10 +6,12 @@ from stingray.lightcurve import Lightcurve
 
 from astropy import log
 
+from . import history
 from .base import hen_root
 from .io import HEN_FILE_EXTENSION, load_events, save_lcurve
 
 
+@history.command("HENcolors")
 def main(args=None):
     """Main function called by the `HENcolors` command line script."""
     import argparse
@@ -47,7 +49,7 @@ def main(args=None):
     ]
     if args.outfile is not None and len(files) > 1:
         raise ValueError("Specify --output only when processing a single file")
-    for f in files:
+    for f in history.one_at_a_time(files):
         events = load_events(f)
         if not args.use_pi and events.energy is None:
             raise ValueError(

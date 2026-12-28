@@ -16,6 +16,7 @@ from stingray.utils import show_progress
 from astropy import log
 from astropy.logger import AstropyUserWarning
 
+from . import history
 from .base import (
     HENDRICS_STAR_VALUE,
     common_name,
@@ -189,6 +190,7 @@ def _provide_cross_periodograms(events1, events2, fftlen, dt, norm):
         yield pds
 
 
+@history.one_product()
 def calc_pds(
     lcfile,
     fftlen,
@@ -323,6 +325,7 @@ def calc_pds(
     return outname
 
 
+@history.one_product()
 def calc_cpds(
     lcfile1,
     lcfile2,
@@ -653,6 +656,7 @@ def calc_fspec(
     return failed
 
 
+@history.command("HENfspec")
 def main(args=None):
     """Main function called by the `HENfspec` command line script."""
     import argparse

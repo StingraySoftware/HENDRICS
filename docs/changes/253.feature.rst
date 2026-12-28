@@ -1,0 +1,1 @@
+The files of HENDRICS now contain their history: the commands that created them and their input files, with the options, the date and the versions of HENDRICS and Stingray. ``HENreadfile`` prints it. Names of folders and users are not saved in the history.

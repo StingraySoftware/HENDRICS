@@ -13,6 +13,7 @@ from stingray.mission_support import get_rough_conversion_function, rough_calibr
 
 from astropy import log
 
+from . import history
 from .base import get_file_extension
 from .io import HEN_FILE_EXTENSION, load_events, save_events
 
@@ -85,6 +86,7 @@ def read_calibration(pis, rmf_file=None):
     return pi_to_energy(np.atleast_1d(pis), rmf_file or default_nustar_rmf())
 
 
+@history.one_product()
 def calibrate(fname, outname, rmf_file=None, rough=False):
     """Do calibration of an event list.
 
@@ -138,6 +140,7 @@ def _calib_wrap(args):
     return calibrate(f, outname, rmf, rough)
 
 
+@history.command("HENcalibrate")
 def main(args=None):
     """Main function called by the `HENcalibrate` command line script."""
     import argparse
@@ -197,7 +200,7 @@ def main(args=None):
     if os.name == "nt" or args.nproc == 1:
         [_calib_wrap(fa) for fa in funcargs]
     else:
-        pool = Pool(processes=args.nproc)
+        pool = Pool(processes=args.nproc, **history.for_workers())
         for i in pool.imap_unordered(_calib_wrap, funcargs):
             pass
         pool.close()
