@@ -229,8 +229,9 @@ HENcolors
 
 ::
 
-    usage: HENcolors [-h] -e ENERGIES ENERGIES ENERGIES ENERGIES [-b BINTIME]
-                     [--use-pi] [-o OUTFILE] [--loglevel LOGLEVEL] [--debug]
+    usage: HENcolors [-h] -e ENERGIES ENERGIES ENERGIES ENERGIES
+                     [--min-counts MIN_COUNTS] [-b BINTIME] [--use-pi]
+                     [-o OUTFILE] [--loglevel LOGLEVEL] [--debug]
                      files [files ...]
 
     Calculate color light curves
@@ -245,6 +246,11 @@ HENcolors
                             color. E.g. -e 2 3 4 6 means that the color will be
                             calculated as 4.-6./2.-3. keV. If --use-pi is
                             specified, these are interpreted as PI channels
+      --min-counts MIN_COUNTS
+                            Minimum number of photons in each bin, in both energy
+                            bands. If there are fewer, consecutive bins are
+                            joined. Use 0 to have bins of the same length, with
+                            any number of photons. Default 20
       -b, --bintime BINTIME
                             Bin time
       --use-pi              Use the PI channel instead of energies

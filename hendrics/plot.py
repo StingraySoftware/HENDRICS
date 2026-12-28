@@ -418,7 +418,7 @@ def _describe_color(lc):
     label = "Color {3:g}–{2:g} / {1:g}–{0:g} ".format(*lc.e_intervals) + unit
     return _TablePlot(
         x=lc.time,
-        xerr=np.full(len(lc.time), lc.dt / 2),
+        xerr=np.broadcast_to(lc.dt / 2, len(lc.time)),
         xlabel=f"Time (s from MET {start:.12g})",
         xref=start,
         panels=[_Panel(label, [(lc.countrate, lc.countrate_err, None)])],
@@ -1338,7 +1338,9 @@ def _average_rate_in_intervals(lc, starts, stops):
 
     The bins of the light curve can have any length and any position with respect to the
     intervals: each bin counts for the fraction of it that is inside the interval. Bins that
-    are not completely inside the good time intervals are ignored.
+    are not completely inside the good time intervals are ignored. This is not needed if the
+    bins have different lengths: ``HENcolors`` makes them, and it only uses the photons
+    in the good time intervals.
 
     Parameters
     ----------
@@ -1351,12 +1353,14 @@ def _average_rate_in_intervals(lc, starts, stops):
     -------
     rate, rate_err : np.ndarray
         Average rate and its uncertainty in each interval (NaN if there are no data)
-    coverage : np.ndarray
-        Fraction of each interval covered by good bins
+    exposure : np.ndarray
+        Time covered by good bins in each interval
     """
-    good = create_gti_mask(lc.time, lc.gti, dt=lc.dt) & np.isfinite(lc.countrate)
+    good = np.isfinite(lc.countrate)
+    if np.ndim(lc.dt) == 0:
+        good &= create_gti_mask(lc.time, lc.gti, dt=lc.dt)
     # Subtract a reference time, so that we can use double precision
-    tref, dt = starts[0], float(lc.dt)
+    tref, dt = starts[0], np.broadcast_to(lc.dt, good.shape)[good].astype(float)
     time = (lc.time[good] - tref).astype(float)
     starts, stops = (starts - tref).astype(float), (stops - tref).astype(float)
 
@@ -1376,12 +1380,29 @@ def _average_rate_in_intervals(lc, starts, stops):
         return nans, nans, np.zeros(starts.size)
 
     exposure = integrate(np.ones(time.size))
-    exposure[exposure < 1e-6 * dt] = 0
+    exposure[exposure < 1e-6 * np.min(dt)] = 0
     with np.errstate(divide="ignore", invalid="ignore"):
         rate = integrate(lc.countrate[good]) / exposure
         # The variance of an average is inversely proportional to the exposure
-        rate_err = np.sqrt(integrate(lc.countrate_err[good] ** 2) * dt) / exposure
-    return rate, rate_err, exposure / (stops - starts)
+        rate_err = np.sqrt(integrate(lc.countrate_err[good] ** 2 * dt)) / exposure
+    return rate, rate_err, exposure
+
+
+def _good_time_in_intervals(gti, starts, stops):
+    """Calculate how much good time there is in some time intervals.
+
+    Examples
+    --------
+    >>> gti = np.array([[0, 10], [20, 30]])
+    >>> good_time = _good_time_in_intervals(gti, np.array([0, 5, 12]), np.array([5, 25, 15]))
+    >>> assert np.allclose(good_time, [5, 10, 0])
+    """
+    tref = starts[0]
+    borders = np.ravel(gti - tref).astype(float)
+    good_time = np.zeros(borders.size)
+    good_time[1:] = np.cumsum(np.diff(borders) * (np.arange(borders.size - 1) % 2 == 0))
+    starts, stops = (starts - tref).astype(float), (stops - tref).astype(float)
+    return np.interp(stops, borders, good_time) - np.interp(starts, borders, good_time)
 
 
 def _match_light_curves(lc0, lc1):
@@ -1390,19 +1411,20 @@ def _match_light_curves(lc0, lc1):
     We use the bins of the light curve with the longest bins (the first, if they are equal).
     Two light curves can have different bins even if their length is the same: those of
     ``HENcolors`` restart at each good time interval, those of ``HENlcurve`` do not.
-    Bins with less than half of their time covered by good data are ignored.
+    Bins with less than half of their good time covered by data are ignored.
 
     Returns
     -------
     rate0, rate0_err, rate1, rate1_err : np.ndarray
         Rates and uncertainties
     """
-    reference = lc1 if lc1.dt > lc0.dt else lc0
+    reference = lc1 if np.mean(lc1.dt) > np.mean(lc0.dt) else lc0
     starts, stops = reference.time - reference.dt / 2, reference.time + reference.dt / 2
-    rate0, rate0_err, coverage0 = _average_rate_in_intervals(lc0, starts, stops)
-    rate1, rate1_err, coverage1 = _average_rate_in_intervals(lc1, starts, stops)
+    good_time = _good_time_in_intervals(reference.gti, starts, stops)
+    rate0, rate0_err, exposure0 = _average_rate_in_intervals(lc0, starts, stops)
+    rate1, rate1_err, exposure1 = _average_rate_in_intervals(lc1, starts, stops)
 
-    good = (coverage0 > 0.5) & (coverage1 > 0.5)
+    good = (good_time > 0) & (exposure0 > good_time / 2) & (exposure1 > good_time / 2)
     if not np.any(good):
         raise ValueError("The two files have no good time in common")
     if not np.all(good):

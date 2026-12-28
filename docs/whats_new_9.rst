@@ -57,6 +57,9 @@ What changes a little
   candidates are very slightly less significant.
 - ``HENcalibrate --rough`` gives NuSTAR energies 0.02 keV higher, at the center of each energy
   channel.
+- ``HENcolors`` joins the time bins with fewer than 20 photons in one of the energy bands. Before, it
+  stopped with an error if a bin was almost empty. The error bars are smaller, by a factor between 1 and
+  1.4. See :ref:`color-bins`.
 - ``HENplot --CCD`` and ``--HID`` show the ratios and the photons per second. Before, these numbers
   were multiplied by the length of the time bins.
 - ``HENzsearch --fast``, and the option ``--find-candidates``, also find the candidates on the edge

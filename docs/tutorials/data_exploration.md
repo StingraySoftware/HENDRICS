@@ -59,7 +59,9 @@ brighter. Is it real?
 In X-ray astronomy, a **color** is the ratio between the photons in two energy bands. When the
 source is "harder", a larger fraction of its photons has high energy, and the color increases.
 `HENcolors` calculates how a color changes with time. The four numbers are the limits of the two
-bands: here we calculate (5–8 keV) / (3–5 keV), and (12–30 keV) / (8–12 keV), every 50 s.
+bands: here we calculate (5–8 keV) / (3–5 keV), and (12–30 keV) / (8–12 keV), every 50 s. If there are
+fewer than 20 photons in one of the bands, `HENcolors` makes the bin longer. You can change this
+number with the option `--min-counts`.
 
 ```{code-cell} ipython3
 !HENcolors 002A_nustar_fpma_ev.h5 -b 50 -e 3 5 5 8

@@ -1,0 +1,1 @@
+``HENcolors`` stopped with an error if a time bin had 0 or 1 photons. Now it joins the bins until they have at least 20 photons in both energy bands (this number can be changed with ``--min-counts``), and it warns if there are not enough photons in the observation. The error bars were up to 1.4 times too large.

@@ -292,16 +292,30 @@ def test_no_energies(tmp_path):
         main([fname, "-o", str(tmp_path / "out"), "-c", config])
 
 
+def test_faint_source(tmp_path):
+    """If there are too few photons for the hardness ratio, the page says it, and nothing fails."""
+    time = np.sort(np.random.default_rng(1).uniform(0, 640, 60)) + 1e8
+    energy = np.where(np.arange(60) < 10, 20.0, 5.0)
+    events = EventList(time, energy=energy, gti=[[1e8, 1e8 + 640]], mission="nustar", mjdref=55197)
+    fname = str(tmp_path / "a_ev.h5")
+    save_events(events, fname)
+    assert main([fname, "-o", str(tmp_path / "out")]) is None
+    page = read_page(tmp_path / "out")
+    assert "not enough photons. There are 50 at 3-10 keV and 10 at 10-30 keV" in page
+    assert "<h2>Hardness ratio</h2>" not in page
+
+
 def test_failed_step(tmp_path):
     """If a step fails, the page says why, the other steps continue, and the exit code is 1."""
-    config = write_settings(tmp_path, hardness_bands=[[100, 200], [200, 300]])
+    config = write_settings(tmp_path, energy_band=[100, 200])  # No photons here
     fname = simulate(tmp_path / "a_ev.h5")
     folder = Path.cwd()
     assert main([fname, "-c", config, "-o", str(tmp_path / "out")]) == 1
     assert Path.cwd() == folder
     page = read_page(tmp_path / "out")
-    assert "<b>HENplot</b>: Cannot plot" in page
-    assert "Strength of the variability" in page
+    assert "<b>HENfspec</b>: " in page
+    assert "<h2>Hardness ratio</h2>" in page
+    assert "<h2>Frequency spectra</h2>" not in page
 
 
 def test_file_that_cannot_be_read(tmp_path):

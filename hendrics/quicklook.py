@@ -14,7 +14,6 @@ import base64
 import contextlib
 import html
 import math
-import os
 import re
 import shlex
 import shutil
@@ -32,6 +31,7 @@ from stingray.gti import cross_gtis, time_intervals_from_gtis
 from astropy import log
 
 from .base import common_name, hen_root
+from .colors import DEFAULT_MIN_COUNTS
 from .fspec import FAD_MIN_SEGMENT_LENGTH, FAD_MIN_SEGMENTS
 from .history import remove_folders
 from .io import HEN_FILE_EXTENSION, get_file_type, load_events
@@ -526,7 +526,8 @@ def _analyze(steps, event_files, observations, settings, root):
         ending = f"_over_{limits[1]:g}-{limits[0]:g}{HEN_FILE_EXTENSION}"
         arguments = [*event_files, "-e", *map(_number, limits)]
         arguments += ["-b", _number(settings["lightcurve_bin"])]
-        if files := steps.run("HENcolors", arguments, ending, n_files):
+        # With too few photons, there is a warning and no file: this is not a failure
+        if files := steps.run("HENcolors", arguments, ending, n_files=0):
             results["colors"] = steps.run("HENplot", [*files, "--noplot"], ".png", len(files))
 
     # Frequency spectra. We use the events, and not the light curves, because the corrections
@@ -612,7 +613,8 @@ def _clean(text, folders=()):
     """
     # First the known folders, because their names can contain spaces
     for folder in sorted(map(str, folders), key=len, reverse=True):
-        text = text.replace(folder.rstrip(os.sep) + os.sep, "")
+        # In Windows, both separators are possible
+        text = re.sub(re.escape(folder.rstrip("/\\")) + r"[/\\]", "", text)
     text = re.sub(
         r"(?<![\w)])(~|[A-Za-z]:)?[/\\][^\s'\",;:()]+", lambda m: remove_folders(m[0]), str(text)
     )
@@ -818,7 +820,8 @@ def make_page(title, steps, observations, settings, notes, results, folders=()):
             return "Hardness ratio against time", (
                 f"Hardness ratio of {fname.split('_E_')[0]}: photons at {hard}, divided by photons "
                 f"at {soft}. When it is higher, the source emits a larger fraction of its photons at "
-                "high energy."
+                "high energy. Some bins are longer than those of the light curve, if they are needed "
+                f"to have at least {DEFAULT_MIN_COUNTS} photons in both bands."
             )
 
         body += "<h2>Hardness ratio</h2>\n" + _figures(results["colors"], describe_color)

@@ -84,3 +84,36 @@ with respect to the expected level.
 If the file has no error bars, or if they are just the square root of the counts,
 HENDRICS assumes that the light curve contains photon counts, with no background
 subtracted.
+
+.. _color-bins:
+
+Bins and error bars of the colors
+---------------------------------
+
+A color is the number of photons in an energy band, :math:`N_2`, divided by the number of photons in another
+band, :math:`N_1`. With very few photons this ratio is not useful: it can be zero or infinite, and its
+error bar has no meaning. So, ``HENcolors`` needs at least 20 photons in both bands (you can change this number
+with ``--min-counts``). It works like this:
+
+1. it divides each good time interval in bins, as long as you ask with ``--bintime``. As always, the time left at the
+   end, shorter than a bin, is not used;
+2. if a bin does not have enough photons, it is joined to the next one, until there are enough. So, bright sources have
+   bins of the same length, and faint sources have longer bins. If the time left at the end can help, it is used;
+3. if there are still not enough photons at the end of a good time interval, they go in the bin before. If there is no bin
+   before in the same interval, the bin continues in the next good time interval, over the gap;
+4. the last photons of the observation, if they are not enough for a bin, are not used.
+
+There is a warning if some bins are longer than you asked. If all the photons are not enough for one bin, there is a warning and no
+output file. With ``--min-counts 0``, all bins have the same length. If there are no photons in one of the bands,
+the color is "not a number" (NaN), and it is not in the plots.
+
+The numbers of photons in the two bands are independent. For independent quantities, we sum the squares of the
+relative errors, that are :math:`1/\sqrt{N}`:
+
+.. math::
+
+   \sigma = \frac{N_2}{N_1} \sqrt{\frac{1}{N_1} + \frac{1}{N_2}}
+
+Before version 9, HENDRICS summed the errors and not their squares, so the error bars were too large, up to
+1.4 times. We checked it with simulations of a constant source: the scatter of the colors is now equal to their
+error bars.

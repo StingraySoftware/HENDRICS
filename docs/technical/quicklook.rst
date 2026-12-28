@@ -120,6 +120,8 @@ which ones and why:
 - if the good time intervals are shorter than the segments, or than the bins of the light curve, these are divided by two
   until they fit;
 - if the energies are not known, all the photons are used, and there is no hardness ratio;
+- if there are fewer than 20 photons in a bin of the hardness ratio, in one of the two bands, the bin becomes longer
+  (see :ref:`color-bins`). If all the photons are not enough for one bin, there is no hardness ratio;
 - some detectors are read only every few milliseconds or seconds. If the event file says it (keyword ``TIMEDEL``), the
   sampling time is never shorter than this;
 - the frequency bands are cut to the frequencies of the spectra.
