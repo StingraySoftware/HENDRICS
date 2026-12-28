@@ -121,6 +121,47 @@ class VarEnergySpectrum(StingrayVes):
         pass
 
 
+def _bands_with_same_photons(events, use_pi=False, n_bands=5):
+    """Divide the full band of the data in energy bands with the same number of photons.
+
+    Most sources emit many more photons at low energy. Bands with the same width would have
+    almost no photons at high energy, and we could not measure any variability there.
+
+    Parameters
+    ----------
+    events : :class:`stingray.EventList`
+        The events
+
+    Other Parameters
+    ----------------
+    use_pi : bool
+        Use the PI channels instead of the energies
+    n_bands : int
+        The number of bands. They can be fewer, if many photons have the same energy
+
+    Returns
+    -------
+    edges : array
+        The edges of the bands, in keV or in PI channels
+
+    Examples
+    --------
+    >>> from stingray.events import EventList
+    >>> events = EventList([1, 2, 3, 4], energy=[1, 2, 4, 50], gti=[[0, 5]])
+    >>> edges = _bands_with_same_photons(events, n_bands=2)
+    >>> [int(np.sum(events.get_energy_mask(band))) for band in zip(edges[:-1], edges[1:])]
+    [2, 2]
+    """
+    energies = np.asarray(events.pi if use_pi else events.energy, dtype=float)
+    energies = energies[np.isfinite(energies)]
+    if energies.size == 0:
+        raise ValueError("There are no photons in the file: cannot choose the energy bands")
+    edges = np.quantile(energies, np.linspace(0, 1, n_bands + 1))
+    # The upper limit of a band is not part of the band. Do not lose the last photon
+    edges[-1] = np.nextafter(edges[-1], np.inf)
+    return np.unique(edges)
+
+
 def main(args=None):
     import argparse
 
@@ -141,8 +182,10 @@ def main(args=None):
         "--energy-values",
         nargs=4,
         type=str,
-        default=["0.3", "12", "5", "lin"],
-        help="Choose Emin, Emax, number of intervals, interval spacing, lin or log",
+        default=None,
+        help="Choose Emin, Emax, number of intervals, interval spacing, lin or log. "
+        "Default: 5 intervals with the same number of photons, that cover all the energies in "
+        "each file. To compare different files, choose the values",
     )
     parser.add_argument(
         "--segment-size",
@@ -227,12 +270,14 @@ def main(args=None):
         label = "_" + args.label.lstrip("_")
     log.setLevel(args.loglevel)
     filelist = []
-    energy_spec = (
-        float(args.energy_values[0]),
-        float(args.energy_values[1]),
-        int(args.energy_values[2]),
-        args.energy_values[3],
-    )
+    energy_spec = None
+    if args.energy_values is not None:
+        energy_spec = (
+            float(args.energy_values[0]),
+            float(args.energy_values[1]),
+            int(args.energy_values[2]),
+            args.energy_values[3],
+        )
     from .io import sort_files
 
     if args.cross_instr:
@@ -268,6 +313,10 @@ def main(args=None):
                 "If --use-pi is not specified, event lists must "
                 "be calibrated! Please use HENcalibrate."
             )
+
+        if args.energy_values is None:
+            energy_spec = _bands_with_same_photons(events, use_pi=args.use_pi)
+            log.info(f"Limits of the energy bands of {fname}: {energy_spec}")
 
         additional_output_args = {}
         if args.format == "qdp":

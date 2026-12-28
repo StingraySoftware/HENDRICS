@@ -39,6 +39,10 @@ What to calculate again
   With files of the same mission this is usually not a problem, because the reference date
   is the same.
 
+- **Energies from** ``HENcalibrate`` **without** ``--rmf``, if the data are not from NuSTAR. It used the
+  rmf file of NuSTAR (the file that gives the energy of each channel), so the energies were wrong.
+  Now it stops with an error.
+
 - **Light curves read from FITS files** with ``HENlcurve --fits-input``, if the background was
   subtracted. Before version 8.6.1, the noise was calculated from the counts, and not from
   the error bars in the file. The power spectra had too much noise.
@@ -55,6 +59,8 @@ What changes a little
   (without ``--fast``) change by a few percent.
 - ``HENaccelsearch`` counts a few more trials (0.5% with the default options), so the
   candidates are very slightly less significant.
+- ``HENvarenergy`` without ``--energy-values`` uses all the photons in the file, in 5 bands with the
+  same number of photons. Before, it only used those between 0.3 and 12 keV, for all missions.
 - ``HENcalibrate --rough`` gives NuSTAR energies 0.02 keV higher, at the center of each energy
   channel.
 - ``HENcolors`` joins the time bins with fewer than 20 photons in one of the energy bands. Before, it
