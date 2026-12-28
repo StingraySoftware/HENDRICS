@@ -39,6 +39,7 @@ from hendrics.fold import (
 )
 from hendrics.io import (
     HEN_FILE_EXTENSION,
+    EFPeriodogram,
     get_file_type,
     load_events,
     load_folding,
@@ -198,6 +199,135 @@ def test_qffa_naive_ntrial(shape, oversample, expected):
     made the count of a search with fdot grow with ``oversample``.
     """
     assert _qffa_naive_ntrial(np.zeros(shape), oversample) == expected
+
+
+def _two_peaks(x, y, height, width=0.5):
+    """A peak of height 100 at (2, 2), and another one at (7, 2)."""
+    main = 100 * np.exp(-((x - 2) ** 2 + (y - 2) ** 2) / 2 / width**2)
+    return main + height * np.exp(-((x - 7) ** 2 + (y - 2) ** 2) / 2 / width**2)
+
+
+class TestCandidateErrors:
+    """The limits must describe the peak of the candidate, and no other peak."""
+
+    @classmethod
+    def setup_class(cls):
+        cls.x = np.linspace(0, 10, 101)
+        cls.y = np.linspace(0, 4, 41)
+        cls.X, cls.Y = np.meshgrid(cls.x, cls.y)
+
+    def _limits(self, image, level, x0, y0):
+        return efsearch.get_xy_boundaries_from_level(self.X, self.Y, image, level, x0, y0)
+
+    def test_same_limits_as_the_contour(self):
+        """For an isolated, inclined peak, the limits are those of the contour of matplotlib."""
+        from matplotlib.figure import Figure
+
+        dx, dy = self.X - 4.03, self.Y - 2.04
+        image = 100 * np.exp(-(dx**2) - dy**2 - 1.7 * dx * dy)
+        contour = Figure().subplots().contour(self.X, self.Y, image, [60]).allsegs[0]
+        assert len(contour) == 1
+        (xmin, ymin), (xmax, ymax) = contour[0].min(axis=0), contour[0].max(axis=0)
+        assert np.allclose(self._limits(image, 60, 4, 2), [xmin, xmax, ymin, ymax], rtol=1e-12)
+
+    def test_peak_narrower_than_a_cell_near_another_peak(self):
+        """The limits are those of the candidate, also if it is a single cell close to a big peak."""
+        image = np.where(self.X > 5.05, 90.0, 0.0)
+        image[20, 47] = 100
+        xmin, xmax, ymin, ymax = self._limits(image, 80, self.x[47], self.y[20])
+        assert np.allclose([xmin, xmax], [4.68, 4.72])
+        assert np.allclose([ymin, ymax], [1.98, 2.02])
+
+    def test_region_with_a_higher_peak(self):
+        """If the region of the candidate also contains a higher peak, there are no limits."""
+        image = _two_peaks(self.X, self.Y, 80, width=1.5)
+        assert np.all(np.isnan(self._limits(image, 30, 7, 2)))
+        # The highest of the two has limits, that include the other
+        xmin, xmax, _, _ = self._limits(image, 30, 2, 2)
+        assert xmax > 7
+        # With a higher level, the two peaks are separate
+        xmin, xmax, _, _ = self._limits(image, 70, 7, 2)
+        assert 6 < xmin < 7 < xmax < 8
+
+    def test_candidate_close_to_the_top(self):
+        """In targeted searches, the candidate can be near the top of its peak, not on it."""
+        image = _two_peaks(self.X, self.Y, 80)
+        xmin, xmax, ymin, ymax = self._limits(image, 50, 7.2, 2.1)
+        assert 6 < xmin < 7 and 7.2 < xmax < 8
+        assert 1 < ymin < 2 and 2.1 < ymax < 3
+
+    def test_no_region(self):
+        """A level that is not below the candidate gives no limits, not those of other peaks."""
+        image = _two_peaks(self.X, self.Y, 40)
+        assert np.all(np.isnan(self._limits(image, 50, 7, 2)))
+
+    def test_edge_of_the_grid(self):
+        """The limit is not defined only on the side where the peak goes out of the grid."""
+        image = 100 * np.exp(-((self.X - 10) ** 2) - (self.Y - 2) ** 2)
+        limits = self._limits(image, 50, 10, 2)
+        assert np.array_equal(np.isnan(limits), [False, True, False, False])
+        limits = self._limits(image[20:], 50, 10, 0)
+        assert np.array_equal(np.isnan(limits), [False, True, True, False])
+
+    def test_holes_and_values_equal_to_the_level(self):
+        """Holes do not change the limits; cells that are equal to the level are the limit."""
+        image = np.zeros_like(self.X)
+        image[10:31, 30:51] = 60
+        image[9, 30:51] = 50
+        image[20, 35] = 0
+        image[20, 40] = 100
+        xmin, xmax, ymin, ymax = self._limits(image, 50, self.x[40], self.y[20])
+        assert np.isclose(ymin, self.y[9])
+        assert np.isclose(ymax, self.y[30] + 0.1 / 6)
+        assert np.allclose([xmin, xmax], [self.x[30] - 0.1 / 6, self.x[50] + 0.1 / 6])
+
+    @pytest.mark.parametrize(("other", "joined"), [(40, True), (0, False)])
+    def test_cells_that_touch_at_the_corner(self, other, joined):
+        """Two cells that touch at a corner are one region if the center is above the level."""
+        image = np.zeros_like(self.X)
+        image[20, 40] = 100
+        image[21, 41] = 90
+        image[20, 41] = image[21, 40] = other
+        xmax = self._limits(image, 50, self.x[40], self.y[20])[1]
+        assert (xmax > self.x[41]) == joined
+
+    def test_one_dimension(self):
+        """The same rules, when the search is only in frequency."""
+        y = _two_peaks(self.x, 2, 80, width=1.5)
+
+        def limits(level, x0, values=y):
+            return efsearch.get_boundaries_from_level(self.x, values, level, x0)
+
+        # Normal peaks: the last points above the level
+        assert np.allclose(limits(85, 2), [1.2, 2.9])
+        assert np.all(np.isnan(limits(30, 7)))
+        assert np.all(np.isnan(limits(90, 7)))
+        # The left side of the peak at 2 is out of the grid
+        xmin, xmax = limits(35, 2)
+        assert np.isnan(xmin)
+        assert xmax > 7
+        # A peak narrower than the step
+        spike = np.zeros_like(self.x)
+        spike[50] = 100
+        assert np.allclose(limits(80, 5, spike), [4.98, 5.02])
+
+    def test_table_of_candidates(self):
+        """In the table, the limits are on the two sides of the value, or not defined."""
+        x, y = np.meshgrid(np.linspace(0, 10, 101), np.linspace(0, 4, 41))
+        # The second peak is on the wing of the first
+        stat = _two_peaks(x, y, 80, width=0.7) + 70 * np.exp(-((x - 3.7) ** 2) - (y - 2) ** 2)
+        ef = EFPeriodogram(
+            x, stat, "Z2n", 16, 2, fdots=y, oversample=4, M=1, pepoch=55000, ncounts=20000
+        )
+        table = efsearch._analyze_qffa_results(ef)
+        defined = ~np.isnan(table["f_err_n"])
+        assert len(table) == 3
+        assert np.count_nonzero(defined) == 2
+        for name in ("f", "fdot"):
+            assert np.array_equal(np.isnan(table[f"{name}_err_n"]), ~defined)
+            assert np.array_equal(np.isnan(table[f"{name}_err_p"]), ~defined)
+            assert np.all(table[f"{name}_err_n"][defined] < 0)
+            assert np.all(table[f"{name}_err_p"][defined] > 0)
 
 
 class TestEFsearch:
