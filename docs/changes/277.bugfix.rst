@@ -1,0 +1,1 @@
+``HENfspec`` and the other commands that save spectra do not leave empty folders anymore. The folder with the name of the spectrum is only made if there are files to put in it.
