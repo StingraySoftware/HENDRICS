@@ -319,6 +319,79 @@ HENdeorbit
       --debug               set DEBUG logging level
 
 
+.. _HENdynspec:
+
+HENdynspec
+----------
+
+::
+
+    usage: HENdynspec [-h] [-b BINTIME] [-f FFTLEN]
+                      [--norm {leahy,frac,abs,none,rms}] [--emin EMIN]
+                      [--emax EMAX] [--rebin-freq N] [--rebin-time N]
+                      [--freq-interval FMIN FMAX] [--freq-log] [--trace FMIN FMAX]
+                      [--track] [--smooth-bins N] [--remove-continuum]
+                      [--shift-and-add] [-o OUTROOT] [--noplot]
+                      [--figname FIGNAME] [--loglevel LOGLEVEL] [--debug]
+                      files [files ...]
+
+    Calculate a dynamical spectrum: how the power at each frequency changes with
+    time. It can plot it, follow a peak that changes frequency, and average the
+    spectra after moving this peak to the same frequency (shift-and-add)
+
+    positional arguments:
+      files                 One file for a power spectrum, two files for a cross
+                            spectrum. They can be event lists or light curves. One
+                            file can also be a spectrum made by HENfspec --save-
+                            dyn
+
+    options:
+      -h, --help            show this help message and exit
+      -b, --bintime BINTIME
+                            Light curve bin time; if negative, interpreted as
+                            negative power of 2. Default: 2^-12. Input light
+                            curves always keep their bin time
+      -f, --fftlen FFTLEN   Length of the segments, in seconds. Default: 512 s
+      --norm {leahy,frac,abs,none,rms}
+                            Normalization to use (rms is an alias for frac;
+                            Default: "leahy")
+      --emin EMIN           Minimum energy (or PI if uncalibrated) of the events
+                            to use
+      --emax EMAX           Maximum energy (or PI if uncalibrated) of the events
+                            to use
+      --rebin-freq N        Average the powers in groups of N frequencies.
+                            Default: 1
+      --rebin-time N        Average the spectra in groups of N segments, never
+                            across a gap. The segments left over before a gap are
+                            not used. Default: 1
+      --freq-interval FMIN FMAX
+                            Only plot these frequencies (in Hz). Default: all
+      --freq-log            Use a logarithmic frequency axis in the plot
+      --trace FMIN FMAX     Find the highest peak of each spectrum between these
+                            two frequencies (in Hz), plot it, and save a table
+                            with its frequency
+      --track               With --trace, look for a peak that moves slowly, using
+                            all the segments together. Useful if the peak is too
+                            weak to be seen in the single segments
+      --smooth-bins N       With --trace, average each power with its neighbors,
+                            in a window of N bins, before looking for the peak.
+                            The best N is about the width of the peak
+      --remove-continuum    With --trace, remove the median spectrum before
+                            looking for the peak. Useful if the power increases
+                            towards low frequencies
+      --shift-and-add       With --trace, move the spectra so that the peaks have
+                            the same frequency, average them, and save the result
+                            as a normal spectrum. Warning: this creates a narrow
+                            peak even if there is only noise
+      -o, --outroot OUTROOT
+                            Root of output file names
+      --noplot              Only create images, do not plot
+      --figname FIGNAME     Figure name
+      --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
+                            ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug               set DEBUG logging level
+
+
 .. _HENefsearch:
 
 HENefsearch
