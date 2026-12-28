@@ -1,5 +1,4 @@
 import os
-import shutil
 import warnings
 
 import numpy as np
@@ -12,7 +11,7 @@ except ImportError:
 
 import pytest
 import stingray
-from stingray import AveragedCrossspectrum, EventList
+from stingray import AveragedCrossspectrum, EventList, Lightcurve
 
 from astropy import log
 from astropy.modeling import models
@@ -450,10 +449,9 @@ class TestFullRun:
                 assert len(pds.cs_all) == pds.m
             assert pds.norm == "frac"
 
-        shutil.rmtree(outA.replace(HEN_FILE_EXTENSION, ""))
-        shutil.rmtree(outB.replace(HEN_FILE_EXTENSION, ""))
-        os.unlink(outA)
-        os.unlink(outB)
+        # The folder with the same name is there only if some file was written in it
+        io.remove_pds(outA)
+        io.remove_pds(outB)
 
     @pytest.mark.parametrize("data_kind", ["events", "lc"])
     def test_ignore_gti(self, data_kind):
@@ -958,3 +956,82 @@ def test_fspec_exit_code_is_none_when_all_inputs_work(tmp_path, monkeypatch):
     io.save_events(events, good)
 
     assert fspec.main([good, "-k", "PDS", "-b", "0.01", "-f", "100"]) is None
+
+
+def _subfolders(folder):
+    """Return the names of the folders inside ``folder``."""
+    return [name for name in os.listdir(folder) if os.path.isdir(os.path.join(folder, name))]
+
+
+def _two_event_files(folder):
+    """Save two simulated event lists with the same time range, and return their names."""
+    rng = np.random.default_rng(1234)
+    names = []
+    for name in ["a", "b"]:
+        events = EventList(np.sort(rng.uniform(0, 1000, 20000)), gti=[[0, 1000]], mjdref=55000)
+        events.instr = name
+        fname = str(folder / (name + "_ev" + HEN_FILE_EXTENSION))
+        io.save_events(events, fname)
+        names.append(fname)
+    return names
+
+
+def test_single_spectrum_makes_no_folder(tmp_path, monkeypatch):
+    """A power spectrum without auxiliary data is saved as one file, with no empty folder next to it."""
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    events = EventList(np.sort(rng.uniform(0, 1000, 5000)), gti=[[0, 1000]], mjdref=55000)
+    good = str(tmp_path / ("good" + HEN_FILE_EXTENSION))
+    io.save_events(events, good)
+
+    assert fspec.main([good, "-k", "PDS", "-b", "0.01", "-f", "100"]) is None
+    assert any(name.startswith("good_") for name in os.listdir(tmp_path))
+    assert _subfolders(tmp_path) == []
+
+
+def test_cross_spectrum_folder_has_the_two_power_spectra(tmp_path, monkeypatch):
+    """A cross spectrum keeps its folder with the power spectra of the two channels, and ``load_pds`` reads them."""
+    monkeypatch.chdir(tmp_path)
+    file_a, file_b = _two_event_files(tmp_path)
+
+    assert (
+        fspec.main([file_a, file_b, "-k", "CPDS", "-b", "0.01", "-f", "100", "-o", "cross"]) is None
+    )
+    assert _subfolders(tmp_path) == ["cross_cpds"]
+    spectrum = os.path.join(tmp_path, "cross_cpds" + HEN_FILE_EXTENSION)
+    folder = os.path.join(tmp_path, "cross_cpds")
+    assert sorted(os.listdir(folder)) == [
+        "__pds1__" + HEN_FILE_EXTENSION,
+        "__pds2__" + HEN_FILE_EXTENSION,
+    ]
+
+    cpds = io.load_pds(spectrum)
+    assert cpds.pds1 is not None
+    assert cpds.pds2 is not None
+    assert np.allclose(cpds.pds1.freq, cpds.freq)
+
+
+def test_save_all_keeps_light_curves_and_single_spectra(tmp_path, monkeypatch):
+    """With ``--save-all``, the folder keeps the light curves and the single spectra, which can be read as before."""
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    names = []
+    for name in ["a", "b"]:
+        lc = Lightcurve(
+            np.arange(1000) + 0.5, rng.poisson(20, 1000), dt=1, gti=[[0, 1000]], mjdref=55000
+        )
+        lc.instr = name
+        names.append(str(tmp_path / (name + "_lc" + HEN_FILE_EXTENSION)))
+        io.save_lcurve(lc, names[-1])
+
+    fspec.main([*names, "-k", "CPDS", "-f", "100", "-o", "cross", "--save-all"])
+    folder = os.path.join(tmp_path, "cross_cpds")
+    ext = HEN_FILE_EXTENSION
+    for name in ["__lc1__", "__lc2__", "__pds1__", "__pds2__"]:
+        assert os.path.exists(os.path.join(folder, name + ext))
+
+    assert isinstance(io.load_lcurve(os.path.join(folder, "__lc1__" + ext)), Lightcurve)
+    cpds = io.load_pds(os.path.join(tmp_path, "cross_cpds" + ext))
+    assert cpds.lc1 is not None
+    assert cpds.lc2 is not None
+    assert io.load_pds(os.path.join(folder, "__pds1__" + ext)).freq is not None
