@@ -14,6 +14,55 @@ from .io import HEN_FILE_EXTENSION, load_events, save_lcurve
 DEFAULT_MIN_COUNTS = 20
 
 
+def split_at_median(files, band=None, use_pi=False):
+    """Divide the whole energy band in two, at the median energy of the photons.
+
+    In this way, the two bands have about the same number of photons, for any mission and source.
+
+    Parameters
+    ----------
+    files : list of str
+        Event files made by ``HENreadevents``. The bands are the same for all of them
+
+    Other Parameters
+    ----------------
+    band : ``[emin, emax]``
+        Only use the photons in this band. Default: all of them
+    use_pi : bool
+        Use the PI channels, and not the energies in keV
+
+    Returns
+    -------
+    limits : list of float or None
+        The limits of the two bands: ``[lowest, median, median, highest]``. The median has three
+        significant digits. If it is not possible to divide the photons in two, the result is None
+    """
+    energies = []
+    for f in files:
+        events = load_events(f)
+        values = events.pi if use_pi else events.energy
+        if values is None:
+            raise ValueError(
+                f"{'PI' if use_pi else 'Energy'} information not found in file {f}. "
+                + ("" if use_pi else "Use --use-pi if you want to use PI channels instead.")
+            )
+        values = np.asarray(values, dtype=float)
+        good = np.isfinite(values)
+        if band is not None:
+            good &= (values >= band[0]) & (values < band[1])
+        energies.append(values[good])
+    energies = np.concatenate(energies)
+    if energies.size == 0:
+        return None
+
+    # The upper limit of a band is not in the band, so it has to be larger than all the energies
+    lowest, highest = band or (np.floor(energies.min()), np.floor(energies.max()) + 1)
+    median = float(f"{np.median(energies):.3g}")
+    if not (np.any(energies < median) and np.any(energies >= median)):
+        return None
+    return [float(lowest), median, median, float(highest)]
+
+
 def _divide_in_bins(gti, bintime):
     """Divide each good time interval in bins, starting from its beginning.
 
@@ -190,13 +239,14 @@ def main(args=None):
         "-e",
         "--energies",
         nargs=4,
-        required=True,
+        default=None,
         type=float,
         help="The energy boundaries in keV used to calculate "
         "the color. E.g. -e 2 3 4 6 means that the "
         "color will be calculated as 4.-6./2.-3. keV. "
         "If --use-pi is specified, these are interpreted "
-        "as PI channels",
+        "as PI channels. Default: all the energies in the files, "
+        "divided in two at the median energy of the photons",
     )
 
     parser.add_argument(
@@ -219,12 +269,19 @@ def main(args=None):
 
     log.setLevel(args.loglevel)
 
+    if args.outfile is not None and len(files) > 1:
+        raise ValueError("Specify --output only when processing a single file")
+    if args.energies is None:
+        args.energies = split_at_median(files, use_pi=args.use_pi)
+        if args.energies is None:
+            raise ValueError(
+                "Cannot divide the photons in two energy bands: there are no photons, or they all "
+                "have the same energy"
+            )
     energies = [
         [args.energies[0], args.energies[1]],
         [args.energies[2], args.energies[3]],
     ]
-    if args.outfile is not None and len(files) > 1:
-        raise ValueError("Specify --output only when processing a single file")
     for f in history.one_at_a_time(files):
         events = load_events(f)
         if not args.use_pi and events.energy is None:
