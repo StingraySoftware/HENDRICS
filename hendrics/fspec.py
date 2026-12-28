@@ -213,19 +213,20 @@ def _count_rate(data, ftype, gti, times=None):
     --------
     >>> from stingray.events import EventList
     >>> ev = EventList([1, 2, 3, 6], gti=[[0, 4]])
-    >>> float(_count_rate(ev, "events", ev.gti))
+    >>> _count_rate(ev, "events", ev.gti)
     0.75
     >>> from stingray.lightcurve import Lightcurve
     >>> lc = Lightcurve([0.5, 1.5, 2.5], [4, 6, 100], dt=1, gti=[[0, 2]])
-    >>> float(_count_rate(lc, "lc", lc.gti))
+    >>> _count_rate(lc, "lc", lc.gti)
     5.0
     """
     if ftype != "events":
         good = create_gti_mask(data.time, gti, dt=data.dt)
-        return np.sum(data.counts[good]) / (np.count_nonzero(good) * data.dt)
+        return float(np.sum(data.counts[good]) / (np.count_nonzero(good) * data.dt))
     times = data.time if times is None else times
     first, last = np.searchsorted(times, np.asarray(gti).T)
-    return np.sum(last - first) / np.sum(np.diff(gti))
+    # On Linux, times can have extended precision, that Numba does not accept
+    return float(np.sum(last - first) / np.sum(np.diff(gti)))
 
 
 def _set_attributes(spectrum, attributes):

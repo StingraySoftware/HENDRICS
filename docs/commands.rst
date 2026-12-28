@@ -10,6 +10,17 @@ Many commands accept more than one file, and write the result in a new file whos
 what was done, e.g. ``_ev.h5`` for a list of events, ``_lc.h5`` for a light curve, ``_pds.h5``
 and ``_cpds.h5`` for power spectra and cross spectra.
 
+Do everything with one command
+------------------------------
+
+.. list-table::
+   :widths: 25 75
+
+   * - :ref:`HENquicklook`
+     - Take a first look at an observation: light curve, hardness ratio, frequency spectra and
+       amplitude of the variability, all in one web page. The page also lists the commands to do
+       the same step by step
+
 Prepare the events
 ------------------
 

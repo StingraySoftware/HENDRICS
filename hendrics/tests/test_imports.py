@@ -5,7 +5,8 @@ import sys
 
 IMPORT_MAIN_MODULES = """
 import sys
-from hendrics import base, efsearch, fold, fspec, io, lcurve, modeling, plot, read_events, rebin
+from hendrics import base, efsearch, fold, fspec, io, lcurve, modeling, plot, quicklook
+from hendrics import read_events, rebin
 
 slow = ["astropy.modeling", "imageio", "matplotlib", "pandas", "pint", "scipy.interpolate",
         "scipy.optimize", "scipy.stats", "skimage", "stingray.modeling", "stingray.pulse"]

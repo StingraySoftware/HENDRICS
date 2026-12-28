@@ -229,8 +229,9 @@ HENcolors
 
 ::
 
-    usage: HENcolors [-h] -e ENERGIES ENERGIES ENERGIES ENERGIES [-b BINTIME]
-                     [--use-pi] [-o OUTFILE] [--loglevel LOGLEVEL] [--debug]
+    usage: HENcolors [-h] -e ENERGIES ENERGIES ENERGIES ENERGIES
+                     [--min-counts MIN_COUNTS] [-b BINTIME] [--use-pi]
+                     [-o OUTFILE] [--loglevel LOGLEVEL] [--debug]
                      files [files ...]
 
     Calculate color light curves
@@ -245,6 +246,11 @@ HENcolors
                             color. E.g. -e 2 3 4 6 means that the color will be
                             calculated as 4.-6./2.-3. keV. If --use-pi is
                             specified, these are interpreted as PI channels
+      --min-counts MIN_COUNTS
+                            Minimum number of photons in each bin, in both energy
+                            bands. If there are fewer, consecutive bins are
+                            joined. Use 0 to have bins of the same length, with
+                            any number of photons. Default 20
       -b, --bintime BINTIME
                             Bin time
       --use-pi              Use the PI channel instead of energies
@@ -1166,6 +1172,39 @@ HENpowercolors
       --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
+
+
+.. _HENquicklook:
+
+HENquicklook
+------------
+
+::
+
+    usage: HENquicklook [-h] [-c FILE] [--write-config FILE] [-o OUTDIR]
+                        [--loglevel LOGLEVEL] [--debug]
+                        files [files ...]
+
+    A first look at an observation, with one command: light curve, hardness ratio,
+    frequency spectra and r.m.s. amplitude. The results are in a web page, that
+    also contains the list of the commands to do the same step by step
+
+    positional arguments:
+      files                Event files of an observation, one for each detector.
+                           With two detectors, also calculate the cross spectrum
+
+    options:
+      -h, --help           show this help message and exit
+      -c, --config FILE    File with the settings, in YAML format. The settings
+                           that are not in the file have the default value, that
+                           depends on the mission
+      --write-config FILE  Write the default settings for these event files in a
+                           new file, and stop
+      -o, --outdir OUTDIR  Folder for all the output files. Default: a new folder
+                           in the current one, whose name ends with _quicklook
+      --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
+                           ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug              set DEBUG logging level
 
 
 .. _HENreadevents:

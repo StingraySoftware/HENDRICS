@@ -5,6 +5,7 @@ import os
 
 import numpy as np
 import pytest
+from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
 
 from astropy import log
@@ -86,6 +87,135 @@ def test_plot_color_no_common_time(tmp_path, second_file):
         io.save_lcurve(lc, files[-1])
     with pytest.raises(ValueError, match="no good time in common"):
         plot.main([*files, "--HID", "--noplot", "--figname", str(tmp_path / "hid.png")])
+
+
+def _save_events(fname, soft, hard, gti):
+    """Save an event file, with these times of the photons at 4 keV (soft) and at 6 keV (hard)."""
+    time = np.concatenate([soft, hard])
+    energy = np.repeat([4.0, 6.0], [len(soft), len(hard)])
+    order = np.argsort(time)
+    events = EventList(time[order], energy=energy[order], gti=gti, mjdref=55197)
+    io.save_events(events, str(fname))
+    return str(fname)
+
+
+def _run_colors(event_file, *options):
+    """Run HENcolors. Get the color, or None if there is no output."""
+    outfile = event_file.replace("_ev", "_color")
+    colors.main([event_file, "-e", "3", "5", "5", "10", "-b", "10", "-o", outfile, *options])
+    return io.load_lcurve(outfile) if os.path.exists(outfile) else None
+
+
+def test_colors_bright_source(tmp_path):
+    """With enough photons, all bins are as long as the user wants, from the start of each GTI."""
+    time = np.arange(0.05, 100, 0.1)
+    ev_file = _save_events(
+        tmp_path / f"a_ev{HEN_FILE_EXTENSION}", time, time[::2], [[0, 45], [50, 80]]
+    )
+    color = _run_colors(ev_file)
+    assert color.dt == 10
+    assert np.allclose(color.time, [5, 15, 25, 35, 55, 65, 75])
+    assert np.allclose(color.countrate, 0.5)
+    assert np.allclose(color.countrate_err, 0.5 * np.sqrt(1 / 100 + 1 / 50))
+
+
+def test_colors_join_bins(tmp_path, caplog):
+    """Bins are joined until both bands have enough photons, also over a gap if needed.
+
+    There is a soft photon per second. The hard ones are one per second in the first 20 s, and
+    then one every 5 s: two bins of 10 s, and then bins of 50 s.
+    """
+    gti = [[0, 100], [200, 215], [300, 400]]
+    soft = np.arange(0.5, 400, 1)
+    hard = np.concatenate([np.arange(0.5, 20, 1), np.arange(22, 400, 5)])
+    ev_file = _save_events(tmp_path / f"a_ev{HEN_FILE_EXTENSION}", soft, hard, gti)
+    color = _run_colors(ev_file, "--min-counts", "10")
+    start, stop = color.time - color.dt / 2, color.time + color.dt / 2
+    # The last 30 s of the first GTI are part of the bin before. The bin that starts at 200 s
+    # needs photons from the next GTI. The last photons are not enough for a bin.
+    assert np.allclose(start, [0, 10, 20, 200, 340])
+    assert np.allclose(stop, [10, 20, 100, 340, 400])
+    n_soft = np.array([10, 10, 80, 55, 60])
+    n_hard = np.array([10, 10, 16, 11, 12])
+    assert np.allclose(color.countrate, n_hard / n_soft)
+    assert "up to 140 s" in caplog.text
+
+
+@pytest.mark.parametrize("n_hard", [0, 1, 19])
+def test_colors_not_enough_photons(tmp_path, caplog, n_hard):
+    """There is a warning, and no file, if all the photons are not enough for one bin."""
+    ev_file = _save_events(
+        tmp_path / f"a_ev{HEN_FILE_EXTENSION}",
+        np.arange(0.5, 100),
+        np.arange(n_hard) * 5 + 0.2,
+        [[0, 100]],
+    )
+    assert _run_colors(ev_file) is None
+    assert "not enough photons" in caplog.text
+    assert f"100 at 3-5 keV and {n_hard} at 5-10 keV" in caplog.text
+
+
+def test_colors_short_intervals(tmp_path, caplog):
+    """There is a warning, and no file, if no good time interval is as long as a bin."""
+    time = np.arange(0.05, 100, 0.1)
+    ev_file = _save_events(tmp_path / f"a_ev{HEN_FILE_EXTENSION}", time, time, [[0, 8], [20, 29]])
+    assert _run_colors(ev_file) is None
+    assert "no good time interval is as long as 10 s" in caplog.text
+
+
+def test_colors_fixed_bins(tmp_path, caplog):
+    """With --min-counts 0 all bins have the same length, also those without photons."""
+    soft, hard = [1.0, 2, 11, 31, 32], [3.0, 33, 34, 35]
+    ev_file = _save_events(tmp_path / f"a_ev{HEN_FILE_EXTENSION}", soft, hard, [[0, 45]])
+    color = _run_colors(ev_file, "--min-counts", "0")
+    assert color.dt == 10
+    assert np.allclose(color.time, [5, 15, 25, 35])
+    assert np.allclose(color.countrate, [0.5, np.nan, np.nan, 1.5], equal_nan=True)
+
+    ev_file = _save_events(tmp_path / f"b_ev{HEN_FILE_EXTENSION}", soft, [], [[0, 45]])
+    assert _run_colors(ev_file, "--min-counts", "0") is None
+    assert "not enough photons" in caplog.text
+
+
+def test_colors_wrong_min_counts(tmp_path, capsys):
+    """A negative number of photons makes no sense."""
+    with pytest.raises(SystemExit):
+        colors.main(["a_ev.h5", "-e", "3", "5", "5", "10", "--min-counts", "-1"])
+    assert "--min-counts" in capsys.readouterr().err
+
+
+def test_colors_errors(tmp_path):
+    """The error bars are equal to the scatter of the colors, if the source is constant."""
+    rng = np.random.default_rng(1)
+    soft, hard = (np.sort(rng.uniform(0, 50000, n)) for n in (500_000, 250_000))
+    ev_file = _save_events(tmp_path / f"a_ev{HEN_FILE_EXTENSION}", soft, hard, [[0, 50000]])
+    color = _run_colors(ev_file)
+    residuals = (color.countrate - 0.5) / color.countrate_err
+    assert len(residuals) == 5000
+    assert np.isclose(np.std(residuals), 1, atol=0.05)
+
+
+def test_plot_colors_with_different_bins(tmp_path):
+    """Bins of different length, also over a gap, are in the plots against time and count rate."""
+    gti = [[0, 100], [200, 215], [300, 400]]
+    soft, hard = np.arange(0.5, 400, 1), np.arange(2, 400, 5)
+    ev_file = _save_events(tmp_path / f"a_ev{HEN_FILE_EXTENSION}", soft, hard, gti)
+    color = _run_colors(ev_file, "--min-counts", "10")
+    color_file = ev_file.replace("_ev", "_color")
+    lc_file, qdp_file = (str(tmp_path / name) for name in ("lc" + HEN_FILE_EXTENSION, "hid.qdp"))
+    lcurve.main([ev_file, "-b", "5", "-o", lc_file])
+
+    plot.main([color_file, "--noplot", "--figname", str(tmp_path / "color.png")])
+    assert (tmp_path / "color.png").exists()
+    options = ["--HID", "--noplot", "--figname", str(tmp_path / "hid.png"), "-o", qdp_file]
+    plot.main([color_file, lc_file, *options])
+    x, _, y, yerr = np.genfromtxt(qdp_file, skip_header=2).T
+    assert np.allclose(x, color.countrate)
+    # The rate is 1.2 photons/s, only from the good times
+    assert np.allclose(y, 1.2, atol=0.03)
+    # There are 6 photons in each bin of 5 s of the light curve, so the errors are all equal
+    bin_error = np.median(io.load_lcurve(lc_file).countrate_err)
+    assert np.allclose(yerr, bin_error * np.sqrt(5 / np.array([50, 50, 55, 60])), rtol=0.02)
 
 
 class TestFullRun:
