@@ -1,0 +1,1 @@
+``HENzsearch --fast`` and the ``--find-candidates`` option of ``HENzsearch`` and ``HENefsearch`` now also find the candidates on the edge of the search grid. They used to ignore them, even when one was the highest peak.
