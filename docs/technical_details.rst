@@ -10,5 +10,6 @@ need them to use the scripts, but they tell you what the numbers in the results 
    :maxdepth: 2
 
    technical/search_significance
+   technical/spectral_fits
    technical/weights_and_errors
    technical/file_format

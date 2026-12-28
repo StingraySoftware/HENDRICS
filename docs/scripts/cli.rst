@@ -675,7 +675,9 @@ HENfspec
                             Light curve bin time; if negative, interpreted as
                             negative power of 2. Default: 2^-12, or keep input lc
                             bin time (whatever is larger)
-      -r, --rebin REBIN     (C)PDS rebinning to apply. Default: none
+      -r, --rebin REBIN     Number of frequency bins to join together. For other
+                            types of rebinning, use HENrebin. Default: 1, no
+                            rebinning
       -f, --fftlen FFTLEN   Length of FFTs. Default: 512 s
       --fill-short-btis FILL_SHORT_BTIS
                             Fill bad time intervals shorter than this number of
@@ -739,18 +741,29 @@ HENlags
 
 ::
 
-    usage: HENlags [-h] [--loglevel LOGLEVEL] [--debug] files [files ...]
+    usage: HENlags [-h] [--noise-interval FMIN FMAX] [--loglevel LOGLEVEL]
+                   [--debug]
+                   files [files ...]
 
-    Read timelags from cross spectrum results and save them to a qdp file
+    Calculate the time lags of cross spectra, and save them to a qdp file. Also
+    save a table with time lags, phase lags and coherence to a file ending with
+    _lags.ecsv. The coherence tells if the lags can be trusted: 1 if the two light
+    curves change together, 0 if their changes are not related
 
     positional arguments:
-      files                List of files
+      files                 List of files
 
     options:
-      -h, --help           show this help message and exit
-      --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
-                           ERROR, CRITICAL, DEBUG; default:WARNING)
-      --debug              set DEBUG logging level
+      -h, --help            show this help message and exit
+      --noise-interval FMIN FMAX
+                            Measure the photon noise between these two frequencies
+                            (in Hz), and use it for the coherence. Choose
+                            frequencies where the source is not variable. By
+                            default, use the theoretical noise, that is wrong if
+                            there is dead time. It does not change the lags
+      --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
+                            ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug               set DEBUG logging level
 
 
 .. _HENlcurve:
@@ -821,7 +834,10 @@ HENmodel
                     [--loglevel LOGLEVEL] [--debug]
                     files [files ...]
 
-    Fit frequency spectra (PDS, CPDS, cospectrum) with user-defined models
+    Fit frequency spectra (PDS, CPDS) with user-defined models. Of the cross
+    spectra (CPDS), only the real part (the cospectrum) is fitted. The best-fit
+    parameters and their errors are printed, and saved in a file ending with
+    _bestfit.ecsv
 
     positional arguments:
       files                 List of (C)PDS files
@@ -994,7 +1010,10 @@ HENplot
                    [--fromstart] [--axes AXES AXES]
                    files [files ...]
 
-    Plot the content of HENDRICS light curves and frequency spectra
+    Plot the files written by HENDRICS: light curves, colors, frequency spectra,
+    time lags, variability against energy, excess variance, and searches of
+    pulsations. If a file cannot be plotted, say why, plot the others, and finish
+    with an error
 
     positional arguments:
       files                 List of files

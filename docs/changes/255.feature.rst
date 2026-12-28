@@ -1,0 +1,1 @@
+``HENplot`` now plots the tables written by ``HENvarenergy``, ``HENlags``, ``HENexcvar`` and other commands, and the colors of ``HENcolors`` against time. If a file cannot be plotted, it says why in one line, plots the others, and ends with an error code.
