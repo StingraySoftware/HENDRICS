@@ -263,6 +263,11 @@ def test_all_commands_that_save_files_are_registered():
     save = r"\bsave_(data|events|timeseries|lcurve|folding|pds|model)\("
     for name, script in scripts.items():
         module, function = script.split(":")
+        if module == "hendrics.scripts":
+            # These functions only call the main function of the command, in another module
+            script = getattr(importlib.import_module(module), function)
+            target = inspect.getclosurevars(script).nonlocals
+            module, function = target["module_name"], target["function_name"]
         module = importlib.import_module(module)
         if name in exceptions or not re.search(save, inspect.getsource(module)):
             continue
