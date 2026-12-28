@@ -81,6 +81,45 @@ So, with NuSTAR and with other satellites with two or more identical detectors:
 - remember that dead time also makes the variability *weaker*, in both types of spectrum. The effect is
   larger when the source is brighter. [Bachetti et al.
   (2015)](https://ui.adsabs.harvard.edu/abs/2015ApJ...800..109B/abstract) show how to correct it.
+  Or, use one of the corrections below.
+
+## Correct for dead time
+
+`HENfspec` can also correct the spectra. The option `--deadtime-correct` chooses the method:
+
+- `fad` compares two identical detectors, to understand how dead time changes the noise. It
+  needs a pair of files, but not the value of the dead time. It is the best choice for NuSTAR;
+- `model` calculates the noise from the count rate and the dead time. It also works with one
+  detector, but you need to know the dead time, in seconds, and it must be constant. In the real NuSTAR
+  it is not exactly constant.
+
+```{code-cell} ipython3
+!HENfspec 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -b -8 -f 128 -o 002 --deadtime-correct fad
+!HENfspec 002A_nustar_fpma_ev.h5 -b -8 -f 128 -k PDS --deadtime-correct model --deadtime 0.0025
+!ls *fad*pds.h5 *dtcorr*pds.h5
+```
+
+The names contain `_fad` or `_dtcorr`, so the uncorrected spectra are still there. FAD also creates the power
+spectrum of the sum of the two detectors (`total`), that has the strongest signal.
+
+```{code-cell} ipython3
+root = "002A_nustar_fpma_0d00390625_128_leahy"
+
+plt.figure(figsize=(6, 3.5))
+for label, correction in [("No correction", ""), ("FAD", "_fad"), ("Model", "_dtcorr")]:
+    spectrum = load_pds(f"{root}{correction}_pds.h5").rebin_log(0.05)
+    plt.loglog(spectrum.freq, spectrum.power, drawstyle="steps-mid", label=label)
+plt.axhline(2, color="k", linestyle="--")
+plt.xlabel("Frequency (Hz)")
+plt.ylabel("Power (Leahy)")
+plt.legend();
+```
+
+Now the noise is 2 at high frequencies, and the variability is stronger. All the other commands, such as
+`HENrebin` and `HENmodel`, can use the corrected files.
+
+The corrections do not always work: for example, they do not correct the time lags, and they are only partial if
+you select the energy of the photons. Please read {ref}`dead-time` before you use them.
 
 ## How to average
 
@@ -353,6 +392,13 @@ high = power.freq > 20
 assert 1.5 < power.power[high].mean() < 1.8
 cospectrum = cross.power.real[high]
 assert abs(cospectrum.mean()) < 4 * cospectrum.std() / np.sqrt(cospectrum.size)
+
+# The corrections bring the noise back to 2, and leave 0 in the cospectrum
+for correction in ["_fad", "_dtcorr"]:
+    corrected = load_pds(f"{root}{correction}_pds.h5")
+    assert abs(corrected.power[high].mean() - 2) < 0.03
+corrected = load_pds("002_fad_cpds.h5").power.real[high]
+assert abs(corrected.mean()) < 4 * corrected.std() / np.sqrt(corrected.size)
 
 for table in best_fit, Table.read("frac_cpds_rebin0.03_bestfit.ecsv"):
     fit = dict(zip(table["name"], table["value"]))

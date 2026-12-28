@@ -1,0 +1,1 @@
+``HENfspec`` can correct the spectra for dead time, with the new option ``--deadtime-correct``. Choose ``fad`` to compare two identical detectors, or ``model`` (with ``--deadtime``) to use the noise expected from the count rate.

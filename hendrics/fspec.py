@@ -8,7 +8,7 @@ import warnings
 
 import numpy as np
 from stingray.crossspectrum import AveragedCrossspectrum
-from stingray.gti import cross_gtis, time_intervals_from_gtis
+from stingray.gti import create_gti_mask, cross_gtis, time_intervals_from_gtis
 from stingray.lombscargle import LombScargleCrossspectrum, LombScarglePowerspectrum
 from stingray.powerspectrum import AveragedPowerspectrum
 from stingray.utils import show_progress
@@ -30,6 +30,15 @@ from .io import (
     save_pds,
     sort_files,
 )
+
+# Methods to correct for dead time, and the label that they add to the file names
+DEADTIME_LABELS = {"fad": "_fad", "model": "_dtcorr"}
+# FAD: Stingray recommends this minimum number of segments
+FAD_MIN_SEGMENTS = 30
+# FAD: with shorter segments than this (in s), the noise is too high (3% with 8 s, 15% with 1 s)
+FAD_MIN_SEGMENT_LENGTH = 16
+# FAD: with larger relative differences of the count rates, the errors are of several %
+FAD_MAX_RATE_DIFFERENCE = 0.1
 
 
 def average_periodograms(fspec_iterable, total=None):
@@ -94,6 +103,199 @@ def average_periodograms(fspec_iterable, total=None):
     tot_contents.m = tot_npds
 
     return tot_contents
+
+
+def _spectrum_label(
+    bintime,
+    fftlen,
+    normalization,
+    emin=None,
+    emax=None,
+    lombscargle=False,
+    fill_short_btis=None,
+    deadtime_correct=None,
+):
+    """Part of the output file name that describes how the spectrum was calculated.
+
+    Examples
+    --------
+    >>> _spectrum_label(0.5, 128, "leahy")
+    '_0d5_128_leahy'
+    >>> _spectrum_label(1, 128, "leahy", emin=3, emax=30, deadtime_correct="fad")
+    '_1_128_leahy_3-30keV_fad'
+    """
+    label = f"_{bintime:g}_{fftlen:g}_{normalization}".replace(".", "d")
+    if emin is not None or emax is not None:
+        emin_label = f"{emin:g}" if emin is not None else HENDRICS_STAR_VALUE
+        emax_label = f"{emax:g}" if emax is not None else HENDRICS_STAR_VALUE
+        label += f"_{emin_label}-{emax_label}keV"
+    if lombscargle:
+        label += "_LS"
+    if fill_short_btis:
+        label += f"_fill{fill_short_btis:g}"
+    if deadtime_correct is not None:
+        label += DEADTIME_LABELS[deadtime_correct]
+    return label
+
+
+def _check_deadtime_options(
+    deadtime_correct,
+    deadtime=None,
+    lombscargle=False,
+    ignore_gti=False,
+    fill_short_btis=None,
+    save_dynamical=False,
+):
+    """Raise a ``ValueError`` if the options for dead time do not go together."""
+    if deadtime_correct is None:
+        if deadtime is not None:
+            raise ValueError("--deadtime is only used with --deadtime-correct model")
+        return
+    if deadtime_correct not in DEADTIME_LABELS:
+        raise ValueError(
+            f"Unknown dead time correction: {deadtime_correct}. Accepted values: fad, model"
+        )
+    if deadtime_correct == "model" and (deadtime is None or not deadtime > 0):
+        raise ValueError("--deadtime-correct model needs the dead time, in seconds: use --deadtime")
+    if deadtime_correct == "fad" and deadtime is not None:
+        raise ValueError("--deadtime-correct fad does not use --deadtime: please remove it")
+    for used, option, reason in [
+        (lombscargle, "--lombscargle", "the methods are not valid for this type of spectrum"),
+        (ignore_gti, "--ignore-gtis", "the gaps change the count rate and the noise"),
+        (fill_short_btis is not None, "--fill-short-btis", "the added photons have no dead time"),
+        (
+            save_dynamical and deadtime_correct == "fad",
+            "--save-dyn and --save-all",
+            "the corrected spectra of the single segments are not available",
+        ),
+    ]:
+        if used:
+            raise ValueError(
+                f"--deadtime-correct {deadtime_correct} cannot be used with {option}: {reason}"
+            )
+
+
+def _check_deadtime_data(data, ftype, deadtime_correct):
+    """Check that the data in a file can be corrected for dead time."""
+    if ftype == "events":
+        return
+    if ftype != "lc":
+        raise ValueError("The dead time correction needs event lists or light curves")
+    if getattr(data, "err_dist", "poisson").lower() != "poisson":
+        raise ValueError(
+            "The dead time correction needs the number of photons in each bin. It cannot be "
+            "used with light curves that are weighted, or whose errors are not Poissonian"
+        )
+    if deadtime_correct != "model":
+        return
+    if getattr(data, "e_interval", None) is not None:
+        raise ValueError(
+            "This light curve only contains part of the energies, but dead time is caused by "
+            "the photons of all energies. Use the event list, with --emin and --emax"
+        )
+    warnings.warn(
+        "I assume that the light curve contains ALL the photons detected, because they all "
+        "cause dead time. If you selected the photons, use the event list instead"
+    )
+
+
+def _warn_deadtime_energy_selection():
+    warnings.warn(
+        "Dead time correction with an energy selection: the noise level is correct, but the "
+        "variability is still weaker than the real one. See the documentation about dead time"
+    )
+
+
+def _count_rate(data, ftype, gti, times=None):
+    """Average number of photons per second inside the good time intervals.
+
+    Examples
+    --------
+    >>> from stingray.events import EventList
+    >>> ev = EventList([1, 2, 3, 6], gti=[[0, 4]])
+    >>> float(_count_rate(ev, "events", ev.gti))
+    0.75
+    >>> from stingray.lightcurve import Lightcurve
+    >>> lc = Lightcurve([0.5, 1.5, 2.5], [4, 6, 100], dt=1, gti=[[0, 2]])
+    >>> float(_count_rate(lc, "lc", lc.gti))
+    5.0
+    """
+    if ftype != "events":
+        good = create_gti_mask(data.time, gti, dt=data.dt)
+        return np.sum(data.counts[good]) / (np.count_nonzero(good) * data.dt)
+    times = data.time if times is None else times
+    first, last = np.searchsorted(times, np.asarray(gti).T)
+    return np.sum(last - first) / np.sum(np.diff(gti))
+
+
+def _set_attributes(spectrum, attributes):
+    """Add information to a spectrum, so that it is saved in the file."""
+    for name, value in attributes.items():
+        setattr(spectrum, name, value)
+
+
+def _multiply_powers(spectrum, factor):
+    """Multiply the powers of a spectrum, in all normalizations, by a real factor."""
+    for attr in ["power", "unnorm_power", "power_err", "unnorm_power_err"]:
+        if getattr(spectrum, attr, None) is not None:
+            setattr(spectrum, attr, getattr(spectrum, attr) * factor)
+    for attr in ["cs_all", "unnorm_cs_all"]:
+        if getattr(spectrum, attr, None) is not None:
+            setattr(spectrum, attr, np.asarray(getattr(spectrum, attr)) * factor)
+
+
+def _deadtime_model_factor(spectrum, deadtime, rate, other_rate):
+    """How much the noise is lower than without dead time, at each frequency.
+
+    The photons in the spectrum (``rate``) and the other ones (``other_rate``) all cause
+    dead time. This is what Stingray calls ``background_rate``: the photons that are not in
+    the spectrum.
+    """
+    # Slow to import, and only needed here
+    from stingray.deadtime import non_paralyzable_dead_time_model
+
+    noise = non_paralyzable_dead_time_model(
+        spectrum.freq, deadtime, rate, bin_time=spectrum.dt, background_rate=other_rate
+    )
+    return 2 / noise
+
+
+def _deadtime_model_correct_pds(pds, deadtime, rate, total_rate):
+    """Correct a power spectrum with the dead time model by Zhang+95."""
+    _multiply_powers(pds, _deadtime_model_factor(pds, deadtime, rate, total_rate - rate))
+    _set_attributes(
+        pds,
+        dict(
+            deadtime_correction="model",
+            deadtime=deadtime,
+            deadtime_rate=rate,
+            deadtime_total_rate=total_rate,
+        ),
+    )
+
+
+def _deadtime_model_correct_cpds(cpds, deadtime, rates, total_rates):
+    """Correct a cross spectrum with the model by Zhang et al. (1995).
+
+    Dead time makes the *amplitude* of the variability smaller in each of
+    the two channels. So, the correction of the cross power is the
+    geometric mean of the two of the power spectra. It is a real number: it
+    does not change the phase, that is, the time lags.
+    """
+    factors = [
+        _deadtime_model_factor(cpds, deadtime, rate, total - rate)
+        for rate, total in zip(rates, total_rates)
+    ]
+    _multiply_powers(cpds, np.sqrt(factors[0] * factors[1]))
+    _multiply_powers(cpds.pds1, factors[0])
+    _multiply_powers(cpds.pds2, factors[1])
+    # The formulas for the errors use the noise level expected without dead time
+    cpds._calculate_errors()
+    info = dict(deadtime_correction="model", deadtime=deadtime)
+    for i in range(2):
+        info[f"deadtime_rate{i + 1}"] = rates[i]
+        info[f"deadtime_total_rate{i + 1}"] = total_rates[i]
+    _set_attributes(cpds, info)
 
 
 def sync_gtis(lc1, lc2):
@@ -209,6 +411,8 @@ def calc_pds(
     ignore_gti=False,
     lombscargle=False,
     fill_short_btis=None,
+    deadtime_correct=None,
+    deadtime=None,
 ):
     """Calculate the PDS from an input light curve file.
 
@@ -244,17 +448,26 @@ def calc_pds(
         Maximum energy of the photons
     lombscargle : bool
         Use the Lomb-Scargle periodogram instead of AveragedPowerspectrum
+    deadtime_correct : str, default None
+        Method to correct for dead time. Here only "model" is possible; for "fad", see
+        :func:`calc_fad_spectra`
+    deadtime : float, default None
+        Dead time in seconds, for ``deadtime_correct="model"``
     """
+    _check_deadtime_options(deadtime_correct, deadtime, lombscargle, ignore_gti, fill_short_btis)
+    if deadtime_correct == "fad":
+        raise ValueError("FAD needs two detectors: use calc_fad_spectra")
     root = hen_root(lcfile)
-    label = f"_{bintime:g}_{fftlen:g}_{normalization}".replace(".", "d")
-    if emin is not None or emax is not None:
-        emin_label = f"{emin:g}" if emin is not None else HENDRICS_STAR_VALUE
-        emax_label = f"{emax:g}" if emax is not None else HENDRICS_STAR_VALUE
-        label += f"_{emin_label}-{emax_label}keV"
-    if lombscargle:
-        label += "_LS"
-    if fill_short_btis:
-        label += f"_fill{fill_short_btis:g}"
+    label = _spectrum_label(
+        bintime,
+        fftlen,
+        normalization,
+        emin=emin,
+        emax=emax,
+        lombscargle=lombscargle,
+        fill_short_btis=fill_short_btis,
+        deadtime_correct=deadtime_correct,
+    )
     if outname is None:
         outname = root + label + "_pds" + HEN_FILE_EXTENSION
     if noclobber and os.path.exists(outname):
@@ -275,6 +488,11 @@ def calc_pds(
 
     if ignore_gti:
         data.gti = np.asarray([[data.gti[0, 0], data.gti[-1, 1]]])
+
+    if deadtime_correct is not None:
+        _check_deadtime_data(data, ftype, deadtime_correct)
+    # All the photons cause dead time, not only the ones in the energy band
+    all_times = data.time
 
     if (emin is not None or emax is not None) and ftype != "events":
         warnings.warn("Energy selection only makes sense for event lists")
@@ -305,6 +523,13 @@ def calc_pds(
             save_all=save_dyn,
             norm=normalization.lower(),
         )
+
+    if deadtime_correct is not None:
+        rate = _count_rate(data, ftype, data.gti)
+        total_rate = _count_rate(data, ftype, data.gti, times=all_times)
+        if total_rate > rate:
+            _warn_deadtime_energy_selection()
+        _deadtime_model_correct_pds(pds, deadtime, rate, total_rate)
 
     if pdsrebin is not None and pdsrebin != 1:
         pds = pds.rebin(f=pdsrebin)
@@ -345,6 +570,8 @@ def calc_cpds(
     ignore_gti=False,
     lombscargle=False,
     fill_short_btis=None,
+    deadtime_correct=None,
+    deadtime=None,
 ):
     """Calculate the CPDS from a pair of input light curve files.
 
@@ -381,16 +608,25 @@ def calc_cpds(
         Maximum energy of the photons
     lombscargle : bool
         Use the Lomb-Scargle periodogram instead of AveragedPowerspectrum
+    deadtime_correct : str, default None
+        Method to correct for dead time. Here only "model" is possible; for "fad", see
+        :func:`calc_fad_spectra`
+    deadtime : float, default None
+        Dead time in seconds, for ``deadtime_correct="model"``
     """
-    label = f"_{bintime:g}_{fftlen:g}_{normalization}".replace(".", "d")
-    if emin is not None or emax is not None:
-        emin_label = f"{emin:g}" if emin is not None else HENDRICS_STAR_VALUE
-        emax_label = f"{emax:g}" if emax is not None else HENDRICS_STAR_VALUE
-        label += f"_{emin_label}-{emax_label}keV"
-    if lombscargle:
-        label += "_LS"
-    if fill_short_btis:
-        label += f"_fill{fill_short_btis:g}"
+    _check_deadtime_options(deadtime_correct, deadtime, lombscargle, ignore_gti, fill_short_btis)
+    if deadtime_correct == "fad":
+        raise ValueError("FAD needs two detectors: use calc_fad_spectra")
+    label = _spectrum_label(
+        bintime,
+        fftlen,
+        normalization,
+        emin=emin,
+        emax=emax,
+        lombscargle=lombscargle,
+        fill_short_btis=fill_short_btis,
+        deadtime_correct=deadtime_correct,
+    )
 
     if outname is None:
         root = cn if (cn := common_name(lcfile1, lcfile2)) != "" else "cpds"
@@ -413,6 +649,12 @@ def calc_cpds(
             "series (e.g. both events or both light curves)"
         )
 
+    if deadtime_correct is not None:
+        _check_deadtime_data(lc1, ftype1, deadtime_correct)
+        _check_deadtime_data(lc2, ftype2, deadtime_correct)
+    # All the photons cause dead time, not only the ones in the energy band
+    all_times = [lc1.time, lc2.time]
+
     if (emin is not None or emax is not None) and (ftype1 != "events" or ftype2 != "events"):
         warnings.warn("Energy selection only makes sense for event lists")
     if ftype1 == "events":
@@ -430,6 +672,14 @@ def calc_cpds(
     lc1, lc2 = sync_gtis(lc1, lc2)
     if ignore_gti:
         lc1.gti = lc2.gti = np.asarray([[lc1.gti[0, 0], lc1.gti[-1, 1]]])
+
+    if deadtime_correct is not None:
+        rates = [_count_rate(lc, ftype1, lc.gti) for lc in (lc1, lc2)]
+        total_rates = [
+            _count_rate(lc, ftype1, lc.gti, times=times) for lc, times in zip((lc1, lc2), all_times)
+        ]
+        if np.any(np.greater(total_rates, rates)):
+            _warn_deadtime_energy_selection()
 
     if lc1.mjdref != lc2.mjdref:
         lc2 = lc2.change_mjdref(lc1.mjdref)
@@ -459,6 +709,9 @@ def calc_cpds(
             norm=normalization.lower(),
         )
 
+    if deadtime_correct is not None:
+        _deadtime_model_correct_cpds(cpds, deadtime, rates, total_rates)
+
     if pdsrebin is not None and pdsrebin != 1:
         cpds = cpds.rebin(f=pdsrebin)
 
@@ -483,6 +736,233 @@ def calc_cpds(
     return outname
 
 
+def _apply_fad(spectrum, fad_table, kind, info):
+    """Put the powers corrected with FAD in a spectrum calculated in the normal way.
+
+    ``kind`` is the name that Stingray gives to the spectrum in the FAD results.
+    """
+    corrected = np.asarray(fad_table[kind + "_unnorm"])
+    if spectrum.m != fad_table.meta["M"] or corrected.size != spectrum.freq.size:
+        raise ValueError("FAD and the uncorrected spectrum do not use the same data")
+    # The normalization is a constant
+    to_norm = np.sum(np.abs(spectrum.power)) / np.sum(np.abs(spectrum.unnorm_power))
+    spectrum.unnorm_power = corrected
+    spectrum.power = corrected * to_norm
+    spectrum.unnorm_power_err = np.abs(spectrum.unnorm_power) / np.sqrt(spectrum.m)
+    spectrum.power_err = np.abs(spectrum.power) / np.sqrt(spectrum.m)
+    _set_attributes(spectrum, info)
+
+
+@history.one_product()
+def calc_fad_spectra(
+    lcfile1,
+    lcfile2,
+    fftlen,
+    do_calc_pds=True,
+    do_calc_cpds=True,
+    bintime=1,
+    pdsrebin=1,
+    outname=None,
+    normalization="leahy",
+    back_ctrate=0.0,
+    noclobber=False,
+    save_lcs=False,
+    no_auxil=False,
+    emin=None,
+    emax=None,
+):
+    """Calculate the spectra of two identical detectors, corrected for dead time with FAD.
+
+    FAD is the Fourier Amplitude Difference method (Bachetti & Huppenkothen 2018, ApJ, 853,
+    L21). The variability of the source is the same in the two detectors, so it disappears
+    from the difference of their Fourier transforms. What remains only depends on the noise,
+    and tells how dead time changes it at each frequency.
+
+    Parameters
+    ----------
+    lcfile1 : str
+        The event list or light curve of the first detector
+    lcfile2 : str
+        The event list or light curve of the second detector
+    fftlen : float
+        The length of the chunks over which FFTs will be calculated, in seconds
+
+    Other Parameters
+    ----------------
+    do_calc_pds : bool
+        Save the power spectra of each detector, and of the sum of the two
+    do_calc_cpds : bool
+        Save the cross spectrum
+    bintime : float
+        The bin time. If different from that of the light curve, a rebinning is
+        performed
+    pdsrebin : int
+        Rebin the spectra of this factor.
+    outname : str
+        Output file name for the cross spectrum
+    normalization : str
+        'Leahy', 'frac', 'rms', or any normalization accepted by ``stingray``.
+        Default 'Leahy'
+    back_ctrate : float
+        The non-source count rate
+    noclobber : bool
+        If True, do not overwrite existing files
+    save_lcs : bool
+        If True, save the light curves with the cross spectrum
+    no_auxil : bool
+        If True, do not save the power spectra inside the cross spectrum
+    emin : float, default None
+        Minimum energy of the photons
+    emax : float, default None
+        Maximum energy of the photons
+
+    Returns
+    -------
+    outnames : list of str
+        The files written
+    """
+    norm = normalization.lower()
+    label = _spectrum_label(
+        bintime, fftlen, normalization, emin=emin, emax=emax, deadtime_correct="fad"
+    )
+    common_root = cn if (cn := common_name(lcfile1, lcfile2)) != "" else "cpds"
+
+    outnames = {}
+    if do_calc_pds:
+        outnames["pds1"] = hen_root(lcfile1) + label + "_pds" + HEN_FILE_EXTENSION
+        outnames["pds2"] = hen_root(lcfile2) + label + "_pds" + HEN_FILE_EXTENSION
+        outnames["ptot"] = common_root + label + "_total_pds" + HEN_FILE_EXTENSION
+        outdir = os.path.dirname(lcfile1)
+        if os.path.dirname(common_root) == "":
+            outnames["ptot"] = os.path.join(outdir, outnames["ptot"])
+    if do_calc_cpds:
+        outnames["cs"] = outname or common_root + label + "_cpds" + HEN_FILE_EXTENSION
+    if noclobber:
+        for kind, name in list(outnames.items()):
+            if os.path.exists(name):
+                warnings.warn(f"{name} exists, and noclobber option used. Skipping")
+                outnames.pop(kind)
+    if len(outnames) == 0:
+        return []
+
+    log.info(f"Loading file {lcfile1}...")
+    ftype1, data1 = get_file_type(lcfile1)
+    log.info(f"Loading file {lcfile2}...")
+    ftype2, data2 = get_file_type(lcfile2)
+    if ftype1 != ftype2:
+        raise ValueError(
+            "Please use similar data files for the two time "
+            "series (e.g. both events or both light curves)"
+        )
+    instr1, instr2 = data1.instr, data2.instr
+    if instr1 == instr2:
+        warnings.warn(
+            "The two files have the same instrument name. FAD only works with two "
+            "independent detectors, not with two parts of the data from the same one"
+        )
+
+    for data in (data1, data2):
+        _check_deadtime_data(data, ftype1, "fad")
+    if emin is not None or emax is not None:
+        if ftype1 == "events":
+            data1, _ = filter_energy(data1, emin, emax)
+            data2, _ = filter_energy(data2, emin, emax)
+            _warn_deadtime_energy_selection()
+        else:
+            warnings.warn("Energy selection only makes sense for event lists")
+    elif getattr(data1, "e_interval", None) is not None:
+        _warn_deadtime_energy_selection()
+
+    dt = bintime
+    if ftype1 != "events":
+        if data1.dt != data2.dt:
+            raise ValueError("Light curves are sampled differently")
+        dt = data1.dt
+
+    # Before comparing the GTIs, the times have to start from the same date
+    if data1.mjdref != data2.mjdref:
+        data2 = data2.change_mjdref(data1.mjdref)
+    data1, data2 = sync_gtis(data1, data2)
+
+    rates = [_count_rate(data, ftype1, data.gti) for data in (data1, data2)]
+    if abs(rates[0] - rates[1]) > FAD_MAX_RATE_DIFFERENCE * max(rates):
+        warnings.warn(
+            f"The count rates of the two files are very different ({rates[0]:.3g} and "
+            f"{rates[1]:.3g} photons/s). FAD needs two identical detectors: the noise levels "
+            "and the amplitude of the variability can be wrong by several percent"
+        )
+    if fftlen < FAD_MIN_SEGMENT_LENGTH:
+        warnings.warn(
+            f"With segments shorter than {FAD_MIN_SEGMENT_LENGTH} s, the noise level corrected "
+            "with FAD is too high (about 3% with 8 s, 15% with 1 s). Please use a larger value "
+            "of --fftlen"
+        )
+
+    # Slow to import, and only needed here
+    from stingray.deadtime.fad import FAD
+
+    fad_table = FAD(data1, data2, fftlen, dt=dt, norm=norm)
+    n_segments = int(fad_table.meta["M"])
+    if n_segments < FAD_MIN_SEGMENTS:
+        warnings.warn(
+            f"Only {n_segments} segments of data. FAD needs at least {FAD_MIN_SEGMENTS} to be "
+            "reliable. Please use a smaller value of --fftlen"
+        )
+    info = dict(
+        deadtime_correction="fad",
+        deadtime_rate1=rates[0],
+        deadtime_rate2=rates[1],
+        fad_smoothing_length=float(fad_table.meta["smoothing_length"]),
+        fad_delta=float(fad_table.meta["fad_delta"]),
+        fad_is_compliant=bool(fad_table.meta["is_compliant"]),
+    )
+
+    def finalize(spectrum, name, **kwargs):
+        if pdsrebin is not None and pdsrebin != 1:
+            spectrum = spectrum.rebin(f=pdsrebin)
+        spectrum.fftlen = fftlen
+        spectrum.back_phots = back_ctrate * fftlen
+        spectrum.mjdref = data1.mjdref
+        if "cs" in outnames and name == outnames["cs"]:
+            # Be sure that the errors on the phase lags are calculated, and saved in the file
+            spectrum.phase_lag()
+        log.info(f"Saving {name}")
+        save_pds(spectrum, name, **kwargs)
+
+    options = dict(dt=dt if ftype1 == "events" else None, segment_size=fftlen, norm=norm)
+
+    def total():
+        if ftype1 == "events":
+            with warnings.catch_warnings():
+                # The names of the instruments are different, of course
+                warnings.filterwarnings("ignore", message="Attribute .* is different")
+                return data1.join(data2, strategy="intersection")
+        return data1 + data2
+
+    for kind, get_data, instr in [
+        ("pds1", lambda: data1, instr1),
+        ("pds2", lambda: data2, instr2),
+        ("ptot", total, f"{instr1}+{instr2}"),
+    ]:
+        if kind not in outnames:
+            continue
+        pds = AveragedPowerspectrum(get_data(), **options)
+        _apply_fad(pds, fad_table, kind, info)
+        pds.instr = instr
+        finalize(pds, outnames[kind], no_auxil=no_auxil, save_lcs=save_lcs)
+
+    if "cs" in outnames:
+        cpds = AveragedCrossspectrum(data1, data2, **options)
+        _apply_fad(cpds.pds1, fad_table, "pds1", info)
+        _apply_fad(cpds.pds2, fad_table, "pds2", info)
+        _apply_fad(cpds, fad_table, "cs", info)
+        cpds._calculate_errors()
+        cpds.instrs = instr1 + "," + instr2
+        finalize(cpds, outnames["cs"], no_auxil=no_auxil, save_lcs=save_lcs)
+
+    return list(outnames.values())
+
+
 def calc_fspec(
     files,
     fftlen,
@@ -504,6 +984,8 @@ def calc_fspec(
     ignore_gti=False,
     lombscargle=False,
     fill_short_btis=None,
+    deadtime_correct=None,
+    deadtime=None,
 ):
     r"""Calculate the frequency spectra: the PDS, the cospectrum, ...
 
@@ -545,6 +1027,10 @@ def calc_fspec(
         Maximum energy of the photons
     lombscargle : bool
         Use the Lomb-Scargle periodogram instead of AveragedPowerspectrum
+    deadtime_correct : str, default None
+        Method to correct for dead time: "fad" or "model"
+    deadtime : float, default None
+        Dead time in seconds, for ``deadtime_correct="model"``
 
     References
     ----------
@@ -560,7 +1046,22 @@ def calc_fspec(
     # Inputs that could not be processed: their output file is not written
     failed = []
 
-    if do_calc_pds:
+    use_fad = deadtime_correct == "fad"
+    _check_deadtime_options(
+        deadtime_correct,
+        deadtime,
+        lombscargle=lombscargle,
+        ignore_gti=ignore_gti,
+        fill_short_btis=fill_short_btis,
+        save_dynamical=save_dyn or save_all,
+    )
+    if use_fad and len(files) < 2:
+        raise ValueError(
+            "FAD needs pairs of files, from two identical detectors. "
+            "With one file, use --deadtime-correct model"
+        )
+
+    if do_calc_pds and not use_fad:
         for f in files:
             try:
                 calc_pds(
@@ -580,12 +1081,14 @@ def calc_fspec(
                     ignore_gti=ignore_gti,
                     lombscargle=lombscargle,
                     fill_short_btis=fill_short_btis,
+                    deadtime_correct=deadtime_correct,
+                    deadtime=deadtime,
                 )
             except Exception as e:
                 log.error(f"Error in {f}: {e}")
                 failed.append(f)
 
-    if not do_calc_cpds or len(files) < 2:
+    if (not do_calc_cpds and not use_fad) or len(files) < 2:
         return failed
 
     if ignore_instr:
@@ -602,6 +1105,15 @@ def calc_fspec(
         )
 
         instrs = list(sorted_files.keys())
+        if use_fad and (
+            len(instrs) != 2 or len(sorted_files[instrs[0]]) != len(sorted_files[instrs[1]])
+        ):
+            raise ValueError(
+                "FAD needs pairs of files, from two identical detectors. These files come from: "
+                + ", ".join(
+                    f"{instr} ({len(names)} files)" for instr, names in sorted_files.items()
+                )
+            )
 
         files1 = sorted_files[instrs[0]]
         files2 = sorted_files[instrs[1]]
@@ -624,7 +1136,24 @@ def calc_fspec(
         ignore_gti=ignore_gti,
         lombscargle=lombscargle,
         fill_short_btis=fill_short_btis,
+        deadtime_correct=deadtime_correct,
+        deadtime=deadtime,
     )
+    if use_fad:
+        argdict = dict(
+            fftlen=fftlen,
+            do_calc_pds=do_calc_pds,
+            do_calc_cpds=do_calc_cpds,
+            no_auxil=no_auxil,
+            save_lcs=save_lcs,
+            bintime=bintime,
+            pdsrebin=pdsrebin,
+            normalization=normalization.lower(),
+            back_ctrate=back_ctrate,
+            noclobber=noclobber,
+            emin=emin,
+            emax=emax,
+        )
 
     funcargs = []
 
@@ -642,16 +1171,23 @@ def calc_fspec(
             outr = common_name(f1, f2, default=f"{i_f}")
 
         if outr is not None:
+            deadtime_label = DEADTIME_LABELS.get(deadtime_correct, "")
             outname = os.path.join(
                 outdir,
-                outr.replace(HEN_FILE_EXTENSION, "") + "_cpds" + HEN_FILE_EXTENSION,
+                outr.replace(HEN_FILE_EXTENSION, "")
+                + deadtime_label
+                + "_cpds"
+                + HEN_FILE_EXTENSION,
             )
 
         funcargs.append([f1, f2, outname, argdict])
 
     for f1, f2, outname, kwargs in funcargs:
         try:
-            calc_cpds(f1, f2, outname=outname, **kwargs)
+            if use_fad:
+                calc_fad_spectra(f1, f2, outname=outname, **kwargs)
+            else:
+                calc_cpds(f1, f2, outname=outname, **kwargs)
         except Exception as e:
             log.error(f"Error in {f1}/{f2}: {e}")
             failed.append(f"{f1}/{f2}")
@@ -812,6 +1348,23 @@ def main(args=None):
         default=False,
         action="store_true",
     )
+    parser.add_argument(
+        "--deadtime-correct",
+        choices=["fad", "model"],
+        default=None,
+        help=(
+            "Correct the spectra for dead time (the short time after each photon when the "
+            "detector is blind). fad: compare two identical detectors, such as the two of "
+            "NuSTAR; it needs pairs of files. model: divide by the noise expected from the count "
+            "rate and the dead time; it needs --deadtime. Default: no correction"
+        ),
+    )
+    parser.add_argument(
+        "--deadtime",
+        type=float,
+        default=None,
+        help="Dead time in seconds, for --deadtime-correct model. E.g. 0.0025 for NuSTAR",
+    )
     _add_default_args(parser, ["loglevel", "debug"])
 
     args = check_negative_numbers_in_args(args)
@@ -848,6 +1401,18 @@ def main(args=None):
         else:
             parser.error(f"Unknown spectrum kind: {k}. Accepted values: PDS, CPDS")
 
+    try:
+        _check_deadtime_options(
+            args.deadtime_correct,
+            args.deadtime,
+            lombscargle=args.lombscargle,
+            ignore_gti=args.ignore_gtis,
+            fill_short_btis=args.fill_short_btis,
+            save_dynamical=args.save_dyn or args.save_all,
+        )
+    except ValueError as e:
+        parser.error(str(e))
+
     failed = calc_fspec(
         args.files,
         fftlen,
@@ -869,6 +1434,8 @@ def main(args=None):
         ignore_gti=args.ignore_gtis,
         fill_short_btis=args.fill_short_btis,
         lombscargle=args.lombscargle,
+        deadtime_correct=args.deadtime_correct,
+        deadtime=args.deadtime,
     )
 
     if failed:
