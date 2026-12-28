@@ -466,7 +466,10 @@ def calc_cpds(
     cpds.fftlen = fftlen
     cpds.back_phots = back_ctrate * fftlen
     cpds.mjdref = mjdref
-    cpds.lag, cpds.lag_err = cpds.time_lag()
+    if not lombscargle:
+        # Be sure that the errors on the phase lags (``lag_err``) are calculated, and saved in
+        # the file: without the power spectra (``no_auxil``) it is not possible to do it later
+        cpds.phase_lag()
 
     log.info(f"Saving CPDS to {outname}")
     save_pds(
