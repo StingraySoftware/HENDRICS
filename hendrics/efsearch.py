@@ -10,6 +10,9 @@ import warnings
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
+from scipy.ndimage import label as label_regions
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
 from stingray.gti import time_intervals_from_gtis
 from stingray.pulse.modeling import fit_gaussian, fit_sinc
 from stingray.pulse.search import (
@@ -32,6 +35,7 @@ from .base import (
     HAS_NUMBA,
     HENDRICS_STAR_VALUE,
     adjust_dt_for_power_of_two,
+    cached_njit,
     deorbit_events,
     find_peaks_in_image,
     fold_detection_level,
@@ -40,7 +44,6 @@ from .base import (
     histogram,
     histogram2d,
     memmapped_arange,
-    njit,
     prange,
     scratch_file_name,
     show_progress,
@@ -116,93 +119,6 @@ __all__ = [
     "z2_vs_pf",
     "z_n_fast",
 ]
-
-
-def find_nearest_contour(cs, x, y, indices=None, pixel=True):
-    """Find the point in the contour plot that is closest to ``(x, y)``.
-
-    This method does not support filled contours.
-
-    ..note::
-
-        This function was deprecated from matplotlib, and we copied it here to
-        ensure code stability
-
-    Parameters
-    ----------
-    x, y : float
-        The reference point.
-
-    Other Parameters
-    ----------------
-    indices : list of int or None, default: None
-        Indices of contour levels to consider.  If None (the default), all
-        levels are considered. **This parameter is ignored since MPL 3.8**
-    pixel : bool, default: True
-        If *True*, measure distance in pixel (screen) space, which is
-        useful for manual contour labeling; else, measure distance in axes
-        space.
-
-    Returns
-    -------
-    contour : `.Collection`
-        The contour that is closest to ``(x, y)``.
-    segment : int
-        The index of the `.Path` in *contour* that is closest to
-        ``(x, y)``.
-    index : int
-        The index of the path segment in *segment* that is closest to
-        ``(x, y)``.
-    xmin, ymin : float
-        The point in the contour plot that is closest to ``(x, y)``.
-    d2 : float
-        The squared distance from ``(xmin, ymin)`` to ``(x, y)``.
-    """
-    from matplotlib.contour import _find_closest_point_on_path
-
-    # This function uses a method that is probably quite
-    # inefficient based on converting each contour segment to
-    # pixel coordinates and then comparing the given point to
-    # those coordinates for each contour.  This will probably be
-    # quite slow for complex contours, but for normal use it works
-    # sufficiently well that the time is not noticeable.
-    # Nonetheless, improvements could probably be made.
-
-    if cs.filled:
-        raise ValueError("Method does not support filled contours.")
-
-    if indices is not None:  # pragma: no cover
-        warnings.warn("Since Matplotlib 3.8, indices are not usable anymore. Ignoring.")
-
-    paths_list = [cs.get_paths()]
-    trans_list = [cs.get_transforms()]
-
-    d2min = np.inf
-    conmin = None
-    segmin = None
-    imin = None
-    xmin = None
-    ymin = None
-
-    point = np.array([x, y])
-
-    for icon, (paths, trans) in enumerate(zip(paths_list, trans_list)):
-        for segNum, linepath in enumerate(paths):
-            lc = linepath.vertices
-            # transfer all data points to screen coordinates if desired
-            if pixel:
-                lc = trans.transform(lc)
-
-            d2, xc, leg = _find_closest_point_on_path(lc, point)
-            if d2 < d2min:
-                d2min = d2
-                conmin = icon
-                segmin = segNum
-                imin = leg[1]
-                xmin = xc[0]
-                ymin = xc[1]
-
-    return (conmin, segmin, imin, xmin, ymin, d2min)
 
 
 def _save_df_to_csv(df, csv_file, reset=False):
@@ -397,18 +313,18 @@ def _stat_vs_frequency(frequencies, fdots, stats, peak, search_width):
     return freq, frequencies[row], stats[row]
 
 
-@njit(cache=True)
+@cached_njit()
 def calculate_shifts(nprof: int, nbin: int, nshift: int, order: int = 1) -> np.array:
     shifts = np.linspace(-1.0, 1.0, nprof) ** order
     return nshift * shifts
 
 
-@njit(cache=True)
+@cached_njit()
 def mod(num, n2):
     return np.mod(num, n2)
 
 
-@njit(cache=True)
+@cached_njit()
 def _shift_and_sum_loop(repeated_profiles, lshift, qshift, splat_prof, base_shift, quadbaseshift):
     """Shift each profile by a whole number of bins, and add them all up.
 
@@ -446,7 +362,7 @@ def _shift_and_sum_numpy(repeated_profiles, lshift, qshift, splat_prof, base_shi
 shift_and_sum = _shift_and_sum_loop if HAS_NUMBA else _shift_and_sum_numpy
 
 
-@njit(fastmath=True, cache=True)
+@cached_njit(fastmath=True)
 def z_n_fast(phase, norm, n=2):
     """Z^2_n statistics, a` la Buccheri+03, A&A, 128, 245, eq. 2.
 
@@ -487,7 +403,7 @@ def z_n_fast(phase, norm, n=2):
     return 2 / total_norm * result
 
 
-@njit(cache=True)
+@cached_njit()
 def _average_and_z_sub_search(profiles, n=2):
     """Z^2_n statistics calculated in sub-profiles.
 
@@ -921,7 +837,7 @@ def _plot_transient_search_frames(results, gif_name, force_plotting):
     return all_images
 
 
-@njit(nogil=True, parallel=True, cache=True)
+@cached_njit(nogil=True, parallel=True)
 def _fast_step_constants(nprof, nbin, n):
     """Constants of `_fast_step`, shared with its GPU version to get identical results.
 
@@ -949,7 +865,7 @@ def _fast_step_constants(nprof, nbin, n):
     return base_shift, quad_base_shift, cached_cos, cached_sin
 
 
-@njit(nogil=True, parallel=True, cache=True)
+@cached_njit(nogil=True, parallel=True)
 def _fast_step(profiles, L, Q, linbinshifts, quabinshifts, nbin, n=2):
     nprof = profiles.shape[0]
     base_shift, quad_base_shift, cached_cos, cached_sin = _fast_step_constants(nprof, nbin, n)
@@ -976,7 +892,7 @@ def _fast_step(profiles, L, Q, linbinshifts, quabinshifts, nbin, n=2):
     return stats
 
 
-@njit(parallel=True, cache=True)
+@cached_njit(parallel=True)
 def _fast_phase_fdot(ts, mean_f, mean_fdot=0):
     phases = ts * mean_f + 0.5 * ts * ts * mean_fdot
     return phases - np.floor(phases)
@@ -985,14 +901,14 @@ def _fast_phase_fdot(ts, mean_f, mean_fdot=0):
 ONE_SIXTH = 1 / 6
 
 
-@njit(parallel=True, cache=True)
+@cached_njit(parallel=True)
 def _fast_phase_fddot(ts, mean_f, mean_fdot=0, mean_fddot=0):
     tssq = ts * ts
     phases = ts * mean_f + 0.5 * tssq * mean_fdot + ONE_SIXTH * tssq * ts * mean_fddot
     return phases - np.floor(phases)
 
 
-@njit(parallel=True, cache=True)
+@cached_njit(parallel=True)
 def _fast_phase(ts, mean_f):
     phases = ts * mean_f
     return phases - np.floor(phases)
@@ -1666,19 +1582,127 @@ def print_qffa_results(best_cand_table):
     selected.pprint_all()
 
 
+def _contains_higher_peak(values, region, idx):
+    """Check if a region contains a peak that is higher than the one at ``idx``.
+
+    ``idx`` does not need to be exactly on the top of its peak: in targeted searches,
+    the candidate can be a few cells away. So, we first climb to the top.
+
+    Parameters
+    ----------
+    values : array
+        The values, in one or two dimensions
+    region : array of bool
+        The cells of the region. Same shape as ``values``
+    idx : tuple of int
+        The position of the candidate. It has to be inside the region
+
+    Examples
+    --------
+    >>> values = np.array([0, 2, 3, 1, 4, 0])
+    >>> assert _contains_higher_peak(values, values > 0, (1,))
+    >>> assert not _contains_higher_peak(values, values > 0, (4,))
+    >>> assert not _contains_higher_peak(values, np.arange(6) < 4, (1,))
+    """
+    values = np.where(region, values, -np.inf)
+    while True:
+        start = [max(i - 1, 0) for i in idx]
+        around = values[tuple(slice(s, i + 2) for s, i in zip(start, idx))]
+        if around.max() <= values[idx]:
+            break
+        step = np.unravel_index(np.argmax(around), around.shape)
+        idx = tuple(int(s + i) for s, i in zip(start, step))
+    return bool(values.max() > values[idx])
+
+
+def _crop_to_region(mask):
+    """Cut the smallest rectangle that contains all the ``True`` cells of a mask.
+
+    Examples
+    --------
+    >>> mask = np.zeros((5, 6), dtype=bool)
+    >>> mask[1, 2] = mask[3, 3] = True
+    >>> region, row0, col0 = _crop_to_region(mask)
+    >>> assert region.shape == (3, 2)
+    >>> assert (row0, col0) == (1, 2)
+    """
+    rows = np.flatnonzero(mask.any(axis=1))
+    cols = np.flatnonzero(mask.any(axis=0))
+    region = mask[rows[0] : rows[-1] + 1, cols[0] : cols[-1] + 1]
+    return region, int(rows[0]), int(cols[0])
+
+
+def _region_above_level(image, level, row, col):
+    """Find the cells above a level that are connected to a given cell.
+
+    Two cells are connected if they have a side in common. If they only touch at a
+    corner, they are connected if the mean of the four cells around that corner is above
+    the level (the same rule used to draw contours).
+
+    Parameters
+    ----------
+    image : 2-D array
+        The image
+    level : float
+        The level
+    row, col : int
+        The position of the starting cell. It has to be above the level
+
+    Returns
+    -------
+    region : 2-D array of bool
+        The cells of the region, in the smallest rectangle that contains them
+    row0, col0 : int
+        The position in the image of the first cell of the rectangle
+    """
+    # First, a quick selection that ignores the rule about the corners. The rest of the
+    # calculation only uses this part of the image, that is usually very small.
+    labels, _ = label_regions(image > level, structure=np.ones((3, 3)))
+    mask, row0, col0 = _crop_to_region(labels == labels[row, col])
+    image = image[row0 : row0 + mask.shape[0], col0 : col0 + mask.shape[1]]
+
+    labels, n_labels = label_regions(mask)
+    if n_labels > 1:
+        a, b, c, d = labels[:-1, :-1], labels[1:, 1:], labels[:-1, 1:], labels[1:, :-1]
+        mean = (image[:-1, :-1] + image[1:, 1:] + image[:-1, 1:] + image[1:, :-1]) / 4
+        joined = mean > level
+        first = np.concatenate([p[joined & (p > 0) & (q > 0)] for p, q in ((a, b), (c, d))])
+        second = np.concatenate([q[joined & (p > 0) & (q > 0)] for p, q in ((a, b), (c, d))])
+        links = coo_array((np.ones(first.size), (first, second)), shape=(n_labels + 1,) * 2)
+        _, group = connected_components(links, directed=False)
+        # The background (0) is never linked to anything
+        labels = group[labels]
+    region, row1, col1 = _crop_to_region(labels == labels[row - row0, col - col0])
+    return region, row0 + row1, col0 + col1
+
+
 def get_xy_boundaries_from_level(x, y, image, level, x0, y0):
     """Calculate boundaries of peaks in image.
+
+    The boundaries are the limits of the region above the level that contains the
+    peak: the extremes of the contour drawn at that level around the peak.
+
+    They are NaN (not defined) if the peak is not above the level, or if the same region
+    also contains a higher peak. If the region arrives at the edge of the image, the limit
+    on that side is NaN, because it is somewhere outside the image. The other limits
+    are valid for the values of ``x`` and ``y`` in the image.
 
     Parameters
     ----------
     x, y : array-like
-        The coordinates of the image (anything that works with pcolormesh)
+        The coordinates of the image: ``x`` increases along the columns, and ``y`` along
+        the rows. They can be one-dimensional, or come from ``np.meshgrid``
     image : 2-D array
         The image containing peaks
     level : float
         The level at which boundaries will be traced
     x0, y0 : float
         The local maximum around which the boundary has to be drawn
+
+    Returns
+    -------
+    min_x, max_x, min_y, max_y : float
+        The boundaries
 
     Examples
     --------
@@ -1689,25 +1713,52 @@ def get_xy_boundaries_from_level(x, y, image, level, x0, y0):
     >>> vals = get_xy_boundaries_from_level(X, Y, Z, 0.5, 0, 0)
     >>> assert np.allclose(np.abs(vals), 0.44, atol=0.1)
     """
-    from matplotlib.figure import Figure
+    x, y, image = np.asarray(x), np.asarray(y), np.asarray(image)
+    if x.ndim > 1:
+        x = x[0]
+    if y.ndim > 1:
+        y = y[:, 0]
+    row, col = int(np.argmin(np.abs(y - y0))), int(np.argmin(np.abs(x - x0)))
+    if not image[row, col] > level:
+        return (np.nan,) * 4
 
-    # A standalone Figure, not a pyplot one: it needs no figure number (the
-    # random one used here drew from, and advanced, the global random state)
-    # and never enters pyplot's registry, so there is nothing to close.
-    cs = Figure().subplots().contour(x, y, image, [level])
+    region, row0, col0 = _region_above_level(image, level, row, col)
+    n_rows, n_cols = region.shape
+    box = image[row0 : row0 + n_rows, col0 : col0 + n_cols]
+    if _contains_higher_peak(box, region, (row - row0, col - col0)):
+        return (np.nan,) * 4
 
-    cont, seg, idx, xm, ym, d2 = find_nearest_contour(cs, x0, y0, pixel=False)
+    def limit(coord, along, line, inside, outside):
+        """Interpolate between the last cells of the region and the first cells outside."""
+        if not 0 <= outside < coord.size:
+            return np.nan
+        val_in, val_out = along[line, inside], along[line, outside]
+        fraction = (val_in - level) / (val_in - val_out)
+        crossing = coord[inside] + fraction * (coord[outside] - coord[inside])
+        return float(crossing.max() if outside > inside else crossing.min())
 
-    min_x = cs.allsegs[cont][seg][:, 0].min()
-    max_x = cs.allsegs[cont][seg][:, 0].max()
-    min_y = cs.allsegs[cont][seg][:, 1].min()
-    max_y = cs.allsegs[cont][seg][:, 1].max()
-
-    return min_x, max_x, min_y, max_y
+    # The extremes of the contour are next to the first and last row and column of the region
+    col1, row1 = col0 + n_cols - 1, row0 + n_rows - 1
+    first_col, last_col = (row0 + np.flatnonzero(region[:, i]) for i in (0, -1))
+    first_row, last_row = (col0 + np.flatnonzero(region[i]) for i in (0, -1))
+    return (
+        limit(x, image, first_col, col0, col0 - 1),
+        limit(x, image, last_col, col1, col1 + 1),
+        limit(y, image.T, first_row, row0, row0 - 1),
+        limit(y, image.T, last_row, row1, row1 + 1),
+    )
 
 
 def get_boundaries_from_level(x, y, level, x0):
     """Calculate boundaries of peak in x-y plot.
+
+    The boundaries are the last points above the level, on the two sides of the peak. If
+    there are none on one side, because the peak is narrower than the distance between
+    points, the limit is calculated with a linear interpolation.
+
+    They are NaN (not defined) if the peak is not above the level, or if there is a higher
+    peak between the boundaries. If the values are above the level until the first or
+    the last point, the limit on that side is NaN.
 
     Parameters
     ----------
@@ -1718,6 +1769,11 @@ def get_boundaries_from_level(x, y, level, x0):
     x0 : float
         The local maximum around which the boundary has to be drawn
 
+    Returns
+    -------
+    min_x, max_x : float
+        The boundaries
+
     Examples
     --------
     >>> x = np.linspace(-10, 10, 1000)
@@ -1725,21 +1781,30 @@ def get_boundaries_from_level(x, y, level, x0):
     >>> vals = get_boundaries_from_level(x, y, 0.5, 0)
     >>> assert np.allclose(np.abs(vals), 0.44, atol=0.1)
     """
-    max_idx = np.argmin(np.abs(x - x0))
-    idx = max_idx
-    min_x = max_x = x0
-    # lower limit
-    while idx > 0 and y[idx] > level:
-        min_x = x[idx]
-        idx -= 1
+    x, y = np.asarray(x), np.asarray(y)
+    max_idx = int(np.argmin(np.abs(x - x0)))
+    if not y[max_idx] > level:
+        return np.nan, np.nan
 
-    idx = max_idx
-    # upper limit
-    while idx < y.size and y[idx] > level:
-        max_x = x[idx]
-        idx += 1
+    below = np.flatnonzero(~(y > level))
+    n_before = np.searchsorted(below, max_idx)
+    # The first points that are not above the level, on the two sides
+    start = below[n_before - 1] if n_before > 0 else -1
+    stop = below[n_before] if n_before < below.size else y.size
 
-    return min_x, max_x
+    interval = y[start + 1 : stop]
+    if _contains_higher_peak(interval, np.ones(interval.size, bool), (max_idx - start - 1,)):
+        return np.nan, np.nan
+
+    def limit(outside, last):
+        if not 0 <= outside < y.size:
+            return np.nan
+        if last != max_idx:
+            return x[last]
+        fraction = (y[last] - level) / (y[last] - y[outside])
+        return x[last] + fraction * (x[outside] - x[last])
+
+    return limit(start, start + 1), limit(stop, stop - 1)
 
 
 def _qffa_naive_ntrial(stat, oversample):

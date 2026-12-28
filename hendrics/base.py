@@ -73,12 +73,45 @@ from . import (
 )
 from .gpu import histogram2d_gpu, histogram_gpu
 
+
+def cached_njit(**kwargs):
+    """Like ``njit``, with ``cache=True``, but work also where Numba cannot write a cache.
+
+    Use it as ``@cached_njit(parallel=True, fastmath=True)``. The compiled code is saved
+    to disk, so that a new Python session does not compile it again. If there is no
+    folder where Numba can write (e.g. in a read-only container), Numba raises a
+    ``RuntimeError`` as soon as the function is defined. In this case, the function is
+    compiled again in each session. Any other error is raised as it is.
+
+    Parameters
+    ----------
+    **kwargs
+        Options for ``numba.njit``, e.g. ``parallel=True``. Do not pass ``cache``.
+
+    Returns
+    -------
+    decorator : function
+        The decorator to apply to the function.
+    """
+
+    def decorator(func):
+        try:
+            return njit(cache=True, **kwargs)(func)
+        except RuntimeError as error:
+            if "cannot cache function" not in str(error):
+                raise
+            return njit(**kwargs)(func)
+
+    return decorator
+
+
 __all__ = [
     "_add_default_args",
     "_assign_value_if_none",
     "_order_list_of_arrays",
     "adjust_dt_for_power_of_two",
     "adjust_dt_for_small_power",
+    "cached_njit",
     "check_negative_numbers_in_args",
     "common_name",
     "compute_bin",
