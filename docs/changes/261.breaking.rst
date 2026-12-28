@@ -1,0 +1,1 @@
+The table of candidates of ``HENzsearch --fast`` and ``HENplot`` has new columns for the pulsed amplitude: the 1-sigma and 3-sigma intervals (from ``pulse_amp_low_1sigma`` to ``pulse_amp_high_3sigma``) and the 3-sigma upper limit ``pulse_amp_ul_3sigma``. They replace ``pulse_amp_cl_0.1``, ``pulse_amp_cl_0.9`` and ``pulse_amp_ul_0.9``.

@@ -55,7 +55,7 @@ detection levels for a false alarm probability of 10%, 1% and 0.1% were exceeded
 10.4%, 1.0% and 0.12% of the times. With a pulsed source, the average :math:`Z^2_2` at the
 pulse frequency was 16 without weights and 105 with weights.
 
-The pulsed amplitude and its upper limit refer to the *weighted* profile. They use
+The pulsed amplitude and its limits (see :ref:`pulsed-amplitude-limits`) refer to the *weighted* profile. They use
 the number of photons without weights that would give the same relative noise,
 
 .. math::

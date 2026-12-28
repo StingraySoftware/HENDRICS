@@ -92,7 +92,8 @@ Let us search between 9.85 and 9.95 Hz:
 The option `--fast` is almost always a good idea. The search is much faster, and it also tries many
 frequency derivatives. {ref}`fast-folding-search` explains how it works. The first candidate is the best one. Its frequency
 refers to the middle of the observation, at the time in the column `mjd`. The last column is the
-amplitude of the pulsation, compared to the average brightness.
+amplitude of the pulsation, in percent of the average brightness, with its 1-sigma errors. If there is no
+detection, it is an upper limit at 3 sigma. {ref}`pulsed-amplitude-limits` explains how they are calculated.
 
 `HENplot` shows more:
 

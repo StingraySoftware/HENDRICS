@@ -437,6 +437,7 @@ ignore-words-list = """
     ded,
     dum,
     fo,
+    groth,
     hel,
     lightyear,
     livetime,
