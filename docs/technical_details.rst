@@ -11,4 +11,5 @@ need them to use the scripts, but they tell you what the numbers in the results 
 
    technical/search_significance
    technical/weights_and_errors
+   technical/dead_time
    technical/file_format

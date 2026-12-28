@@ -659,6 +659,7 @@ HENfspec
                     [--noclobber] [-o OUTROOT] [--back BACK] [--save-dyn]
                     [--ignore-instr] [--ignore-gtis] [--save-all] [--save-lcs]
                     [--no-auxil] [--emin EMIN] [--emax EMAX] [--lombscargle]
+                    [--deadtime-correct {fad,model}] [--deadtime DEADTIME]
                     [--loglevel LOGLEVEL] [--debug]
                     files [files ...]
 
@@ -707,6 +708,15 @@ HENfspec
                             to use
       --lombscargle         Use Lomb-Scargle periodogram or cross spectrum (will
                             ignore segment_size)
+      --deadtime-correct {fad,model}
+                            Correct the spectra for dead time (the short time
+                            after each photon when the detector is blind). fad:
+                            compare two identical detectors, such as the two of
+                            NuSTAR; it needs pairs of files. model: divide by the
+                            noise expected from the count rate and the dead time;
+                            it needs --deadtime. Default: no correction
+      --deadtime DEADTIME   Dead time in seconds, for --deadtime-correct model.
+                            E.g. 0.0025 for NuSTAR
       --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
                             ERROR, CRITICAL, DEBUG; default:WARNING)
       --debug               set DEBUG logging level
