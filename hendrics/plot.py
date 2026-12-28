@@ -593,8 +593,7 @@ def plot_table(plot, fname, figname=None, xlog=None, ylog=None, output_data_file
 
         ax.set_ylabel(panel.ylabel)
         if any(label is not None for _, _, label in panel.curves):
-            # With fixed limits, there might be triangles at the top and at the bottom
-            ax.legend(loc="best" if panel.ylim is None else "center right")
+            ax.legend(loc="best")
 
     if no_error > 0:
         log.info(f"{fname}: the empty symbols are {no_error} points without a valid error")
