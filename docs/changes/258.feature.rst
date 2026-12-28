@@ -1,0 +1,1 @@
+The commands start faster: for example, ``HENrebin --help`` takes about 0.8 s instead of 2.1 s. PINT, Matplotlib and other slow packages are now loaded only when they are needed.
