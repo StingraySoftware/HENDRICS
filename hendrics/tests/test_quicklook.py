@@ -203,10 +203,11 @@ def test_all_settings_are_documented_and_valid():
         ("sampling_time: -1", "sampling_time: -1 is not valid"),
         ("rebin: true", "rebin: True is not valid"),
         ("energy_band: [30, 3]", "energy_band: .* is not valid"),
-        # HENlcurve would ignore a band that starts at 0
-        ("energy_band: [0, 3]", "energy_band: .* is not valid"),
+        ("energy_band: [-1, 3]", "energy_band: .* is not valid"),
         ("hardness_bands: [[3, 10]]", "hardness_bands: .* is not valid"),
         ("frequency_bands: [1, 10]", "frequency_bands: .* is not valid"),
+        # A frequency band must start above 0
+        ("frequency_bands: [[0, 10]]", "frequency_bands: .* is not valid"),
         ("normalization: [leahy]", "normalization: .* is not valid"),
         ("deadtime_correction: yes", "deadtime_correction: True is not valid"),
         ("just some words", "one setting per line"),
@@ -301,6 +302,23 @@ def test_no_energies(tmp_path):
     config = write_settings(tmp_path, hardness_bands=[[3, 10], [10, 30]])
     with pytest.raises(SystemExit):
         main([fname, "-o", str(tmp_path / "out"), "-c", config])
+
+
+def test_energy_bands_can_start_at_zero(tmp_path):
+    """Energy bands starting at 0 keV are accepted, and all the commands run with them."""
+    fname = simulate(tmp_path / "a_ev.h5")
+    config = write_settings(
+        tmp_path,
+        energy_band=[0, 10],
+        hardness_bands=[[0, 10], [10, 79]],
+        dynamical_spectrum=True,
+    )
+    assert read_settings(config)["energy_band"] == [0, 10]
+    assert main([fname, "-o", str(tmp_path / "out"), "-c", config]) is None
+    page = read_page(tmp_path / "out")
+    assert "0–10 keV" in page
+    assert "Some steps failed" not in page
+    assert "The hardness ratio was not calculated" not in page
 
 
 def test_faint_source(tmp_path):

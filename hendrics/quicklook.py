@@ -144,14 +144,31 @@ def _is_list_of_bands(value):
     return isinstance(value, list) and len(value) > 0 and all(map(_is_band, value))
 
 
+def _is_energy(value):
+    """Tell if a value is a number that is 0 or larger, as an energy can be."""
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return is_number and 0 <= value < math.inf
+
+
+def _is_energy_band(value):
+    """Tell if a value is an energy band: two numbers, the first can be 0, the second is larger."""
+    is_pair = isinstance(value, list) and len(value) == 2 and all(map(_is_energy, value))
+    return is_pair and value[0] < value[1]
+
+
+def _is_list_of_energy_bands(value):
+    return isinstance(value, list) and len(value) > 0 and all(map(_is_energy_band, value))
+
+
 NUMBER = "a number larger than 0 (0.001 or 1.0e-3, not 1e-3)"
 BAND = "two numbers larger than 0, and the first must be smaller than the second"
+ENERGY_BAND = "two numbers, the first can be 0, and the second must be larger than the first"
 # For each setting: how to check it, and what we expect
 CHECKS = {
-    "energy_band": (lambda v: v is None or _is_band(v), f"null, or {BAND}: [3, 30]"),
+    "energy_band": (lambda v: v is None or _is_energy_band(v), f"null, or {ENERGY_BAND}: [3, 30]"),
     "hardness_bands": (
-        lambda v: v is None or (_is_list_of_bands(v) and len(v) == 2),
-        f"null, or two bands: [[3, 10], [10, 30]]. Each band is {BAND}",
+        lambda v: v is None or (_is_list_of_energy_bands(v) and len(v) == 2),
+        f"null, or two bands: [[3, 10], [10, 30]]. Each band is {ENERGY_BAND}",
     ),
     "lightcurve_bin": (_is_number, NUMBER),
     "sampling_time": (_is_number, NUMBER),
