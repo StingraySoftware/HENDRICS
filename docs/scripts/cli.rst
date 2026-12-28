@@ -1171,6 +1171,51 @@ HENrebin
       --debug              set DEBUG logging level
 
 
+.. _HENrms:
+
+HENrms
+------
+
+::
+
+    usage: HENrms [-h] -f FREQ [FREQ ...] [--noise-interval FMIN FMAX]
+                  [--confidence CONFIDENCE] [--threshold THRESHOLD] [-o OUTFILE]
+                  [--loglevel LOGLEVEL] [--debug]
+                  files [files ...]
+
+    Measure the fractional r.m.s. amplitude of the variability between two
+    frequencies, from power spectra or cross spectra. If there is no detection,
+    calculate upper limits
+
+    positional arguments:
+      files                 List of files made by HENfspec or HENrebin
+
+    options:
+      -h, --help            show this help message and exit
+      -f, --frequency-interval FREQ [FREQ ...]
+                            Minimum and maximum frequency, in Hz. For many
+                            intervals, write many pairs: e.g. 0.1 1 1 10 means
+                            0.1-1 Hz and 1-10 Hz. Write this option after the
+                            files
+      --noise-interval FMIN FMAX
+                            Measure the noise level between these frequencies,
+                            where the source should not be variable. Default: use
+                            the theoretical level of the photon noise, that is
+                            wrong if there is dead time. Not used for cross
+                            spectra, whose noise level is 0
+      --confidence CONFIDENCE
+                            Confidence level of the upper limits. Default: 0.95
+      --threshold THRESHOLD
+                            Minimum significance of a detection, in standard
+                            deviations of the noise. Below it, the upper limits
+                            are calculated. Default: 3
+      -o, --outfile OUTFILE
+                            Output file, in ECSV format. Default: rms.ecsv
+      --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
+                            ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug               set DEBUG logging level
+
+
 .. _HENscramble:
 
 HENscramble
