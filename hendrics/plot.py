@@ -42,6 +42,9 @@ VARENERGY_COLUMNS = ["start_energy", "stop_energy", "spectrum", "error"]
 # We do not know if the energies are in keV or PI channels, if this is not written in the file
 UNKNOWN_ENERGY_LABEL = "Energy (keV, or PI channel)"
 
+# Old files can have these names for the normalization of the spectra
+OLD_NORM_NAMES = {"rms": "frac"}
+
 EXCVAR_LABELS = {
     "fvar": "Fractional r.m.s. amplitude",
     "excvar": "Excess variance (counts$^2$)",
@@ -615,9 +618,8 @@ def plot_table(plot, fname, figname=None, xlog=None, ylog=None, output_data_file
 
 
 def _next_color(ax):
-    xlim = ax.get_xlim()
-    ylim = ax.get_ylim()
-    p = ax.plot(xlim, ylim)
+    # Without data, not to change the limits of the axes
+    p = ax.plot([], [])
     color = p[0].get_color()
     p[0].remove()
     return color
@@ -832,6 +834,59 @@ def plot_powercolors(fnames, figname=None, output_data_file=None):
     return ts
 
 
+def _power_label(kind, norm, times_frequency=False):
+    """Label of the vertical axis of a spectrum, with the units.
+
+    Examples
+    --------
+    >>> _power_label("Power", "leahy")
+    'Power (Leahy normalization)'
+    >>> _power_label("Power", "frac", times_frequency=True)
+    'Power × frequency ((rms/mean)$^2$)'
+    >>> _power_label("Power", "none", times_frequency=True)
+    'Power × frequency (not normalized, Hz)'
+    """
+    from .dynspec import POWER_UNITS
+
+    norm = str(norm).lower()
+    unit = POWER_UNITS.get(OLD_NORM_NAMES.get(norm, norm), norm)
+    if times_frequency:
+        kind += " × frequency"
+        per_hz = " Hz$^{-1}$"
+        unit = unit.replace(per_hz, "") if per_hz in unit else unit + ", Hz"
+    return f"{kind} ({unit})"
+
+
+def _detection_line(spec):
+    """Power that noise alone rarely exceeds, in the units of the spectrum.
+
+    If there is only photon noise, all the powers are below this line in 98.5% of the cases.
+
+    Returns
+    -------
+    level : float, array or None
+        An array if the bins are averages of different numbers of powers. None if the
+        spectrum does not contain what we need to calculate the level.
+    """
+    level = detection_level(epsilon=0.015, n_summed_spectra=spec.m, ntrial=spec.power.size)
+    norm = str(spec.norm).lower()
+    if norm == "leahy":
+        return level
+
+    from .rms import _change_norm
+
+    norm = OLD_NORM_NAMES.get(norm, norm)
+    try:
+        expected = _change_norm(spec.unnorm_power, spec, spec.nphots, old="none", new=norm)
+        # HENsumfspec averages the powers, but keeps the count rate of the first file
+        if not np.allclose(spec.power, expected, rtol=1e-3, atol=0, equal_nan=True):
+            raise ValueError("the count rate in the file is not the one of these powers")
+        return _change_norm(level, spec, spec.nphots, old="leahy", new=norm)
+    except (AttributeError, TypeError, ValueError) as e:
+        log.warning(f"Cannot calculate the detection line, so it is not in the plot: {e}")
+        return None
+
+
 def plot_pds(
     fnames,
     figname=None,
@@ -873,15 +928,9 @@ def plot_pds(
 
         pds = pds_obj.power
         epds = pds_obj.power_err
-        npds = pds_obj.m
         norm = pds_obj.norm
 
-        lev = detection_level(epsilon=0.015, n_summed_spectra=npds, ntrial=pds.size)
-
-        if norm == "rms":
-            # we need the unnormalized power
-            lev = lev / 2 * pds_obj.nphots
-            lev, _ = pds_obj._normalize_crossspectrum(lev, pds_obj.fftlen)
+        level = _detection_line(pds_obj)  # Can be modified below
 
         if xlog and ylog:
             plt.figure("PDS - Loglog " + figlabel)
@@ -895,7 +944,6 @@ def plot_pds(
         if ylog:
             ax.set_yscale("log", nonpositive="clip")
 
-        level = lev  # Can be modified below
         y = pds[1:]
         yerr = None if epds is None else epds[1:]
 
@@ -918,17 +966,17 @@ def plot_pds(
             if const is None:
                 from scipy.optimize import curve_fit
 
-                p, pcov = curve_fit(_baseline_fun, freq, pds, p0=[2], sigma=epds)
+                p, pcov = curve_fit(_baseline_fun, freq, pds, p0=[np.median(pds)], sigma=epds)
                 log.info(f"White noise level is {p[0]}")
                 const = p[0]
 
             pds -= const
-            level = lev - const
 
             y = pds[1:] * freq[1:]
             yerr = None if epds is None else epds[1:] * freq[1:]
             plt.plot(freq[1:], y, drawstyle="steps-mid", color=color, label=fname)
-            level *= freq
+            if level is not None:
+                level = (level - const) * freq
             for i, func in enumerate(models):
                 const = _get_const(func)
                 plt.plot(
@@ -939,11 +987,11 @@ def plot_pds(
                     color="k",
                 )
 
-        if np.any(level < 0):
-            continue
         if isinstance(level, Iterable):
-            plt.plot(freq, level, ls="--", color=color)
-        else:
+            # As for the powers, without the first bin
+            if np.all(level[1:] >= 0):
+                plt.plot(freq[1:], level[1:], ls="--", color=color)
+        elif level is not None:
             plt.axhline(level, ls="--", color=color)
         if output_data_file is not None:
             save_as_qdp(
@@ -953,16 +1001,14 @@ def plot_pds(
                 mode="a",
             )
 
-    plt.xlabel("Frequency")
-    if norm.lower() == "rms":
-        plt.ylabel("(rms/mean)^2")
-    elif norm.lower() == "leahy":
-        plt.ylabel("Leahy power")
+    plt.xlabel("Frequency (Hz)")
+    kind = "(Power − noise)" if white_sub else "Power"
+    plt.ylabel(_power_label(kind, norm, times_frequency=white_sub))
 
     plt.legend()
 
     if figname is not None:
-        plt.savefig(figname)
+        plt.savefig(figname, bbox_inches="tight")
 
 
 def plot_cospectrum(fnames, figname=None, xlog=None, ylog=None, output_data_file=None):
@@ -1004,19 +1050,19 @@ def plot_cospectrum(fnames, figname=None, xlog=None, ylog=None, output_data_file
         if ylog:
             ax.set_yscale("log", nonpositive="clip")
 
-        plt.xlabel("Frequency")
+        plt.xlabel("Frequency (Hz)")
         if xlog and ylog:
             y = freq[1:] * cospectrum[1:]
             plt.plot(freq[1:], y, drawstyle="steps-mid", label=fname)
             for i, func in enumerate(models):
                 plt.plot(freq, freq * func(freq), label=f"Model {i + 1}")
 
-            plt.ylabel("Cospectrum * Frequency")
+            plt.ylabel(_power_label("Cospectrum", pds_obj.norm, times_frequency=True))
         else:
             y = cospectrum[1:]
             plt.plot(freq[1:], cospectrum[1:], drawstyle="steps-mid", label=fname)
 
-            plt.ylabel("Cospectrum")
+            plt.ylabel(_power_label("Cospectrum", pds_obj.norm))
             for i, func in enumerate(models):
                 plt.plot(freq, func(freq), label=f"Model {i + 1}")
         if output_data_file is not None:
@@ -1025,7 +1071,7 @@ def plot_cospectrum(fnames, figname=None, xlog=None, ylog=None, output_data_file
     plt.legend()
 
     if figname is not None:
-        plt.savefig(figname)
+        plt.savefig(figname, bbox_inches="tight")
 
 
 def plot_folding(fnames, figname=None, xlog=None, ylog=None, output_data_file=None):

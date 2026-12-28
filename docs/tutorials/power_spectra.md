@@ -163,7 +163,9 @@ Image("fit.png")
 ```
 
 The black line is the best model. The dashed line shows how high a bin should be to be a detection, if
-the noise was 2 at all frequencies.
+the noise was 2 at all frequencies. With the other normalizations, `HENplot` converts this line to the units
+of the spectrum. It does not draw the line if the file does not contain the right count rate, as in most
+of the spectra made by `HENsumfspec` that are not in Leahy units.
 
 The table contains the best values of the parameters and their errors. The numbers at the end of the
 names count the components: 0 is the broad noise, 1 is the QPO, 2 is the constant. In the simulation,

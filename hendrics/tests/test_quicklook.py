@@ -392,7 +392,7 @@ def test_same_detector_and_other_units(tmp_path):
     assert "No cross spectrum" in page
     assert "Cross spectrum of" not in page
     assert page.count("power above the noise, multiplied by the frequency") == 2
-    assert page.count("Ignore the dashed line") == 2
+    assert page.count("below the dashed line") == 2
     assert "--loglevel DEBUG" in page
 
 
