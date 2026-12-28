@@ -218,6 +218,59 @@ them with three Lorentzian curves, one for each bump or peak:
 
 XSpec was made for energy spectra, so it calls "energy" what is a frequency here.
 
+## All the steps with one command
+
+`HENquicklook` runs the steps above for you: light curve, spectra, average of nearby frequencies,
+and plots. It also calculates two new things:
+
+- the **hardness ratio**: the number of photons with high energy, divided by the number with low
+  energy. If it changes with time, the source is changing its spectrum;
+- the **r.m.s. amplitude** in some ranges of frequency: how much the brightness changes on
+  average, as a percentage of the mean brightness.
+
+```{code-cell} ipython3
+!HENquicklook 002A.evt 002B.evt -o first_look
+!ls first_look/*.html first_look/*.png
+```
+
+Open the file `002_quicklook.html` with a web browser. It contains all the plots, the most important
+numbers, the settings, and **the list of the commands** that give the same results one by one. You can
+copy them, and change what you want. The page is a single file and does not contain the names of your
+folders, so you can send it to your colleagues.
+
+```{code-cell} ipython3
+Image("first_look/002_fad_cpds_rebin0.03.png")
+```
+
+This is the same cospectrum as before, with two differences: it uses all the energies of NuSTAR, from 3 to
+79 keV, and it is corrected for dead time (see {ref}`dead-time`).
+
+The settings depend on the mission. They are only a starting point: a good choice for one source can be
+wrong for another. To change them, write them in a file:
+
+```{code-cell} ipython3
+!HENquicklook 002A.evt 002B.evt --write-config settings.yaml
+!head -20 settings.yaml
+```
+
+Change the numbers in this file with a text editor. If you delete a line, `HENquicklook` chooses the
+value. Then, use the file for this observation, or for others:
+
+    $ HENquicklook 002A.evt 002B.evt -c settings.yaml -o new_look
+
+```{code-cell} ipython3
+:tags: [remove-cell]
+
+# This cell is not in the web page. It checks that the text above is true
+from pathlib import Path
+
+page = Path("first_look/002_quicklook.html").read_text(encoding="utf-8")
+assert "HENfspec 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5" in page
+assert "Some steps failed" not in page
+corrected = load_pds("first_look/002_fad_cpds.h5")
+assert corrected.deadtime_correction == "fad"
+```
+
 ## What next?
 
 - {ref}`data-exploration-tutorial`: choose the good data and the energies;

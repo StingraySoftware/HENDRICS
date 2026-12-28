@@ -13,4 +13,5 @@ need them to use the scripts, but they tell you what the numbers in the results 
    technical/spectral_fits
    technical/weights_and_errors
    technical/dead_time
+   technical/quicklook
    technical/file_format

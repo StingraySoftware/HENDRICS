@@ -66,6 +66,9 @@ What changes a little
 What is new
 -----------
 
+- ``HENquicklook`` takes a first look at an observation with one command: light curve, hardness
+  ratio, frequency spectra and amplitude of the variability, in one web page. The page also lists
+  the commands to do the same step by step. See :ref:`quicklook-details`.
 - ``HENzsearch --weight-on`` and ``HENefsearch --weight-on`` give each photon a weight, for
   example the probability that it comes from the source and not from the background. This
   makes fainter pulsations visible. See :ref:`weights-and-errors`.

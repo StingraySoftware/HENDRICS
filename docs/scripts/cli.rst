@@ -1168,6 +1168,39 @@ HENpowercolors
       --debug               set DEBUG logging level
 
 
+.. _HENquicklook:
+
+HENquicklook
+------------
+
+::
+
+    usage: HENquicklook [-h] [-c FILE] [--write-config FILE] [-o OUTDIR]
+                        [--loglevel LOGLEVEL] [--debug]
+                        files [files ...]
+
+    A first look at an observation, with one command: light curve, hardness ratio,
+    frequency spectra and r.m.s. amplitude. The results are in a web page, that
+    also contains the list of the commands to do the same step by step
+
+    positional arguments:
+      files                Event files of an observation, one for each detector.
+                           With two detectors, also calculate the cross spectrum
+
+    options:
+      -h, --help           show this help message and exit
+      -c, --config FILE    File with the settings, in YAML format. The settings
+                           that are not in the file have the default value, that
+                           depends on the mission
+      --write-config FILE  Write the default settings for these event files in a
+                           new file, and stop
+      -o, --outdir OUTDIR  Folder for all the output files. Default: a new folder
+                           in the current one, whose name ends with _quicklook
+      --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
+                           ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug              set DEBUG logging level
+
+
 .. _HENreadevents:
 
 HENreadevents
