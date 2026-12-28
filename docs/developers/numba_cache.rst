@@ -9,10 +9,19 @@ without a cache the same functions are compiled again at every run. The time
 this takes does not depend on the number of events: compiling ``_fast_step``
 takes about 5 s, the largest part of the fixed cost of a ``--fast`` search.
 
-All the ``njit`` functions of HENDRICS are compiled with ``cache=True``: the
-first time, Numba saves the compiled code to disk, and later Python sessions load
+The compiled functions of HENDRICS are defined with ``cached_njit`` from
+``hendrics.base``, a version of ``njit`` with ``cache=True``. Use it as
+``@cached_njit(parallel=True)``, with the same options as ``njit``. The first
+time, Numba saves the compiled code to disk, and later Python sessions load
 it instead of compiling again. The code loaded from the cache is the same, so the
 results do not change.
+
+If Numba finds no folder where it can write the cache (see below), it raises an
+error when the function is defined. In that case, ``cached_njit`` defines the
+function without the cache: the code is compiled again in each Python session,
+but HENDRICS still starts and gives the same results. Any other error is not
+caught. Before this fallback, ``HENzsearch`` and ``HENefsearch`` did not start
+in such a folder (issue #227).
 
 The histograms come from Stingray, which saves its compiled code in the same way.
 
@@ -20,7 +29,9 @@ The histograms come from Stingray, which saves its compiled code in the same way
   ``__pycache__`` folders next to the HENDRICS source files. If these folders
   cannot be written (for example, in a system-wide installation), Numba uses a
   folder in the user's cache directory (``~/.cache/numba`` on Linux). The
-  ``NUMBA_CACHE_DIR`` environment variable selects another folder.
+  ``NUMBA_CACHE_DIR`` environment variable selects another folder. If none of
+  these can be written, there is no cache: the compiled code is made again at
+  each run, and the time at the start of a search is as without a cache.
 * **When Numba compiles again.** The first run after installing or upgrading
   HENDRICS still compiles, and so does the first call with new types of
   arguments. Numba also compiles again when the source file of a function
@@ -51,8 +62,9 @@ The histograms come from Stingray, which saves its compiled code in the same way
     called would change their output types in some cases (e.g. 32-bit input
     giving 64-bit output), so they were left as they are.
 
-``hendrics/tests/test_numba_cache.py`` checks that every ``njit`` function of
-HENDRICS has caching turned on, and runs a small ``--fast`` search in two
+``hendrics/tests/test_numba_cache.py`` checks that every compiled function of
+HENDRICS has caching turned on, that HENDRICS starts from a read-only copy with no
+folder for the cache, and runs a small ``--fast`` search in two
 separate Python processes sharing an empty cache folder: in the second process,
 the functions of the search are loaded from the cache, and the Z^2 values are
 identical to those of the first process.
