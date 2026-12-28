@@ -3,6 +3,7 @@
 import importlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -126,3 +127,55 @@ def test_importing_efsearch_compiles_no_numba_code():
         [sys.executable, "-c", IMPORT_ONLY], capture_output=True, text=True, check=True
     )
     assert proc.stdout.strip().splitlines()[-1] == "[]"
+
+
+# Imports the code of HENDRICS from a read-only copy, with no folder where Numba can write a cache,
+# and calls one compiled function. Before the fallback without cache, this failed at import.
+NO_CACHE_FOLDER = """
+from hendrics import efsearch
+
+efsearch._fast_step_constants(32, 16, 2)
+print("started")
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Read-only folders work differently on Windows")
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0, reason="Root can write in read-only folders"
+)
+def test_import_works_when_numba_has_no_cache_folder(tmp_path):
+    """HENzsearch must start also when no folder can hold the Numba cache, e.g. in a read-only container."""
+    package_dir = os.path.dirname(importlib.import_module("hendrics").__file__)
+    src = tmp_path / "src"
+    ignore = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(package_dir, src / "hendrics", ignore=ignore)
+    # A home folder that cannot be created: its parent is read-only
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    env = dict(os.environ, PYTHONPATH=str(src), HOME=str(locked / "home"))
+    env["XDG_CACHE_HOME"] = str(locked / "home" / ".cache")
+    env.pop("NUMBA_CACHE_DIR", None)
+    env["MPLBACKEND"] = "agg"
+    env["MPLCONFIGDIR"] = str(tmp_path / "matplotlib")
+    try:
+        for folder in [src / "hendrics", *src.rglob("*"), locked, src]:
+            if folder.is_dir():
+                folder.chmod(0o555)
+        # Run from the copy: "python -c" puts the current folder first in the import path
+        proc = subprocess.run(
+            [sys.executable, "-c", NO_CACHE_FOLDER],
+            cwd=src,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        # Write permission back, so that pytest can delete the folder
+        for folder in [locked, src, *src.rglob("*")]:
+            if folder.is_dir():
+                folder.chmod(0o755)
+        src.chmod(0o755)
+        locked.chmod(0o755)
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert proc.stdout.strip().splitlines()[-1] == "started"
