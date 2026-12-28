@@ -815,6 +815,28 @@ def remove_pds(fname):
     os.unlink(fname)
 
 
+def _fix_old_lag_errors(cpds):
+    """Correct the errors on the lags in the files made by old versions of HENDRICS.
+
+    In ``lag_err``, Stingray wants the errors on the *phase* lags. ``HENfspec`` used to save the
+    errors on the *time* lags, together with the time lags in ``lag``. Now, it does not save
+    ``lag``: so, we know that a file is old if it contains it.
+    """
+    if not hasattr(cpds, "lag"):
+        return
+    same_size = np.size(cpds.lag) == np.size(cpds.freq)
+    del cpds.lag
+    if not hasattr(cpds, "lag_err"):
+        return
+    if np.size(cpds.lag_err) != np.size(cpds.freq):
+        # Not usable: Stingray will calculate it again
+        del cpds.lag_err
+    elif same_size:
+        cpds.lag_err = cpds.lag_err * 2 * np.pi * cpds.freq
+    # Otherwise, the spectrum was rebinned after the lags were saved, and Stingray already
+    # calculated the right errors again
+
+
 def load_pds(fname, nosub=False):
     """Load PDS from a file."""
     rootname, ext = splitext_improved(fname)
@@ -855,6 +877,8 @@ def load_pds(fname, nosub=False):
 
         for key in data.keys():
             setattr(cpds, key, data[key])
+
+    _fix_old_lag_errors(cpds)
 
     outdir = rootname
     modelfiles = glob.glob(os.path.join(outdir, rootname + "__mod*__.p"))
