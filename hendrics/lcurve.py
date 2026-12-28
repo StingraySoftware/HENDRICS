@@ -75,8 +75,9 @@ def join_lightcurve_objs(lclist):
         if (hasattr(lcdata, "instr") and lcdata.instr is not None)
     ]
 
-    # Find unique elements. A lightcurve will be produced for each instrument
-    instrs = list(set(instrs))
+    # Find unique elements, in the order of the files. A lightcurve will be produced for each
+    # instrument
+    instrs = list(dict.fromkeys(instrs))
     if instrs == []:
         instrs = ["unknown"]
 
@@ -171,6 +172,9 @@ def scrunch_lightcurve_objs(lclist):
     >>> assert np.all(lcC.instr == 'bu1,bu2')
     """
     instrs = [lc.instr for lc in lclist]
+    # Before comparing the GTIs, the times have to start from the same date
+    mjdref = lclist[0].mjdref
+    lclist = [lc if lc.mjdref == mjdref else lc.change_mjdref(mjdref) for lc in lclist]
     gti_lists = [lc.gti for lc in lclist]
     gti = cross_gtis(gti_lists)
     for lc in lclist:
@@ -744,15 +748,17 @@ def _execute_lcurve(args):
             outfiles.append(wrap_fun(a))
     else:
         with Pool(processes=args.nproc, **history.for_workers()) as pool:
-            outfiles = list(pool.imap_unordered(wrap_fun, arglist))
+            outfiles = list(pool.imap(wrap_fun, arglist))
 
     log.debug(f"{outfiles}")
 
-    if args.scrunch:
-        scrunch_lightcurves(outfiles)
+    # There is a list of light curves for each input file (many, with --gti-split)
+    light_curves = [name for names in outfiles for name in names]
+    if args.scrunch and light_curves:
+        scrunch_lightcurves(light_curves)
 
-    if args.join:
-        join_lightcurves(outfiles)
+    if args.join and light_curves:
+        join_lightcurves(light_curves)
 
     # The text and FITS readers return an empty list when they fail (see _wrap_txt
     # and _wrap_fits). A successful run always returns at least one file name.

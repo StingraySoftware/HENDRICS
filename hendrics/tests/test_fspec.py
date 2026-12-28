@@ -156,6 +156,30 @@ def test_average_periodograms_empty_raises():
         fspec.average_periodograms([])
 
 
+@pytest.mark.parametrize("ftype", ["events", "lc"])
+@pytest.mark.parametrize("shift", [0.0025, 1])
+def test_cpds_different_reference_times(tmp_path, ftype, shift):
+    """All the data are used if the times of the second file start from another date."""
+    rng = np.random.default_rng(1)
+    files = [str(tmp_path / f"{name}{HEN_FILE_EXTENSION}") for name in ["a", "b", "b_shifted"]]
+    data = [EventList(np.sort(rng.uniform(0, 640, 6400)), gti=[[0, 640]], mjdref=55000)]
+    data.append(EventList(np.sort(rng.uniform(0, 640, 6400)), gti=[[0, 640]], mjdref=55000))
+    if ftype == "lc":
+        data = [events.to_lc(dt=1 / 16) for events in data]
+    data.append(data[1].change_mjdref(55000 + shift))
+    for name, series in zip(files, data):
+        series.instr = os.path.basename(name)[0]
+        (io.save_events if ftype == "events" else io.save_lcurve)(series, name)
+
+    spectra = []
+    for second in files[1:]:
+        outname = str(tmp_path / f"out{HEN_FILE_EXTENSION}")
+        calc_cpds(files[0], second, 16, bintime=1 / 16, outname=outname)
+        spectra.append(io.load_pds(outname))
+    assert spectra[0].m == spectra[1].m == 40
+    assert np.allclose(spectra[0].power, spectra[1].power, atol=0.05)
+
+
 def test_distributed_cpds():
     events1 = EventList(np.sort(np.random.uniform(0, 1000, 1000)), gti=np.asarray([[0.0, 1000]]))
     events2 = EventList(np.sort(np.random.uniform(0, 1000, 1000)), gti=np.asarray([[0.0, 1000]]))

@@ -1,0 +1,1 @@
+``HENfspec``, ``HENscrunchlc`` and ``HENlcurve --scrunch`` now use all the data when the times of the input files start from different dates (``MJDREF``). Before, they stopped with "Empty GTIs", or silently used only part of the data. ``HENlcurve --scrunch`` and ``--join`` do not stop with a ``TypeError`` anymore.

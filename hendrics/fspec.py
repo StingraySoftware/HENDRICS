@@ -650,6 +650,10 @@ def calc_cpds(
             "series (e.g. both events or both light curves)"
         )
 
+    # Before comparing the GTIs, the times have to start from the same date
+    if lc1.mjdref != lc2.mjdref:
+        lc2 = lc2.change_mjdref(lc1.mjdref)
+
     if deadtime_correct is not None:
         _check_deadtime_data(lc1, ftype1, deadtime_correct)
         _check_deadtime_data(lc2, ftype2, deadtime_correct)
@@ -682,8 +686,6 @@ def calc_cpds(
         if np.any(np.greater(total_rates, rates)):
             _warn_deadtime_energy_selection()
 
-    if lc1.mjdref != lc2.mjdref:
-        lc2 = lc2.change_mjdref(lc1.mjdref)
     mjdref = lc1.mjdref
 
     if hasattr(lc1, "dt"):
