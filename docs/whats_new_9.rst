@@ -57,6 +57,8 @@ What changes a little
   candidates are very slightly less significant.
 - ``HENcalibrate --rough`` gives NuSTAR energies 0.02 keV higher, at the center of each energy
   channel.
+- ``HENplot --CCD`` and ``--HID`` show the ratios and the photons per second. Before, these numbers
+  were multiplied by the length of the time bins.
 - ``HENzsearch --fast``, and the option ``--find-candidates``, also find the candidates on the edge
   of the search grid. If the best candidate is there, extend the search: the true maximum might
   be outside.

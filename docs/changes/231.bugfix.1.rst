@@ -1,0 +1,1 @@
+``HENplot --CCD`` and ``--HID`` now plot, and write with ``--outfile``, the ratio between the energy bands and the number of photons per second. The old values were multiplied by the length of the time bins. ``--HID`` also works if the observation has gaps, or if the two files have different time bins.

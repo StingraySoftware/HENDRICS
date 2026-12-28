@@ -73,8 +73,7 @@ By plotting a color against the other, we get a **color-color diagram**:
 Image("colors.png")
 ```
 
-Each point is an interval of 50 s. In this plot, the ratios are multiplied by the length of the
-bins: 20 on the horizontal axis means 20 / 50 = 0.4.
+Each point is an interval of 50 s.
 
 Almost all the points are together, so the color of the source does not change. A few points are
 far from the others: they are the last ones before the gap. The new photons have higher energies
@@ -134,7 +133,7 @@ flare_start = truth.GTI[0][1] - 150
 
 energy = events.energy
 ratio = ((energy >= 5) & (energy < 8)).sum() / ((energy >= 3) & (energy < 5)).sum()
-assert abs(np.median(color.counts) / 50 / ratio - 1) < 0.05
+assert abs(np.median(color.countrate) / ratio - 1) < 0.05
 time = hard.time - truth.START
 flare = (time > flare_start) & (time < truth.GTI[0][1])
 assert hard.counts[flare].min() > hard.counts[~flare].max()
