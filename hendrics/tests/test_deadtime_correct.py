@@ -150,6 +150,18 @@ def test_information_in_file(run, capsys):
             assert word in text
 
 
+def test_model_extended_precision(run):
+    """The model also works if times have extended precision, as in mission files on Linux."""
+    name = f"simA_ev{io.HEN_FILE_EXTENSION}"
+    events = io.load_events(name)
+    events.time, events.gti = np.longdouble(events.time), np.longdouble(events.gti)
+    io.save_events(events, f"long_ev{io.HEN_FILE_EXTENSION}")
+    options = ["-k", "PDS", "--deadtime-correct", "model", "--deadtime", f"{DEADTIME}"]
+    (expected,) = run(*options, files=[name]).values()
+    (pds,) = run(*options, files=[f"long_ev{io.HEN_FILE_EXTENSION}"]).values()
+    assert np.allclose(pds.power, expected.power)
+
+
 def test_model_save_dyn(run):
     """The spectra of the single segments are corrected like their average."""
     (pds,) = run(
