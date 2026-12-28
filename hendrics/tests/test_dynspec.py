@@ -195,6 +195,20 @@ def test_plot():
     assert f"MJD {MJDREF + START / 86400:.5f}" in ax.get_xlabel()
 
 
+def test_plot_extended_precision():
+    """On Linux times can have extended precision, but old versions of Matplotlib refuse it."""
+    dynspec = DynamicalPowerspectrum()
+    dynspec.gti = np.array([[0, 30]], dtype=np.longdouble) + START
+    dynspec.time = np.array([5, 15, 25], dtype=np.longdouble) + START
+    dynspec.freq = np.arange(1.0, 5)
+    dynspec.dyn_ps = np.random.default_rng(1).exponential(2, (4, 3))
+    dynspec.dt, dynspec.df, dynspec.norm = 10, 1, "leahy"
+    fig = plot_dynspec(dynspec)
+    image = fig.axes[0].collections[0]
+    assert image.get_coordinates().dtype == np.float64
+    assert np.allclose(image.get_coordinates()[0, :, 0], [0, 10, 20, 30])
+
+
 @pytest.mark.parametrize("factor", [1, 2])
 def test_input_from_fspec(factor):
     """The files saved by HENfspec --save-dyn, also after HENrebin, give the same results as the events."""

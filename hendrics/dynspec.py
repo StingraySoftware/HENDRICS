@@ -490,7 +490,8 @@ def plot_dynspec(
     # A few very high powers should not hide all the rest
     vmin, vmax = np.nanpercentile(powers, [1, 99.7])
     image = ax.pcolormesh(
-        time_edges - start,
+        # Old versions of Matplotlib do not accept the extended precision, used on Linux
+        (time_edges - start).astype(float),
         freq_edges,
         powers,
         cmap="viridis",
@@ -511,7 +512,7 @@ def plot_dynspec(
         ]:
             if not np.any(selection):
                 continue
-            x = np.asarray(trace["time"])[selection] - start
+            x = (np.asarray(trace["time"])[selection] - start).astype(float)
             y = np.asarray(trace["peak_frequency"])[selection]
             # Black below white, to be visible on all colors
             for color, width in [("k", 2), ("w", 0.8)]:
@@ -531,7 +532,7 @@ def plot_dynspec(
 
     if freq_log:
         ax.set_yscale("log")
-    ax.set_xlim(0, dynspec.gti[-1, 1] - start)
+    ax.set_xlim(0, float(dynspec.gti[-1, 1] - start))
     ax.set_ylim(freq_edges[0], freq_edges[-1])
     ax.set_xlabel(f"Time (s from MJD {mjdref + start / 86400:.5f})")
     ax.set_ylabel("Frequency (Hz)")
