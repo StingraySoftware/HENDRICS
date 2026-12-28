@@ -8,8 +8,6 @@ import warnings
 
 import numpy as np
 from stingray.crossspectrum import AveragedCrossspectrum
-from stingray.deadtime import non_paralyzable_dead_time_model
-from stingray.deadtime.fad import FAD
 from stingray.gti import create_gti_mask, cross_gtis, time_intervals_from_gtis
 from stingray.lombscargle import LombScargleCrossspectrum, LombScarglePowerspectrum
 from stingray.powerspectrum import AveragedPowerspectrum
@@ -252,6 +250,9 @@ def _deadtime_model_factor(spectrum, deadtime, rate, other_rate):
     dead time. This is what Stingray calls ``background_rate``: the photons that are not in
     the spectrum.
     """
+    # Slow to import, and only needed here
+    from stingray.deadtime import non_paralyzable_dead_time_model
+
     noise = non_paralyzable_dead_time_model(
         spectrum.freq, deadtime, rate, bin_time=spectrum.dt, background_rate=other_rate
     )
@@ -888,6 +889,9 @@ def calc_fad_spectra(
             "with FAD is too high (about 3% with 8 s, 15% with 1 s). Please use a larger value "
             "of --fftlen"
         )
+
+    # Slow to import, and only needed here
+    from stingray.deadtime.fad import FAD
 
     fad_table = FAD(data1, data2, fftlen, dt=dt, norm=norm)
     n_segments = int(fad_table.meta["M"])
