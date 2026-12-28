@@ -739,18 +739,29 @@ HENlags
 
 ::
 
-    usage: HENlags [-h] [--loglevel LOGLEVEL] [--debug] files [files ...]
+    usage: HENlags [-h] [--noise-interval FMIN FMAX] [--loglevel LOGLEVEL]
+                   [--debug]
+                   files [files ...]
 
-    Read timelags from cross spectrum results and save them to a qdp file
+    Calculate the time lags of cross spectra, and save them to a qdp file. Also
+    save a table with time lags, phase lags and coherence to a file ending with
+    _lags.ecsv. The coherence tells if the lags can be trusted: 1 if the two light
+    curves change together, 0 if their changes are not related
 
     positional arguments:
-      files                List of files
+      files                 List of files
 
     options:
-      -h, --help           show this help message and exit
-      --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
-                           ERROR, CRITICAL, DEBUG; default:WARNING)
-      --debug              set DEBUG logging level
+      -h, --help            show this help message and exit
+      --noise-interval FMIN FMAX
+                            Measure the photon noise between these two frequencies
+                            (in Hz), and use it for the coherence. Choose
+                            frequencies where the source is not variable. By
+                            default, use the theoretical noise, that is wrong if
+                            there is dead time. It does not change the lags
+      --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
+                            ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug               set DEBUG logging level
 
 
 .. _HENlcurve:
