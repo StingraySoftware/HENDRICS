@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 
 import numpy as np
 import pytest
@@ -457,3 +458,18 @@ class TestReadEvents:
     def teardown_class(cls):
         cleanup_test_dir(cls.datadir)
         cleanup_test_dir(".")
+
+
+def test_read_events_exit_code_is_1_when_one_input_fails(tmp_path, monkeypatch):
+    """A file that cannot be read is reported and ``main`` returns 1; the good file is still written.
+
+    Before the fix, ``main`` always returned ``None``, so the command ended with exit code 0.
+    """
+    monkeypatch.chdir(tmp_path)
+    good = tmp_path / "monol_testA.evt"
+    shutil.copy(os.path.join(os.path.dirname(__file__), "data", "monol_testA.evt"), good)
+    bad = tmp_path / "bad.evt"
+    bad.write_text("this is not an event file\n")
+
+    assert read_events.main([str(bad), str(good), "--nproc", "1"]) == 1
+    assert (tmp_path / "monol_testA_nustar_fpma_ev.h5").exists()

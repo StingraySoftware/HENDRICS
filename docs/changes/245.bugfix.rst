@@ -1,0 +1,1 @@
+HENzsearch and HENefsearch start again when Numba has no folder to write its cache in, for example in a read-only container. The compiled code is then made again at each run.
