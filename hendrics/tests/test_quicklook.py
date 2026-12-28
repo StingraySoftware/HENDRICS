@@ -14,7 +14,6 @@ import yaml
 from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
 
-from astropy import log
 from astropy.io import fits
 from astropy.table import Table
 from hendrics.history import get_history
@@ -383,11 +382,7 @@ def test_same_detector_and_other_units(tmp_path):
     """Two files of one detector have no cross spectrum. The captions explain the chosen units."""
     files = [simulate(tmp_path / f"{name}_ev.h5") for name in "ab"]
     config = write_settings(tmp_path, normalization="frac", segment_length=16)
-    level = log.level
-    try:
-        assert main([*files, "-c", config, "-o", str(tmp_path / "out"), "--debug"]) is None
-    finally:
-        log.setLevel(level)
+    assert main([*files, "-c", config, "-o", str(tmp_path / "out"), "--debug"]) is None
     page = read_page(tmp_path / "out")
     assert "No cross spectrum" in page
     assert "Cross spectrum of" not in page
