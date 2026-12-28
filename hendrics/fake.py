@@ -2,7 +2,6 @@
 """Functions to simulate data and produce a fake event file."""
 
 import copy
-import os
 
 import numpy as np
 import numpy.random as ra
@@ -249,7 +248,9 @@ def generate_fake_fits_observation(
     tbheader["TSTOP"] = (tstop, "Elapsed seconds since MJDREF at end of file")
     tbheader["LIVETIME"] = (livetime, "On-source time")
     tbheader["TIMEZERO"] = (0.000000e00, "Time Zero")
-    tbheader["HISTORY"] = f"Generated with HENDRICS by {os.getenv('USER')}"
+    from . import __version__
+
+    tbheader["HISTORY"] = f"Generated with HENDRICS {__version__ or 'unknown'}"
 
     tbhdu = fits.BinTableHDU.from_columns(cols, header=tbheader)
     tbhdu.name = ext
