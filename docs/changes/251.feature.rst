@@ -1,0 +1,1 @@
+New command ``HENdynspec``. It plots dynamical spectra (power against time and frequency), also from the files of ``HENfspec --save-dyn``, follows a peak that changes frequency, and averages the spectra after moving this peak to the same frequency (shift-and-add).
