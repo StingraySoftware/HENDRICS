@@ -1,0 +1,1 @@
+``HENlags`` also calculates the coherence, and saves it with time and phase lags in a new table (``_lags.ecsv``). The new option ``--noise-interval`` measures the photon noise from the data, for observations with dead time.

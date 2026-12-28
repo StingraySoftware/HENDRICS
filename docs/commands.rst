@@ -65,7 +65,7 @@ Frequency spectra
    * - :ref:`HENrebin`
      - Average nearby bins of a spectrum (or a light curve)
    * - :ref:`HENlags`
-     - Calculate the time lags from a cross spectrum
+     - Calculate the time lags and the coherence from a cross spectrum
    * - :ref:`HENmodel`
      - Fit a spectrum with a model
    * - :ref:`HENpowercolors`
