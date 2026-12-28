@@ -1,0 +1,1 @@
+``HENphaseogram --periodogram`` now works with the results of a search over the frequency derivative. It also uses the derivative and the reference time of the search, which is the middle of the observation with ``HENzsearch --fast``.

@@ -10,7 +10,7 @@ from stingray.lightcurve import Lightcurve
 from astropy.io.fits import Header
 from hendrics.base import HAS_PINT, hen_root
 from hendrics.efsearch import main_zsearch
-from hendrics.io import HEN_FILE_EXTENSION, load_folding, save_events
+from hendrics.io import HEN_FILE_EXTENSION, load_events, load_folding, save_events
 from hendrics.phaseogram import (
     BinaryPhaseogram,
     InteractivePhaseogram,
@@ -64,6 +64,67 @@ def test_h_label_shows_probability(amplitude, expected):
     """The H test comes with the probability, exp(-0.4 H), that it is due to noise."""
     phase = np.arange(0, 2, 1 / 64)
     assert get_H_label(phase, 100 + amplitude * np.sin(2 * np.pi * phase)) == expected
+
+
+@pytest.fixture
+def pulsar_with_fdot(tmp_path, monkeypatch):
+    """A pulsar whose frequency is 9.9 Hz at the start of the observation, and then increases."""
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1)
+    length = 1000
+    times = np.sort(rng.uniform(0, length, 10000))
+    phase = 9.9 * times + 0.5 * 2e-6 * times**2
+    times = times[rng.uniform(0, 1, times.size) < 0.5 + 0.4 * np.sin(2 * np.pi * phase)]
+    evfile = "pulsar_ev" + HEN_FILE_EXTENSION
+    save_events(EventList(times, gti=np.array([[0, length]]), mjdref=55000), evfile)
+    return evfile
+
+
+@pytest.mark.parametrize(
+    "search_options, pepoch",
+    [
+        ("--fdotmin -4e-6 --fdotmax 4e-6", []),
+        ("--fast", []),
+        ("--fast", ["--pepoch", str(55000 + 1000 / 86400)]),
+    ],
+)
+def test_phaseogram_from_fdot_search(pulsar_with_fdot, monkeypatch, search_options, pepoch):
+    """The phaseogram uses the frequency, the derivative and the reference time of the candidate.
+
+    The reference time is the start of the observation, or the middle with ``--fast``. With a
+    wrong derivative or reference time, the pulse drifts in phase, and the average pulse is
+    weaker.
+    """
+    command = "-f 9.895 -F 9.907 -n 16 -N 1 --find-candidates " + search_options
+    outfile = main_zsearch([pulsar_with_fdot, *command.split()])[0]
+
+    # The command does not return the phaseogram: keep a copy when it is created
+    created = []
+    monkeypatch.setattr(
+        "hendrics.phaseogram.run_interactive_phaseogram",
+        lambda *args, **kwargs: (
+            created.append(run_interactive_phaseogram(*args, **kwargs)) or created[0]
+        ),
+    )
+    main_phaseogram([pulsar_with_fdot, "--periodogram", outfile, "--test", *pepoch])
+    ip = created[0]
+
+    assert np.isclose(ip.fdot, 2e-6, atol=5e-7)
+    if pepoch:
+        assert np.isclose(ip.pepoch, 1000, atol=1e-3)
+    dt = load_events(pulsar_with_fdot).time - ip.pepoch
+    phase = ip.freq * dt + 0.5 * ip.fdot * dt**2
+    # It is 0.4 for the true solution
+    assert np.abs(np.mean(np.exp(2j * np.pi * phase))) > 0.37
+
+
+def test_phaseogram_periodogram_without_candidates(pulsar_with_fdot):
+    """If nobody looked for candidates in the search, the error message says what to do."""
+    outfile = main_zsearch(
+        [pulsar_with_fdot, *["-f", "9.899", "-F", "9.901", "-n", "16", "-N", "1"]]
+    )[0]
+    with pytest.raises(ValueError, match="--find-candidates"):
+        main_phaseogram([pulsar_with_fdot, "--periodogram", outfile, "--test"])
 
 
 class TestPhaseogram:
