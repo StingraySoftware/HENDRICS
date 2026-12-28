@@ -907,7 +907,7 @@ def calc_fad_spectra(
 
     def finalize(spectrum, name, **kwargs):
         if pdsrebin is not None and pdsrebin != 1:
-            spectrum = spectrum.rebin(pdsrebin)
+            spectrum = spectrum.rebin(f=pdsrebin)
         spectrum.fftlen = fftlen
         spectrum.back_phots = back_ctrate * fftlen
         spectrum.mjdref = data1.mjdref
