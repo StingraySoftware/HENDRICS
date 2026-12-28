@@ -879,9 +879,10 @@ def calc_fad_spectra(
             raise ValueError("Light curves are sampled differently")
         dt = data1.dt
 
-    data1, data2 = sync_gtis(data1, data2)
+    # Before comparing the GTIs, the times have to start from the same date
     if data1.mjdref != data2.mjdref:
         data2 = data2.change_mjdref(data1.mjdref)
+    data1, data2 = sync_gtis(data1, data2)
 
     rates = [_count_rate(data, ftype1, data.gti) for data in (data1, data2)]
     if abs(rates[0] - rates[1]) > FAD_MAX_RATE_DIFFERENCE * max(rates):

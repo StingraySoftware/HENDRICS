@@ -4,9 +4,10 @@ import os
 
 import numpy as np
 import pytest
-from stingray import EventList
+from stingray import EventList, Lightcurve, Powerspectrum
 from stingray.filters import filter_for_deadtime
 
+from astropy.table import Table
 from hendrics import fspec, history, io, lcurve, rebin
 
 DEADTIME = 2.5e-3
@@ -195,12 +196,117 @@ def test_wrong_options(options, message, capsys):
     assert message in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("function", "options", "message"),
+    [
+        (fspec.calc_pds, {"deadtime": DEADTIME}, "only used with --deadtime-correct model"),
+        (fspec.calc_pds, {"deadtime_correct": "magic"}, "Unknown dead time correction"),
+        (fspec.calc_pds, {"deadtime_correct": "fad"}, "FAD needs two detectors"),
+        (fspec.calc_cpds, {"deadtime_correct": "fad"}, "use calc_fad_spectra"),
+    ],
+)
+def test_wrong_options_in_python(function, options, message):
+    """The functions called from Python also refuse the wrong options, before reading files."""
+    files = ["a.h5"] if function is fspec.calc_pds else ["a.h5", "b.h5"]
+    with pytest.raises(ValueError, match=message):
+        function(*files, SEGMENT, **options)
+
+
+def test_wrong_data():
+    """Only events, or light curves with the number of photons in each bin, can be corrected."""
+    with pytest.raises(ValueError, match="needs event lists or light curves"):
+        fspec._check_deadtime_data(None, "pds", "fad")
+    weighted = Lightcurve([1, 2], [1.5, 2.5], err=[0.1, 0.1], err_dist="gauss", dt=1)
+    with pytest.raises(ValueError, match="needs the number of photons"):
+        fspec._check_deadtime_data(weighted, "lc", "fad")
+
+
+def test_fad_from_other_data():
+    """The FAD powers are not used if they come from a different number of segments."""
+    fad_table = Table({"pds1_unnorm": [1.0, 2.0]}, meta={"M": 40})
+    spectrum = Powerspectrum()
+    spectrum.m, spectrum.freq = 20, np.array([1.0, 2.0])
+    with pytest.raises(ValueError, match="do not use the same data"):
+        fspec._apply_fad(spectrum, fad_table, "pds1", {})
+
+
 def test_fad_needs_pairs(run):
     """FAD stops if there is one file, or if the files are from the same detector."""
     name = f"simA_ev{io.HEN_FILE_EXTENSION}"
     for files in [[name], [name, name]]:
         with pytest.raises(ValueError, match="FAD needs pairs of files"):
             run("--deadtime-correct", "fad", files=files)
+
+
+def test_fad_light_curves(run):
+    """FAD gives the same spectra from light curves and from events, for all the energies."""
+    events = [f"sim{detector}_ev{io.HEN_FILE_EXTENSION}" for detector in "AB"]
+    options = ["--deadtime-correct", "fad"]
+    from_events = run(*options)
+    for name in from_events:
+        os.remove(name + io.HEN_FILE_EXTENSION)
+
+    lcurve.main([*events, "-b", "-8"])
+    light_curves = [name.replace("_ev", "_lc") for name in events]
+    with pytest.warns(UserWarning, match="only makes sense for event lists"):
+        from_light_curves = run(*options, "--emin", "3", files=light_curves)
+    # The names of the files differ, because they contain the energy band
+    assert len(from_light_curves) == len(from_events) == 4
+    for kind in ["A", "B", "_total", "_cpds"]:
+        spectra = []
+        for group in (from_events, from_light_curves):
+            (spectrum,) = (spec for name, spec in group.items() if kind in name)
+            spectra.append(spectrum)
+        assert np.allclose(spectra[0].power, spectra[1].power, rtol=1e-3, atol=1e-3)
+
+    lcurve.main([events[1], "-b", "-7"])
+    with pytest.raises(ValueError, match="sampled differently"):
+        fspec.calc_fad_spectra(*light_curves, SEGMENT)
+    with pytest.raises(ValueError, match="similar data files"):
+        fspec.calc_fad_spectra(events[0], light_curves[1], SEGMENT)
+
+    lcurve.main([*events, "-b", "-8", "-e", "3", "12"])
+    selected = [f"sim{detector}_E3-12_lc{io.HEN_FILE_EXTENSION}" for detector in "AB"]
+    with pytest.warns(UserWarning, match="variability is still weaker"):
+        run(*options, "-k", "CPDS", files=selected)
+
+
+@pytest.mark.parametrize("method", [["fad"], ["model", "--deadtime", f"{DEADTIME}"]])
+def test_cpds_energy_selection(run, method):
+    """In an energy band, the noise of the cross spectrum and of its power spectra is right."""
+    with pytest.warns(UserWarning, match="variability is still weaker"):
+        corrected = run("-k", "CPDS", "--emin", "3", "--emax", "12", "--deadtime-correct", *method)
+    (cpds,) = corrected.values()
+    for spec, expected in [(cpds, 0), (cpds.pds1, 2), (cpds.pds2, 2)]:
+        noise, error = _noise(spec)
+        # With FAD, the noise is ~1% too high with segments of 16 s
+        assert abs(noise - expected) < 0.02 + 3 * error
+
+
+def test_fad_noclobber(run):
+    """With --noclobber, only the files that are missing are written."""
+    options = ["--deadtime-correct", "fad", "--noclobber"]
+    names = list(run(*options))
+    with pytest.warns(UserWarning, match="noclobber option used"):
+        assert run(*options) == {}
+    (total,) = (name for name in names if "total" in name)
+    os.remove(total + io.HEN_FILE_EXTENSION)
+    with pytest.warns(UserWarning, match="noclobber option used"):
+        assert list(run(*options)) == [total]
+
+
+def test_fad_different_reference_times(run):
+    """The result does not change if the times of one file start from another date."""
+    options = ["-k", "CPDS", "--deadtime-correct", "fad"]
+    (expected,) = run(*options).values()
+    name = f"simB_ev{io.HEN_FILE_EXTENSION}"
+    events = io.load_events(name).change_mjdref(55001)
+    os.remove(name)  # Only a link to the original file
+    io.save_events(events, name)
+    os.remove(f"sim_0d00390625_16_leahy_fad_cpds{io.HEN_FILE_EXTENSION}")
+    (cpds,) = run(*options).values()
+    assert cpds.m == expected.m
+    assert np.allclose(cpds.power, expected.power, atol=0.05)
 
 
 def test_fad_history_of_many_pairs(tmp_path, monkeypatch):
