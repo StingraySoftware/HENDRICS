@@ -1,5 +1,6 @@
 import os
 import shutil
+import warnings
 
 import numpy as np
 
@@ -90,6 +91,33 @@ def test_model_with_fixed_parameters(tmp_path, monkeypatch):
     assert np.isclose(model.fwhm_0.value, 1, rtol=0.1)
     assert np.isclose(model.amplitude_1.value, 2, rtol=0.05)
     assert np.isclose(model.amplitude_0.value, 10, rtol=0.1)
+
+
+@pytest.mark.parametrize("options", [[], ["--lombscargle"]])
+def test_rebin_joins_this_number_of_bins(options, tmp_path):
+    """``HENfspec -r 4`` averages the powers in groups of 4 bins, in all spectra."""
+    rng = np.random.default_rng(1234)
+    files = []
+    for instr in ["fpma", "fpmb"]:
+        times = np.sort(rng.uniform(0, 64, 5000))
+        files.append(str(tmp_path / (instr + "_ev" + HEN_FILE_EXTENSION)))
+        io.save_events(EventList(times, gti=[[0, 64]], mjdref=55000, instr=instr), files[-1])
+
+    results = []
+    for rebinning in [[], ["-r", "4"]]:
+        fspec.main([*files, "-b", "0.05", "-f", "16", *options, *rebinning])
+        results.append(
+            [io.load_pds(str(f)) for f in sorted(tmp_path.glob("*pds" + HEN_FILE_EXTENSION))]
+        )
+
+    assert len(results[0]) == len(results[1]) == 3
+    for original, rebinned in zip(*results):
+        n = original.freq.size // 4
+        assert rebinned.freq.size == n
+        assert np.isclose(rebinned.df, 4 * original.df)
+        for attr in ["freq", "power"]:
+            groups = getattr(original, attr)[: 4 * n].reshape(n, 4)
+            assert np.allclose(getattr(rebinned, attr), groups.mean(axis=1))
 
 
 def test_pds_fails_noclobber_exists():
@@ -666,7 +694,8 @@ model = models.Const1D()
 
         command = f"{pdsfile1} -m {modelfile} --frequency-interval 0 10"
 
-        with pytest.warns(ComplexWarning):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ComplexWarning)
             modeling.main_model(command.split())
 
         out0 = os.path.join(
@@ -838,3 +867,33 @@ model = models.Const1D()
 
         cleanup_test_dir(self.datadir)
         cleanup_test_dir(".")
+
+
+def test_fspec_exit_code_is_1_when_one_input_fails(tmp_path, monkeypatch):
+    """A bad input does not stop the good ones, but the command ends with exit code 1.
+
+    The good file must still be written; the bad one (not an event file) is reported
+    as a failed input and ``main`` returns 1 instead of ``None``.
+    """
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    events = EventList(np.sort(rng.uniform(0, 1000, 5000)), gti=[[0, 1000]], mjdref=55000)
+    good = str(tmp_path / ("good" + HEN_FILE_EXTENSION))
+    io.save_events(events, good)
+    bad = str(tmp_path / "bad.evt")
+    with open(bad, "w") as fobj:
+        fobj.write("this is not an event file\n")
+
+    assert fspec.main([good, bad, "-k", "PDS", "-b", "0.01", "-f", "100"]) == 1
+    assert any(name.startswith("good_") for name in os.listdir(tmp_path))
+
+
+def test_fspec_exit_code_is_none_when_all_inputs_work(tmp_path, monkeypatch):
+    """When every input is processed, ``main`` returns ``None``, which the shell reads as 0."""
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    events = EventList(np.sort(rng.uniform(0, 1000, 5000)), gti=[[0, 1000]], mjdref=55000)
+    good = str(tmp_path / ("good" + HEN_FILE_EXTENSION))
+    io.save_events(events, good)
+
+    assert fspec.main([good, "-k", "PDS", "-b", "0.01", "-f", "100"]) is None

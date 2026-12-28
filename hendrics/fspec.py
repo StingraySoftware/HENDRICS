@@ -225,7 +225,7 @@ def calc_pds(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization: str
         'Leahy', 'frac', 'rms', or any normalization accepted by ``stingray``.
         Default 'Leahy'
@@ -305,7 +305,7 @@ def calc_pds(
         )
 
     if pdsrebin is not None and pdsrebin != 1:
-        pds = pds.rebin(pdsrebin)
+        pds = pds.rebin(f=pdsrebin)
     pds.instr = instr
     pds.fftlen = fftlen
     pds.back_phots = back_ctrate * fftlen
@@ -362,7 +362,7 @@ def calc_cpds(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization : str
         'Leahy', 'frac', 'rms', or any normalization accepted by ``stingray``.
         Default 'Leahy'
@@ -457,7 +457,7 @@ def calc_cpds(
         )
 
     if pdsrebin is not None and pdsrebin != 1:
-        cpds = cpds.rebin(pdsrebin)
+        cpds = cpds.rebin(f=pdsrebin)
 
     cpds.instrs = instr1 + "," + instr2
     cpds.fftlen = fftlen
@@ -508,6 +508,12 @@ def calc_fspec(
     fftlen : float
         length of chunks to perform the FFT on.
 
+    Returns
+    -------
+    failed : list of str
+        The inputs that could not be processed (an empty list if all went well).
+        Their output files were not written.
+
     Other Parameters
     ----------------
     save_dyn : bool
@@ -516,7 +522,7 @@ def calc_fspec(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization : str
         'Leahy' [3] or 'rms' [4] [5]. Default 'Leahy'.
     back_ctrate : float
@@ -545,6 +551,9 @@ def calc_fspec(
     """
     log.info(f"Using {normalization} normalization")
 
+    # Inputs that could not be processed: their output file is not written
+    failed = []
+
     if do_calc_pds:
         for f in files:
             try:
@@ -568,9 +577,10 @@ def calc_fspec(
                 )
             except Exception as e:
                 log.error(f"Error in {f}: {e}")
+                failed.append(f)
 
     if not do_calc_cpds or len(files) < 2:
-        return
+        return failed
 
     if ignore_instr:
         files1 = files[0::2]
@@ -638,6 +648,9 @@ def calc_fspec(
             calc_cpds(f1, f2, outname=outname, **kwargs)
         except Exception as e:
             log.error(f"Error in {f1}/{f2}: {e}")
+            failed.append(f"{f1}/{f2}")
+
+    return failed
 
 
 def main(args=None):
@@ -672,7 +685,10 @@ def main(args=None):
         "--rebin",
         type=int,
         default=1,
-        help="(C)PDS rebinning to apply. Default: none",
+        help=(
+            "Number of frequency bins to join together. For other types of rebinning, use "
+            "HENrebin. Default: 1, no rebinning"
+        ),
     )
     parser.add_argument(
         "-f",
@@ -825,7 +841,7 @@ def main(args=None):
         else:
             parser.error(f"Unknown spectrum kind: {k}. Accepted values: PDS, CPDS")
 
-    calc_fspec(
+    failed = calc_fspec(
         args.files,
         fftlen,
         do_calc_pds=do_pds,
@@ -847,3 +863,7 @@ def main(args=None):
         fill_short_btis=args.fill_short_btis,
         lombscargle=args.lombscargle,
     )
+
+    if failed:
+        log.error(f"{len(failed)} input(s) could not be processed: {', '.join(failed)}")
+        return 1
