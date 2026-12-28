@@ -214,5 +214,6 @@ assert abs(np.log10(colors["pc2"].mean()) - expected) < 0.3
 
 ## What next?
 
+- {ref}`dynamical-spectra-tutorial`: how the whole power spectrum changes with time;
 - {ref}`quicklook-tutorial` and {ref}`power-spectra-tutorial`: the basics of frequency spectra;
 - {ref}`commands`: all the commands.
