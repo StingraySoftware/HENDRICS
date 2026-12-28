@@ -1011,7 +1011,8 @@ HENplot
                             ...
       --figname FIGNAME     Figure name
       -o, --outfile OUTFILE
-                            Output data file in QDP format
+                            Output data file in QDP format. If the file exists, it
+                            is replaced
       --xlog                Use logarithmic X axis
       --ylog                Use logarithmic Y axis
       --xlin                Use linear X axis
