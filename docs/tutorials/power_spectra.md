@@ -212,6 +212,63 @@ With `x_0.fixed = True`, the center of the broad noise remains at 0. Some things
   many frequencies. The cross spectra made with `HENfspec --lombscargle` do not have error bars, and
   `HENmodel` cannot fit them.
 
+(rms-tutorial)=
+## How much does the source vary?
+
+The **fractional r.m.s. amplitude** says how much the brightness changes, compared to its average.
+`HENrms` measures it between two frequencies: it is the square root of the area between the spectrum and
+the noise level. It accepts the files of `HENfspec` with any normalization, before or after `HENrebin`.
+Here we measure all the variability between 0.1 and 9 Hz, the region of the QPO from 2 to 4 Hz, and a region
+where we see nothing, from 12 to 14 Hz:
+
+```{code-cell} ipython3
+!HENrms 002A_nustar_fpma_0d00390625_128_leahy_pds.h5 002_cpds.h5 -f 0.1 9 2 4 12 14 --noise-interval 14 20 -o rms.ecsv
+```
+
+The table is also in the file `rms.ecsv`. The power spectrum and the cross spectrum give similar
+values.
+
+**The noise level** is important. In a power spectrum, `HENrms` normally uses the theoretical one (2 in the Leahy
+normalization), but this is wrong if there is dead time. With `--noise-interval`, it measures the average
+power between two frequencies where the source does not vary. With dead time, the noise also changes with
+frequency, so this interval should be as close as possible to the signal. The cross spectrum of two
+detectors does not have this problem, because its noise level is 0: when you have it, use it. It
+only measures the variability that arrives at the same time in both files.
+
+**Detections and upper limits.** The `significance` is the power above the noise, divided by the standard
+deviation of the noise. If it is 3 or more (you can change it with `--threshold`), it is a detection. If
+not, there are two upper limits, at a confidence level of 95% (`--confidence`):
+
+- `rms_upper_limit` is for variability spread over the interval, such as a QPO;
+- `sine_upper_limit` is only for a pulsation with a constant frequency. It is the limit on the number
+  `a`, if the brightness is `mean * (1 + a * sin(x))`. It is not calculated for cross spectra.
+
+If the power is much *lower* than the noise level, the noise level is wrong: there is a warning, and no
+upper limit.
+
+Some more details:
+
+- if a bin of the spectrum is only partly inside the interval, only that part of its power is used;
+- dead time makes the variability weaker, and `HENrms` does not correct for it;
+- the average brightness includes the background. If only a part of the photons comes from the source,
+  divide the r.m.s. by that part (e.g. by 0.8 if 20% of the photons are background);
+- files made with `HENfspec --lombscargle`, and cross spectra made with `HENsumfspec`, are not accepted.
+
+```{code-cell} ipython3
+:tags: [remove-cell]
+
+# Compare the results with the true values (this cell is not shown in the documentation)
+from astropy.table import Table
+
+rms = Table.read("rms.ecsv")
+assert list(rms["detected"]) == [True, True, False] * 2
+# The amplitude of the simulated signal in these intervals, after the delays that depend on energy,
+# the constant part and the dead time, that makes it 12% weaker
+for row, true_rms in zip(rms, [0.197, 0.098, 0] * 2):
+    if row["detected"]:
+        assert abs(row["rms"] - true_rms) < 4 * row["rms_err"]
+```
+
 ## Time lags between energies
 
 Do the changes of the source reach us at the same time at all energies? To know it, we calculate the

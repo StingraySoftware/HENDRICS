@@ -12,7 +12,7 @@ except ImportError:
 
 import pytest
 import stingray
-from stingray import EventList
+from stingray import AveragedCrossspectrum, EventList
 
 from astropy import log
 from astropy.modeling import models
@@ -867,6 +867,43 @@ model = models.Const1D()
 
         cleanup_test_dir(self.datadir)
         cleanup_test_dir(".")
+
+
+@pytest.mark.parametrize("options", [[], ["--no-auxil"]])
+def test_errors_of_the_lags(tmp_path, monkeypatch, options):
+    """The errors of the lags from files are the same as those that Stingray gives in memory.
+
+    Files made by older versions of HENDRICS contain the error on the time lag, instead of the one on the
+    phase lag. They must also give the right errors.
+    """
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    events = []
+    for name in ["a", "b"]:
+        ev = EventList(np.sort(rng.uniform(0, 256, 20000)), gti=[[0, 256]], mjdref=55000)
+        ev.instr = name
+        io.save_events(ev, name + "_ev" + HEN_FILE_EXTENSION)
+        events.append(ev)
+    fspec.calc_cpds(
+        "a_ev" + HEN_FILE_EXTENSION,
+        "b_ev" + HEN_FILE_EXTENSION,
+        fftlen=4,
+        bintime=0.125,
+        outname="new_cpds" + HEN_FILE_EXTENSION,
+        no_auxil="--no-auxil" in options,
+    )
+    expected = AveragedCrossspectrum(*events, dt=0.125, segment_size=4, norm="leahy", silent=True)
+    lag, lag_err = expected.time_lag()
+
+    old = io.load_pds("new_cpds" + HEN_FILE_EXTENSION)
+    old.lag, old.lag_err = lag, lag_err
+    io.save_pds(old, "old_cpds" + HEN_FILE_EXTENSION, no_auxil="--no-auxil" in options)
+
+    for name in ["new", "old"]:
+        timelags.main([f"{name}_cpds{HEN_FILE_EXTENSION}"])
+        saved = np.genfromtxt(f"{name}_lags.qdp", skip_header=1)
+        assert np.allclose(saved[:, 1], lag)
+        assert np.allclose(saved[:, 2], lag_err)
 
 
 def test_fspec_exit_code_is_1_when_one_input_fails(tmp_path, monkeypatch):

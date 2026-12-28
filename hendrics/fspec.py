@@ -16,6 +16,7 @@ from stingray.utils import show_progress
 from astropy import log
 from astropy.logger import AstropyUserWarning
 
+from . import history
 from .base import (
     HENDRICS_STAR_VALUE,
     common_name,
@@ -391,6 +392,7 @@ def _provide_cross_periodograms(events1, events2, fftlen, dt, norm):
         yield pds
 
 
+@history.one_product()
 def calc_pds(
     lcfile,
     fftlen,
@@ -548,6 +550,7 @@ def calc_pds(
     return outname
 
 
+@history.one_product()
 def calc_cpds(
     lcfile1,
     lcfile2,
@@ -716,7 +719,10 @@ def calc_cpds(
     cpds.fftlen = fftlen
     cpds.back_phots = back_ctrate * fftlen
     cpds.mjdref = mjdref
-    cpds.lag, cpds.lag_err = cpds.time_lag()
+    if not lombscargle:
+        # Be sure that the errors on the phase lags (``lag_err``) are calculated, and saved in
+        # the file: without the power spectra (``no_auxil``) it is not possible to do it later
+        cpds.phase_lag()
 
     log.info(f"Saving CPDS to {outname}")
     save_pds(
@@ -1187,6 +1193,7 @@ def calc_fspec(
     return failed
 
 
+@history.command("HENfspec")
 def main(args=None):
     """Main function called by the `HENfspec` command line script."""
     import argparse

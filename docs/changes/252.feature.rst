@@ -1,0 +1,1 @@
+New command ``HENrms``, that measures the fractional r.m.s. amplitude in one or more frequency intervals of a power spectrum or a cross spectrum. If there is no detection, it calculates upper limits.

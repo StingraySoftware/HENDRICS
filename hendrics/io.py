@@ -39,7 +39,9 @@ from astropy.modeling.core import Model
 from astropy.table import Table
 from hendrics.base import get_file_format, splitext_improved
 
+from . import history
 from .base import find_peaks_in_image, hen_root
+from .history import HISTORY_KEY
 
 # netCDF4 is optional: it is only needed to read (or write) old .nc products
 try:
@@ -533,7 +535,8 @@ def load_events(fname):
         return _fill_missing_names(_sort_by_time(EventList.from_astropy_table(out)))
     else:
         # Try one of the known files from Astropy
-        return _fill_missing_names(_sort_by_time(EventList.read(fname, fmt=fmt)))
+        events = history.note_input(EventList.read(fname, fmt=fmt))
+        return _fill_missing_names(_sort_by_time(events))
 
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Unrecognized keywords:.*")
@@ -562,7 +565,8 @@ def load_timeseries(fname):
         return _fill_missing_names(_sort_by_time(StingrayTimeseries.from_astropy_table(out)))
     else:
         # Try one of the known files from Astropy
-        return _fill_missing_names(_sort_by_time(StingrayTimeseries.read(fname, fmt=fmt)))
+        timeseries = history.note_input(StingrayTimeseries.read(fname, fmt=fmt))
+        return _fill_missing_names(_sort_by_time(timeseries))
     # Fix issue when reading a single-element time array from the nc file
     for attr in ["time", "_time"]:
         if attr in out and out[attr] is not None and len(np.shape(out[attr])) == 0:
@@ -616,7 +620,8 @@ def load_lcurve(fname):
         return _fill_missing_names(Lightcurve.from_astropy_table(data, skip_checks=True))
     else:
         # Try one of the known files from Lightcurve
-        return _fill_missing_names(Lightcurve.read(fname, fmt=fmt, skip_checks=True))
+        lcurve = history.note_input(Lightcurve.read(fname, fmt=fmt, skip_checks=True))
+        return _fill_missing_names(lcurve)
 
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Unrecognized keywords:.*")
@@ -648,6 +653,7 @@ def save_folding(efperiodogram, fname):
     """Save PDS in a file."""
     outdata = copy.copy(efperiodogram.__dict__)
     outdata["__sr__class__type__"] = "EFPeriodogram"
+    outdata[HISTORY_KEY] = history.updated_history(efperiodogram)
     if "best_fits" in outdata and efperiodogram.best_fits is not None:
         for i, b in enumerate(efperiodogram.best_fits):
             save_model(b, fname.replace(HEN_FILE_EXTENSION, f"__mod{i}__.p"))
@@ -774,6 +780,8 @@ def save_pds(cpds, fname, save_all=False, save_dyn=False, no_auxil=False, save_l
             save_model(b, os.path.join(outdir, basename + f"__mod{i}__.p"))
         del cpds.best_fits
 
+    setattr(cpds, HISTORY_KEY, history.updated_history(cpds))
+
     if fmt == "hdf5":
         # Record the class, which the columns alone do not tell
         table = cpds.to_astropy_table()
@@ -815,13 +823,35 @@ def remove_pds(fname):
     os.unlink(fname)
 
 
+def _fix_old_lag_errors(cpds):
+    """Correct the errors on the lags in the files made by old versions of HENDRICS.
+
+    In ``lag_err``, Stingray wants the errors on the *phase* lags. ``HENfspec`` used to save the
+    errors on the *time* lags, together with the time lags in ``lag``. Now, it does not save
+    ``lag``: so, we know that a file is old if it contains it.
+    """
+    if not hasattr(cpds, "lag"):
+        return
+    same_size = np.size(cpds.lag) == np.size(cpds.freq)
+    del cpds.lag
+    if not hasattr(cpds, "lag_err"):
+        return
+    if np.size(cpds.lag_err) != np.size(cpds.freq):
+        # Not usable: Stingray will calculate it again
+        del cpds.lag_err
+    elif same_size:
+        cpds.lag_err = cpds.lag_err * 2 * np.pi * cpds.freq
+    # Otherwise, the spectrum was rebinned after the lags were saved, and Stingray already
+    # calculated the right errors again
+
+
 def load_pds(fname, nosub=False):
     """Load PDS from a file."""
     rootname, ext = splitext_improved(fname)
     fmt = get_file_format(fname)
 
     if fmt not in ["pickle", "nc"]:
-        dummy = Table.read(fname, format=fmt)
+        dummy = history.note_input(Table.read(fname, format=fmt))
         if not any(col.startswith("power") for col in dummy.colnames):
             raise ValueError("Unrecognized data type in file")
         if "__sr__spectrum__type__" in dummy.meta:
@@ -855,6 +885,8 @@ def load_pds(fname, nosub=False):
 
         for key in data.keys():
             setattr(cpds, key, data[key])
+
+    _fix_old_lag_errors(cpds)
 
     outdir = rootname
     modelfiles = glob.glob(os.path.join(outdir, rootname + "__mod*__.p"))
@@ -905,7 +937,7 @@ def _load_data_pickle(fname, kind="data"):
     warnings.warn(f"{fname}: {PICKLE_WARNING}", UserWarning)
     with open(fname, "rb") as fobj:
         result = pickle.load(fobj)
-    return result
+    return history.note_input(result)
 
 
 def _save_data_pickle(struct, fname, kind="data"):
@@ -1045,7 +1077,7 @@ def _load_data_nc(fname):
         combined = real_part + 1j * imag_part
         contents[name] = combined if combined.ndim > 0 else combined[()]
 
-    return contents
+    return history.note_input(contents)
 
 
 def _split_high_precision_number(varname, var, probesize):
@@ -1154,6 +1186,15 @@ def save_data(struct, fname, ftype="data"):
     fmt = get_file_format(fname)
     has_write_method = hasattr(struct, "write")
     struct_dict = struct
+    if fmt in ["pickle", "nc", "hdf5"] and isinstance(struct, (dict, StingrayObject)):
+        # Work on a copy: the history of the input object must not change
+        new_history = history.updated_history(struct)
+        struct = copy.copy(struct)
+        if isinstance(struct, dict):
+            struct[HISTORY_KEY] = new_history
+        else:
+            setattr(struct, HISTORY_KEY, new_history)
+        struct_dict = struct
     if isinstance(struct, StingrayObject):
         struct_dict = struct.dict()
 
@@ -1198,6 +1239,7 @@ def load_data(fname):
             " original files into HENDRICS format (e.g. with "
             "HENreadevents or HENlcurve)?"
         ) from e
+    history.note_input(table)
 
     if "__sr__class__type__" in table.meta:
         # A dictionary saved by ``_save_data_hdf5``
@@ -1342,6 +1384,7 @@ def print_fits_info(fits_file, hdu=1):
     return info
 
 
+@history.command("HENreadfile")
 def main(args=None):
     """Main function called by the `HENreadfile` command line script."""
     import argparse
@@ -1369,7 +1412,14 @@ def main(args=None):
             print("-" * len(fname))
             continue
         ftype, contents = get_file_type(fname, raw_data=False)
+        history_text = history.format_history(contents)
+        # Do not print it twice
+        if isinstance(contents, dict):
+            contents.pop(HISTORY_KEY, None)
+        elif hasattr(contents, HISTORY_KEY):
+            delattr(contents, HISTORY_KEY)
         print(contents)
+        print(history_text)
 
         print("-" * len(fname))
 
@@ -1417,6 +1467,7 @@ def save_model(model, fname="model.p", constraints=None):
         Additional model constraints. Ignored for astropy models.
     """
     modeldata = {"model": model, "constraints": None}
+    modeldata[HISTORY_KEY] = history.updated_history(modeldata)
     if isinstance(model, (Model, SincSquareModel)):
         modeldata["kind"] = "Astropy"
     elif callable(model):
@@ -1446,7 +1497,7 @@ def load_model(modelstring):
         log.debug("Loading model from pickle file")
         warnings.warn(f"{modelstring}: {PICKLE_WARNING}", UserWarning)
         with open(modelstring, "rb") as fobj:
-            modeldata = pickle.load(fobj)
+            modeldata = history.note_input(pickle.load(fobj))
         return modeldata["model"], modeldata["kind"], modeldata["constraints"]
     # modelstring is a python file
     elif modelstring.endswith(".py"):
@@ -1513,6 +1564,7 @@ def find_file_in_allowed_paths(fname, other_paths=None):
     return False
 
 
+@history.command("HENfiltevents")
 def main_filter_events(args=None):
     import argparse
 
@@ -1551,7 +1603,7 @@ def main_filter_events(args=None):
     if args.debug:
         args.loglevel = "DEBUG"
 
-    for fname in args.files:
+    for fname in history.one_at_a_time(args.files):
         events = load_events(fname)
         events, _ = filter_energy(events, args.emin, args.emax)
 
