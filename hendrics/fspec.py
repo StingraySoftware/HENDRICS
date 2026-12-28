@@ -912,7 +912,8 @@ def calc_fad_spectra(
         spectrum.back_phots = back_ctrate * fftlen
         spectrum.mjdref = data1.mjdref
         if "cs" in outnames and name == outnames["cs"]:
-            spectrum.lag, spectrum.lag_err = spectrum.time_lag()
+            # Be sure that the errors on the phase lags are calculated, and saved in the file
+            spectrum.phase_lag()
         log.info(f"Saving {name}")
         save_pds(spectrum, name, **kwargs)
 

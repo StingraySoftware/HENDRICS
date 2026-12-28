@@ -93,8 +93,9 @@ def test_fad(run):
     assert abs(noise) < 0.02 + 3 * error
     old = uncorrected["sim_0d00390625_16_leahy_cpds"]
     index = np.argmin(np.abs(cpds.freq - FREQUENCY))
-    assert np.isclose(cpds.lag[index], old.lag[index], atol=3 * old.lag_err[index])
-    assert abs(cpds.lag[index]) > 0.015
+    (lag, _), (old_lag, old_err) = (spec.time_lag() for spec in (cpds, old))
+    assert np.isclose(lag[index], old_lag[index], atol=3 * old_err[index])
+    assert abs(lag[index]) > 0.015
     assert np.all(cpds.power_err.real > 0)
 
 
