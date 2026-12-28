@@ -266,6 +266,20 @@ def test_defaults_adapt_to_the_data(tmp_path):
     assert settings["frequency_bands"] == [[0.01, 1], [1, 0.5 / 0.07]]
 
 
+def test_detectors_at_different_times(tmp_path):
+    """If the two detectors never observe together, there are only their power spectra."""
+    observations = [
+        describe_observation(simulate(tmp_path / f"{det}_ev.h5", det)) for det in ("FPMA", "FPMB")
+    ]
+    observations[1]["mjdref"] += 1
+    settings, notes = choose_settings(observations)
+    assert settings["segment_length"] == DEFAULTS["segment_length"]
+    assert settings["deadtime_correction"] == "model"
+    assert any("at the same time" in note for note in notes)
+    with pytest.raises(ValueError, match="at the same time"):
+        choose_settings(observations, {"deadtime_correction": "fad"})
+
+
 def test_no_energies(tmp_path):
     """Without energies there is no hardness ratio. The page says it, and nothing fails."""
     fname = simulate(tmp_path / "a_ev.h5", energy=False)

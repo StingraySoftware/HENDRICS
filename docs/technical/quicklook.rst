@@ -15,7 +15,8 @@ What it does
 1. ``HENreadevents`` reads the event files (files made by ``HENreadevents`` are used as they are). There is one
    output file for each input file, also if the instrument is made of many detectors;
 2. ``HENlcurve`` makes the light curves, and ``HENcolors`` the hardness ratios;
-3. ``HENfspec`` calculates the power spectra. With two files from two different detectors, it
+3. ``HENfspec`` calculates the power spectra. With two files from two different
+   detectors that observed at the same time, it
    also calculates the cross spectrum. It uses the events, not the light curves, because the
    corrections for dead time need the photons of all energies (see :ref:`dead-time`);
 4. ``HENrms`` measures the r.m.s. amplitude, from the spectra before the rebinning;

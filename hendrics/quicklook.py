@@ -47,6 +47,8 @@ COMMANDS = {
     "HENdynspec": "dynspec:main",
     "HENplot": "plot:main",
 }
+# What we need for the cross spectrum and for FAD
+PAIR = "two files, from two different detectors that observed at the same time"
 # What is in the page: images, except for "spectra" and "rms" that are used for the tables
 RESULTS = ("lightcurves", "colors", "spectra", "rms", "plots", "dynspec")
 # The names of the event files made by HENreadevents and HENcalibrate
@@ -267,19 +269,27 @@ def _is_hendrics_file(fname):
     return str(fname).endswith(HEN_FILE_EXTENSION)
 
 
+def _common_intervals(observations):
+    """Get the good time intervals when both detectors were observing."""
+    mjdref = observations[0]["mjdref"]
+    gtis = [obs["gti"] + (obs["mjdref"] - mjdref) * 86400 for obs in observations]
+    return np.asarray(cross_gtis(gtis))
+
+
 def _is_pair(observations):
-    """Tell if there are two event files, from two different detectors."""
-    return len(observations) == 2 and observations[0]["detector"] != observations[1]["detector"]
+    """Tell if there are two event files, from two detectors that observed at the same time."""
+    return (
+        len(observations) == 2
+        and observations[0]["detector"] != observations[1]["detector"]
+        and len(_common_intervals(observations)) > 0
+    )
 
 
 def _good_intervals(observations):
     """Get the good time intervals of the spectra: one list, or one for each detector."""
-    if not _is_pair(observations):
-        return [obs["gti"] for obs in observations]
-    mjdref = observations[0]["mjdref"]
-    # For the cross spectrum, the two detectors must be observing at the same time
-    gtis = [obs["gti"] + (obs["mjdref"] - mjdref) * 86400 for obs in observations]
-    return [np.asarray(cross_gtis(gtis))]
+    if _is_pair(observations):
+        return [_common_intervals(observations)]
+    return [obs["gti"] for obs in observations]
 
 
 def _count_segments(gtis, length):
@@ -361,7 +371,7 @@ def choose_settings(observations, user_settings=None):
         n_segments = _count_segments(gtis, length)
         reason = None
         if not _is_pair(observations):
-            reason = "fad needs two files, from two different detectors"
+            reason = f"fad needs {PAIR}"
         elif length < FAD_MIN_SEGMENT_LENGTH:
             reason = f"fad needs segments of at least {FAD_MIN_SEGMENT_LENGTH} s"
         elif n_segments < FAD_MIN_SEGMENTS:
@@ -939,9 +949,7 @@ def quicklook(files, outdir, user_settings=None, loglevel="WARNING"):
                 if settings["hardness_bands"] is None:
                     notes.append("The hardness ratio was not calculated: hardness_bands is null")
                 if len(observations) > 1 and not _is_pair(observations):
-                    notes.append(
-                        "No cross spectrum: it needs two files, from two different detectors"
-                    )
+                    notes.append(f"No cross spectrum: it needs {PAIR}")
                 results = _analyze(steps, event_files, observations, settings, root)
             folders = {workdir, outdir, *(f.parent for f in files), Path.cwd(), Path.home()}
             folders |= {Path(folder).resolve() for folder in folders}
