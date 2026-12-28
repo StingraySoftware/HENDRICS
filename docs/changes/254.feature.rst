@@ -1,0 +1,1 @@
+``HENmodel`` prints a table with the best-fit parameters, their errors and the quality of the fit, and saves it in a text file ending with ``_bestfit.ecsv``. For each Lorentzian, it also calculates the quality factor and, with the fractional r.m.s. normalization, the r.m.s. amplitude.

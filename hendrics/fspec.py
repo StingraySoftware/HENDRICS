@@ -429,7 +429,7 @@ def calc_pds(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization: str
         'Leahy', 'frac', 'rms', or any normalization accepted by ``stingray``.
         Default 'Leahy'
@@ -530,7 +530,7 @@ def calc_pds(
         _deadtime_model_correct_pds(pds, deadtime, rate, total_rate)
 
     if pdsrebin is not None and pdsrebin != 1:
-        pds = pds.rebin(pdsrebin)
+        pds = pds.rebin(f=pdsrebin)
     pds.instr = instr
     pds.fftlen = fftlen
     pds.back_phots = back_ctrate * fftlen
@@ -589,7 +589,7 @@ def calc_cpds(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization : str
         'Leahy', 'frac', 'rms', or any normalization accepted by ``stingray``.
         Default 'Leahy'
@@ -710,7 +710,7 @@ def calc_cpds(
         _deadtime_model_correct_cpds(cpds, deadtime, rates, total_rates)
 
     if pdsrebin is not None and pdsrebin != 1:
-        cpds = cpds.rebin(pdsrebin)
+        cpds = cpds.rebin(f=pdsrebin)
 
     cpds.instrs = instr1 + "," + instr2
     cpds.fftlen = fftlen
@@ -1002,7 +1002,7 @@ def calc_fspec(
         The bin time. If different from that of the light curve, a rebinning is
         performed
     pdsrebin : int
-        Rebin the PDS of this factor.
+        Join this number of frequency bins together.
     normalization : str
         'Leahy' [3] or 'rms' [4] [5]. Default 'Leahy'.
     back_ctrate : float
@@ -1219,7 +1219,10 @@ def main(args=None):
         "--rebin",
         type=int,
         default=1,
-        help="(C)PDS rebinning to apply. Default: none",
+        help=(
+            "Number of frequency bins to join together. For other types of rebinning, use "
+            "HENrebin. Default: 1, no rebinning"
+        ),
     )
     parser.add_argument(
         "-f",
