@@ -1,0 +1,1 @@
+The tests do not depend anymore on the level of the log messages set by the tests that run before them.
