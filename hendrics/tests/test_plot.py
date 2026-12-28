@@ -3,13 +3,25 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
-from stingray import Lightcurve, StingrayTimeseries
+from stingray import (
+    AveragedCrossspectrum,
+    AveragedPowerspectrum,
+    Lightcurve,
+    StingrayTimeseries,
+)
 from stingray.events import EventList
 
 from astropy.modeling.models import Const1D
 from astropy.table import Table
 from hendrics import plot
-from hendrics.io import save_as_qdp, save_events, save_lcurve, save_model, save_timeseries
+from hendrics.io import (
+    save_as_qdp,
+    save_events,
+    save_lcurve,
+    save_model,
+    save_pds,
+    save_timeseries,
+)
 from hendrics.varenergy import VarEnergySpectrum, varenergy_to_astropy_table
 
 FREQ = np.array([0.01, 0.1, 1.0, 10.0])
@@ -214,3 +226,93 @@ def test_files_that_cannot_be_plotted(tmp_path, caplog):
         assert name in message and reason in message and "\n" not in message
     assert [f.name for f in tmp_path.glob("*.png")] == ["a_rms.png"]
     plt.close("all")
+
+
+@pytest.fixture(scope="module")
+def noise_events():
+    """Simulate photons at random times, 100 per second."""
+    rng = np.random.default_rng(265)
+    return EventList(np.sort(rng.uniform(0, 512, 51200)), gti=[[0, 512]])
+
+
+def plot_spectrum(spectrum, fname, **options):
+    """Plot a spectrum. Return the powers and the dashed line (None if missing) in the plot."""
+    save_pds(spectrum, str(fname))
+    plt.close("all")
+    plot.plot_pds(str(fname), **options)
+    powers, *line = plt.gca().get_lines()
+    level = None
+    if line:
+        # A horizontal line only has two points
+        level = np.broadcast_to(line[0].get_ydata()[-1:], powers.get_ydata().shape)
+        if len(line[0].get_ydata()) > 2:
+            assert np.array_equal(line[0].get_xdata(), powers.get_xdata())
+            level = line[0].get_ydata()
+    return powers.get_ydata(), level
+
+
+@pytest.mark.parametrize("rebin", [None, 3, 0.05])
+@pytest.mark.parametrize("white_sub", [False, True])
+def test_detection_line_does_not_depend_on_units(noise_events, tmp_path, rebin, white_sub):
+    """The same data have the same position with respect to the dashed line, with all the units."""
+    ratios = []
+    for norm in ["leahy", "frac", "abs", "none"]:
+        spectrum = AveragedPowerspectrum(noise_events, segment_size=16, dt=1 / 8, norm=norm)
+        if rebin is not None:
+            spectrum = spectrum.rebin(f=rebin) if rebin == 3 else spectrum.rebin_log(rebin)
+        # An excess in some of the bins
+        for attr in ["power", "unnorm_power"]:
+            getattr(spectrum, attr)[4:7] *= 3
+        # With linear axes, the noise is only subtracted if we ask for it
+        power, level = plot_spectrum(
+            spectrum, tmp_path / "a_pds.h5", white_sub=white_sub, xlog=False, ylog=False
+        )
+        assert np.count_nonzero(power > level) == 3
+        ratios.append(power / level)
+    assert np.allclose(ratios, ratios[0], rtol=1e-3)
+
+
+def test_labels_of_spectra(noise_events, tmp_path):
+    """The axes of power spectra and cospectra have the right units, also for old files."""
+    spectrum = AveragedPowerspectrum(noise_events, segment_size=16, dt=1 / 8, norm="frac")
+    level = plot_spectrum(spectrum, tmp_path / "a_pds.h5")[1]
+    assert plt.gca().get_xlabel() == "Frequency (Hz)"
+    assert plt.gca().get_ylabel() == "Power ((rms/mean)$^2$ Hz$^{-1}$)"
+    # The old name of the same normalization
+    spectrum.norm = "rms"
+    assert np.allclose(plot_spectrum(spectrum, tmp_path / "a_pds.h5")[1], level)
+    assert plt.gca().get_ylabel() == "Power ((rms/mean)$^2$ Hz$^{-1}$)"
+    plot_spectrum(spectrum, tmp_path / "a_pds.h5", xlog=True, ylog=True)
+    assert plt.gca().get_ylabel() == "(Power − noise) × frequency ((rms/mean)$^2$)"
+
+    cross = AveragedCrossspectrum(noise_events, noise_events, segment_size=16, dt=1 / 8, norm="abs")
+    save_pds(cross, str(tmp_path / "a_cpds.h5"))
+    for is_log, label in [
+        (False, "Cospectrum (rms$^2$ Hz$^{-1}$)"),
+        (True, "Cospectrum × frequency (rms$^2$)"),
+    ]:
+        plt.close("all")
+        plot.plot_cospectrum(str(tmp_path / "a_cpds.h5"), xlog=is_log, ylog=is_log)
+        assert plt.gca().get_xlabel() == "Frequency (Hz)"
+        assert plt.gca().get_ylabel() == label
+
+
+@pytest.mark.parametrize("white_sub", [False, True])
+def test_no_detection_line_if_unknown(noise_events, tmp_path, white_sub):
+    """Without the right count rate there is no line, but the plot and the data file are there."""
+    spectrum = AveragedPowerspectrum(noise_events, segment_size=16, dt=1 / 8, norm="frac")
+    outfile = tmp_path / "out.qdp"
+    options = dict(white_sub=white_sub, output_data_file=str(outfile))
+    # As in the files made by HENsumfspec: the other powers are those of the first file
+    spectrum.power = spectrum.power * np.linspace(0.8, 1.2, spectrum.power.size)
+    assert plot_spectrum(spectrum, tmp_path / "a_pds.h5", **options)[1] is None
+    assert outfile.exists()
+    spectrum.unnorm_power = None
+    assert plot_spectrum(spectrum, tmp_path / "a_pds.h5", **options)[1] is None
+
+
+def test_small_powers_are_visible(noise_events, tmp_path):
+    """The vertical axis follows the data, even if all the powers are much smaller than 1."""
+    spectrum = AveragedPowerspectrum(noise_events, segment_size=16, dt=1 / 8, norm="frac")
+    _, level = plot_spectrum(spectrum, tmp_path / "a_pds.h5")
+    assert level[0] < plt.gca().get_ylim()[1] < 2 * level[0]

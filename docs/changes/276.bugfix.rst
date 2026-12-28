@@ -1,0 +1,1 @@
+``HENplot`` draws the detection line of the power spectra in the right units with all the normalizations (it was only correct in Leahy units), and writes the units on the axes of power spectra and cospectra.

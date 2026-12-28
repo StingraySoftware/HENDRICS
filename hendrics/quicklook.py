@@ -702,12 +702,11 @@ def _describe_spectrum(fname, settings, observations):
             caption += "The vertical axis is the power "
         caption += f"({unit}). "
         if norm == "leahy":
-            caption += (
-                "The noise of the photons has a power of about 2. If there was only noise, in 98.5% "
-                "of the cases all the points would be below the dashed line. "
-            )
-        else:
-            caption += "Ignore the dashed line: it is only correct in Leahy units. "
+            caption += "The noise of the photons has a power of about 2. "
+        caption += (
+            "If there was only noise, in 98.5% of the cases all the points would be below the "
+            "dashed line. "
+        )
     caption += "A wide bump is random variability, a peak is a (quasi-)periodic signal."
     return f"{kind}: power against frequency", caption
 
