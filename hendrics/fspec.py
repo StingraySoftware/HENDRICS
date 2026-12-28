@@ -988,6 +988,12 @@ def calc_fspec(
     fftlen : float
         length of chunks to perform the FFT on.
 
+    Returns
+    -------
+    failed : list of str
+        The inputs that could not be processed (an empty list if all went well).
+        Their output files were not written.
+
     Other Parameters
     ----------------
     save_dyn : bool
@@ -1029,6 +1035,9 @@ def calc_fspec(
     """
     log.info(f"Using {normalization} normalization")
 
+    # Inputs that could not be processed: their output file is not written
+    failed = []
+
     use_fad = deadtime_correct == "fad"
     _check_deadtime_options(
         deadtime_correct,
@@ -1069,9 +1078,10 @@ def calc_fspec(
                 )
             except Exception as e:
                 log.error(f"Error in {f}: {e}")
+                failed.append(f)
 
     if (not do_calc_cpds and not use_fad) or len(files) < 2:
-        return
+        return failed
 
     if ignore_instr:
         files1 = files[0::2]
@@ -1172,6 +1182,9 @@ def calc_fspec(
                 calc_cpds(f1, f2, outname=outname, **kwargs)
         except Exception as e:
             log.error(f"Error in {f1}/{f2}: {e}")
+            failed.append(f"{f1}/{f2}")
+
+    return failed
 
 
 def main(args=None):
@@ -1388,7 +1401,7 @@ def main(args=None):
     except ValueError as e:
         parser.error(str(e))
 
-    calc_fspec(
+    failed = calc_fspec(
         args.files,
         fftlen,
         do_calc_pds=do_pds,
@@ -1412,3 +1425,7 @@ def main(args=None):
         deadtime_correct=args.deadtime_correct,
         deadtime=args.deadtime,
     )
+
+    if failed:
+        log.error(f"{len(failed)} input(s) could not be processed: {', '.join(failed)}")
+        return 1

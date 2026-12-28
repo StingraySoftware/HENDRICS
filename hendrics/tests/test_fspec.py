@@ -838,3 +838,33 @@ model = models.Const1D()
 
         cleanup_test_dir(self.datadir)
         cleanup_test_dir(".")
+
+
+def test_fspec_exit_code_is_1_when_one_input_fails(tmp_path, monkeypatch):
+    """A bad input does not stop the good ones, but the command ends with exit code 1.
+
+    The good file must still be written; the bad one (not an event file) is reported
+    as a failed input and ``main`` returns 1 instead of ``None``.
+    """
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    events = EventList(np.sort(rng.uniform(0, 1000, 5000)), gti=[[0, 1000]], mjdref=55000)
+    good = str(tmp_path / ("good" + HEN_FILE_EXTENSION))
+    io.save_events(events, good)
+    bad = str(tmp_path / "bad.evt")
+    with open(bad, "w") as fobj:
+        fobj.write("this is not an event file\n")
+
+    assert fspec.main([good, bad, "-k", "PDS", "-b", "0.01", "-f", "100"]) == 1
+    assert any(name.startswith("good_") for name in os.listdir(tmp_path))
+
+
+def test_fspec_exit_code_is_none_when_all_inputs_work(tmp_path, monkeypatch):
+    """When every input is processed, ``main`` returns ``None``, which the shell reads as 0."""
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(1234)
+    events = EventList(np.sort(rng.uniform(0, 1000, 5000)), gti=[[0, 1000]], mjdref=55000)
+    good = str(tmp_path / ("good" + HEN_FILE_EXTENSION))
+    io.save_events(events, good)
+
+    assert fspec.main([good, "-k", "PDS", "-b", "0.01", "-f", "100"]) is None

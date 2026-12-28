@@ -1,6 +1,7 @@
 """Check that the documentation agrees with the scripts."""
 
 import re
+from importlib import import_module
 
 import pytest
 from cli_help import DOCS, get_help, get_scripts
@@ -39,6 +40,13 @@ def test_commands_and_options_exist(page):
             known = re.findall(r"(?<![\w-])--?[A-Za-z][\w-]*", get_help(command))
             wrong += [f"{command} {option}" for option in options if option not in known]
     assert [name for name in wrong if name not in REMOVED] == []
+
+
+@pytest.mark.parametrize("command", SCRIPTS)
+def test_script_points_to_a_function(command):
+    """Every command in pyproject.toml points to a function that exists."""
+    module_name, function_name = SCRIPTS[command].split(":")
+    assert callable(getattr(import_module(module_name), function_name))
 
 
 def test_all_commands_are_in_the_table():

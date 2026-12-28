@@ -750,6 +750,14 @@ def _execute_lcurve(args):
     if args.join:
         join_lightcurves(outfiles)
 
+    # The text and FITS readers return an empty list when they fail (see _wrap_txt
+    # and _wrap_fits). A successful run always returns at least one file name.
+    if wrap_fun in (_wrap_txt, _wrap_fits):
+        n_failed = sum(1 for outs in outfiles if not outs)
+        if n_failed:
+            log.error(f"{n_failed} of {len(outfiles)} input(s) could not be processed")
+            return 1
+
 
 def main(args=None):
     """Main function called by the `HENlcurve` command line script."""
@@ -846,7 +854,7 @@ def main(args=None):
         args.loglevel = "DEBUG"
     log.setLevel(args.loglevel)
 
-    _execute_lcurve(args)
+    return _execute_lcurve(args)
 
 
 def scrunch_main(args=None):
