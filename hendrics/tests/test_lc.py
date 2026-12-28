@@ -27,7 +27,7 @@ from hendrics import (
     rebin,
 )
 from hendrics.io import HEN_FILE_EXTENSION, get_file_type
-from hendrics.lcurve import filter_lc_gtis, lcurve_from_events
+from hendrics.lcurve import filter_lc_gtis, lcurve_from_events, scrunch_lightcurve_objs
 from hendrics.read_events import treat_event_file
 from hendrics.tests import _dummy_par
 
@@ -77,6 +77,45 @@ def test_filter_lc_gtis_does_not_modify_input():
     assert np.allclose(lc.gti, [[0, 40], [60, 100]])
     assert np.sum(newlc.counts) == 5 * 40
     assert np.allclose(newlc.gti, [[10, 30], [70, 90]])
+
+
+@pytest.mark.parametrize("shift", [0.0025, 1])
+def test_scrunch_different_reference_times(shift):
+    """All the data are summed if the times of the second light curve start from another date."""
+    times = np.arange(640) + 0.5
+    first, second = (
+        Lightcurve(times, times * factor, dt=1, gti=[[0, 640]], mjdref=55000) for factor in (1, 2)
+    )
+    second = second.change_mjdref(55000 + shift)
+    first.instr, second.instr = "a", "b"
+    summed = scrunch_lightcurve_objs([first, second])
+    assert summed.mjdref == 55000
+    assert summed.instr == "a,b"
+    assert np.allclose(summed.time, times)
+    assert np.allclose(summed.counts, 3 * times)
+
+
+@pytest.mark.parametrize("nproc", ["1", "2"])
+def test_scrunch_and_join_options(tmp_path, monkeypatch, nproc):
+    """HENlcurve can sum and join the light curves of files with different reference times."""
+    monkeypatch.chdir(tmp_path)
+    times = np.arange(6400) / 10 + 0.05
+    for name, mjdref in [("a", 55000), ("b", 55001)]:
+        events = EventList(times, gti=[[0, 640]], mjdref=55000).change_mjdref(mjdref)
+        events.instr = name
+        io.save_events(events, f"{name}_ev{HEN_FILE_EXTENSION}")
+    files = [f"{name}_ev{HEN_FILE_EXTENSION}" for name in "ab"]
+    lcurve.main([*files, "-b", "1", "--scrunch", "--join", "--nproc", nproc])
+
+    summed = io.load_lcurve(f"out_scrlc{HEN_FILE_EXTENSION}")
+    assert summed.instr == "a,b"
+    assert summed.mjdref == 55000
+    assert summed.n == 640
+    assert np.allclose(summed.counts, 20)
+    for name, mjdref in [("a", 55000), ("b", 55001)]:
+        joined = io.load_lcurve(f"{name}out_lc{HEN_FILE_EXTENSION}")
+        assert joined.mjdref == mjdref
+        assert np.allclose(joined.counts, 10)
 
 
 class TestLcurve:
