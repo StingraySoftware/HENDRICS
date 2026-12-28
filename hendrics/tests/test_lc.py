@@ -553,3 +553,16 @@ class TestFullRun:
     def teardown_class(cls):
         cleanup_test_dir(cls.datadir)
         cleanup_test_dir(".")
+
+
+def test_lcurve_exit_code_is_1_when_a_text_input_fails(tmp_path, monkeypatch):
+    """A text file that is not a light curve makes ``HENlcurve`` return 1, not ``None``.
+
+    The text reader logs a warning and returns an empty list for the bad file. The
+    command must not report success when no light curve was written.
+    """
+    monkeypatch.chdir(tmp_path)
+    bad = tmp_path / "bad.txt"
+    bad.write_text("this is not a light curve\n")
+
+    assert lcurve.main([str(bad), "--txt-input", "--nproc", "1"]) == 1

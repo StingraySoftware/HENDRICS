@@ -184,14 +184,21 @@ def treat_event_file(
 
 
 def _wrap_fun(arglist):
+    """Process one file.
+
+    Return the file name if it failed, otherwise None.
+    """
     f, kwargs = arglist
     try:
-        return treat_event_file(f, **kwargs)
+        treat_event_file(f, **kwargs)
     except IndexError:
         log.error(f"Empty or corrupt event file: {f}")
+        return f
     except Exception as e:
         log.error(f"Unknown error: {f}")
         log.error(f"{str(e)}")
+        return f
+    return None
 
 
 def multiple_event_concatenate(event_lists):
@@ -595,9 +602,13 @@ def main(args=None):
     arglist = [[f, argdict] for f in files]
 
     if os.name == "nt" or args.nproc == 1:
-        [_wrap_fun(a) for a in arglist]
+        failed = [_wrap_fun(a) for a in arglist]
     else:
         pool = Pool(processes=args.nproc)
-        for i in pool.imap_unordered(_wrap_fun, arglist):
-            pass
+        failed = list(pool.imap_unordered(_wrap_fun, arglist))
         pool.close()
+
+    failed = [f for f in failed if f is not None]
+    if failed:
+        log.error(f"{len(failed)} input(s) could not be processed: {', '.join(failed)}")
+        return 1

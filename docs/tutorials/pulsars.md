@@ -107,6 +107,15 @@ At the top there is the **pulse profile**: how the brightness changes during a r
 plot two rotations to see it better. At the bottom, the colors show the power for each frequency and
 derivative. The lines are the 90% confidence limits, i.e. the errors on the best values.
 
+The table of candidates (`..._best_cands.csv`) also contains the errors of each candidate, at 68% confidence. For
+the frequency, they are `f_err_n` (negative) and `f_err_p` (positive). For the derivative, `fdot_err_n` and
+`fdot_err_p`. They tell how far you can go from the candidate before the power drops too much. An error is `nan`
+(not defined) in two cases:
+
+- the candidate is on the side of a higher peak, and is not separate from it: all its errors are `nan`;
+- the peak continues outside the range of the search: only the error on that side is `nan`. Repeat the search with
+  a wider range.
+
 Do not forget the frequency derivative! In this observation the frequency changes by less than one part
 in 10000. But if we ignore it, the pulses are not aligned any more, and we lose a large part of the signal:
 

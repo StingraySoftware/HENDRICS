@@ -13,7 +13,8 @@ import numpy as np
 from scipy.interpolate import interp1d
 from scipy.optimize import minimize
 
-from . import float32, float64, int64, njit, vectorize
+from . import float32, float64, int64, vectorize
+from .base import cached_njit
 
 
 @vectorize([(int64,), (float32,), (float64,)])
@@ -52,7 +53,7 @@ def phases_around_zero(phase):
     return ph
 
 
-@njit(cache=True)
+@cached_njit()
 def poisson_loglike(model, data):
     """Loglikelihood for a Poisson distribution.
 

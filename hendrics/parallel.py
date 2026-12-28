@@ -535,7 +535,7 @@ def main(args=None):
         log.error(
             "The input file is probably not sorted. Please sort it (e.g. with ftsort) and try again."
         )
-        return
+        return 1
 
     if pds is None:
         return
