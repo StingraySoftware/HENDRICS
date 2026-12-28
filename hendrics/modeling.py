@@ -67,6 +67,29 @@ def _lorentzian_integral(amplitude, x_0, fwhm):
     return amplitude * half_width * angle, np.array(derivatives)
 
 
+def _propagated_error(derivatives, cov):
+    """Error of a function of the parameters, from its derivatives and the covariance matrix.
+
+    If the errors of the parameters cancel out, the result should be 0. But the rounding of
+    the numbers can give a very small negative variance, whose square root is NaN: here, we
+    treat it as 0. Larger negative values mean that the matrix is wrong, and still give NaN.
+
+    Examples
+    --------
+    >>> cov = np.array([[1.0, 1.0], [1.0, 1.0]])
+    >>> assert np.isclose(_propagated_error(np.array([1, 1]), cov), 2)
+    >>> rounded = np.array([[1.0, 1 + 1e-15], [1 + 1e-15, 1.0]])
+    >>> assert _propagated_error(np.array([1, -1]), rounded) == 0
+    >>> with np.errstate(invalid="ignore"):
+    ...     assert np.isnan(_propagated_error(np.array([1, -1]), np.array([[1, 2], [2, 1]])))
+    """
+    variance = derivatives @ cov @ derivatives
+    typical_size = np.abs(derivatives) @ np.abs(cov) @ np.abs(derivatives)
+    if -1e-10 * typical_size <= variance < 0:
+        return 0.0
+    return np.sqrt(variance)
+
+
 def _covariance_of_all_parameters(model, free, cov):
     """Covariance matrix of all the parameters of a model, also the fixed and the tied ones.
 
@@ -123,7 +146,7 @@ def _best_fit_table(res, norm=None):
 
         def add_row(name, value, derivatives, kind):
             """Add a row, with the error from the derivatives with respect to the parameters."""
-            error = np.nan if kind == "fixed" else np.sqrt(derivatives @ cov @ derivatives)
+            error = np.nan if kind == "fixed" else _propagated_error(derivatives, cov)
             rows.append((name, value, error, kind))
 
         for i, name in enumerate(names):
