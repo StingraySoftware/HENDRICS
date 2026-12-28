@@ -1,0 +1,1 @@
+``HENfake`` does not write the login name of the user in the header of the files anymore. It writes the version of HENDRICS instead.

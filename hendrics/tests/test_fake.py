@@ -28,6 +28,20 @@ log.setLevel("DEBUG")
 # log.basicConfig(filename='HEN.log', level=log.DEBUG, filemode='w')
 
 
+def test_fake_file_does_not_store_login_name(tmp_path, monkeypatch):
+    """Test that a fake event file has the HENDRICS version in its history, but not the login name."""
+    from hendrics import __version__
+
+    secret_user = "zqxjwordsecret"
+    monkeypatch.setenv("USER", secret_user)
+    fits_file = tmp_path / "fake_history.evt"
+    fake.main(["-o", str(fits_file), "--instrument", "FPMB"])
+
+    assert secret_user.encode() not in fits_file.read_bytes()
+    history_lines = "".join(fits.getheader(fits_file, 1)["HISTORY"])
+    assert f"Generated with HENDRICS {__version__}" in history_lines
+
+
 def test_filter_for_deadtime_nonpar():
     """Test dead time filter, non-paralyzable case."""
     events = np.array([1, 1.05, 1.07, 1.08, 1.1, 2, 2.2, 3, 3.1, 3.2])
