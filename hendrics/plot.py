@@ -3,8 +3,11 @@
 
 import copy
 import os
+import re
+import sys
 import warnings
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 
 import matplotlib.colors as colors
 import numpy as np
@@ -18,7 +21,7 @@ from astropy.modeling.models import Const1D
 from astropy.stats import poisson_conf_interval
 from astropy.table import Table
 
-from .base import deorbit_events
+from .base import deorbit_events, get_file_extension, splitext_improved
 from .base import pds_detection_level as detection_level
 from .efsearch import analyze_qffa_results
 from .fold import filter_energy, fold_events
@@ -33,6 +36,585 @@ from .io import (
     load_pds,
     save_as_qdp,
 )
+
+# Colors that color-blind people can distinguish (Okabe & Ito palette)
+TABLE_COLORS = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00"]
+TABLE_MARKERS = ["o", "s", "^", "D", "v"]
+
+VARENERGY_COLUMNS = ["start_energy", "stop_energy", "spectrum", "error"]
+# We do not know if the energies are in keV or PI channels, if this is not written in the file
+UNKNOWN_ENERGY_LABEL = "Energy (keV, or PI channel)"
+
+EXCVAR_LABELS = {
+    "fvar": "Fractional r.m.s. amplitude",
+    "excvar": "Excess variance (counts$^2$)",
+    "norm_excvar": "Normalized excess variance",
+}
+
+# Tables that we recognize from the names of their columns
+SIMPLE_TABLES = {
+    # Pulse profile, from HENplot itself when it plots the results of a search
+    ("phase", "profile", "err"): dict(
+        x="phase", xlabel="Phase", y="profile", ylabel="Counts", yerr="err"
+    ),
+    # Statistic around the candidates of HENefsearch and HENzsearch
+    ("freq", "stat"): dict(
+        x="freq", xlabel="Frequency (Hz)", y="stat", ylabel="Statistic", line=True
+    ),
+    ("fdot", "stat"): dict(
+        x="fdot", xlabel="Frequency derivative (Hz/s)", y="stat", ylabel="Statistic", line=True
+    ),
+    # HENz2vspf
+    ("pf", "z2"): dict(
+        x="pf", xlabel="Pulsed fraction (%)", y="z2", ylabel="$Z^2_n$ statistic", ylog=True
+    ),
+    # HENfold
+    ("E", "Ee", "pf", "pfe"): dict(
+        x="E",
+        xlabel=UNKNOWN_ENERGY_LABEL,
+        y="pf",
+        ylabel="Pulsed fraction (%)",
+        xerr="Ee",
+        yerr="pfe",
+        xlog=True,
+    ),
+    # HENzsearch --transient
+    ("step", "nave", "best_f", "max_stat"): dict(
+        x="best_f", xlabel="Frequency (Hz)", y="max_stat", ylabel=r"Significance ($\sigma$)"
+    ),
+}
+
+# Files that HENDRICS can read, but contain nothing to plot
+NOT_PLOTTABLE = {
+    "events": "it is a list of events. Make a light curve with HENlcurve, and plot it",
+    "gti": "it is a list of good time intervals",
+}
+
+
+class CannotPlotError(ValueError):
+    """The file cannot be plotted.
+
+    The message is the reason, in one line.
+    """
+
+
+@dataclass
+class _Panel:
+    """What to plot in one panel: ``curves`` is a list of (y, yerr, label)."""
+
+    ylabel: str
+    curves: list
+    ylog: bool = False
+    # Draw a line at zero. These values can be negative: no logarithmic axis.
+    zero_line: bool = False
+    # Limits of the vertical axis, or "robust" to ignore the points with the largest errors.
+    # Triangles mark the points outside the limits.
+    ylim: object = None
+
+
+@dataclass
+class _TablePlot:
+    """How to plot a table: one or more panels with the same horizontal axis."""
+
+    x: np.ndarray
+    xlabel: str
+    panels: list = field(default_factory=list)
+    xerr: np.ndarray = None
+    xlog: bool = False
+    title: str = None
+    # Join the points with a line
+    line: bool = False
+    # The horizontal axis shows the difference from this value
+    xref: float = 0.0
+
+
+def _read_qdp(fname):
+    """Read a QDP file.
+
+    Astropy cannot read infinite errors, or files with more than one ``READ`` line, as those of
+    ``HENlags`` and ``HENexcvar``.
+
+    Returns
+    -------
+    table : :class:`astropy.table.Table`
+        If the file is from ``HENvarenergy``, the columns have the original names. Otherwise, they
+        are ``col1``, ``col2``, etc.; the errors are ``col1_err`` if symmetric, or ``col1_perr``
+        and ``col1_nerr``.
+    """
+    errors, rows, has_names = {}, [], False
+    with open(fname) as fobj:
+        for line in fobj:
+            line = line.partition("!")
+            words = line[0].split()
+            if not words:
+                has_names = has_names or line[2].split() == VARENERGY_COLUMNS
+                continue
+            if words[0].upper() == "READ" and len(words) > 1:
+                for column in words[2:]:
+                    errors[int(column)] = words[1].upper()
+                continue
+            try:
+                rows.append([np.nan if w.upper() == "NO" else float(w) for w in words])
+            except ValueError:
+                # Commands for the plot, such as LABEL
+                if words[0][0].isalpha() or words[0][0] == "@":
+                    continue
+                raise
+
+    if len(rows) == 0:
+        raise CannotPlotError("there are no data in the file")
+    n_columns = len(rows[0])
+    if any(len(row) != n_columns for row in rows):
+        raise CannotPlotError("the lines of the file have different numbers of columns")
+
+    names, i = [], 1
+    while len(names) < n_columns:
+        suffixes = {"SERR": ["", "_err"], "TERR": ["", "_perr", "_nerr"]}
+        names.extend(f"col{i}{suffix}" for suffix in suffixes.get(errors.get(i), [""]))
+        i += 1
+    if has_names and n_columns == len(VARENERGY_COLUMNS):
+        names = VARENERGY_COLUMNS
+    if len(names) != n_columns:
+        raise CannotPlotError("the READ lines do not agree with the number of columns")
+    return Table(np.array(rows, dtype=float), names=names)
+
+
+def _load_for_plot(fname):
+    """Read any file, and return its type and contents.
+
+    The type is ``"table"`` for generic tables, and the one of `get_file_type` for the rest.
+    """
+    if not os.path.exists(fname):
+        raise CannotPlotError("the file does not exist")
+
+    table = None
+    ext = get_file_extension(fname).lower()
+    try:
+        if ext == ".qdp":
+            return "table", _read_qdp(fname)
+        if ext in [".csv", ".dat"]:
+            # Some of our .csv files have spaces between the columns, not commas
+            table = Table.read(fname, format="ascii")
+        elif ext == ".ecsv":
+            table = Table.read(fname, format="ascii.ecsv")
+    except CannotPlotError:
+        raise
+    except Exception as e:
+        raise CannotPlotError(f"it is not a valid {ext} table") from e
+
+    if table is not None and (
+        _describe_known_table(table, fname) is not None
+        # Lists of candidates. They have a "power" column, but they are not power spectra
+        or {"fdot", "power"} <= set(table.colnames)
+    ):
+        return "table", table
+
+    try:
+        return get_file_type(fname)
+    except Exception as e:
+        if table is None:
+            try:
+                table = load_data(fname)
+            except Exception:
+                table = None
+        if isinstance(table, Table):
+            return "table", table
+        raise CannotPlotError("the type of the file is not recognized") from e
+
+
+def _format_interval(interval, unit):
+    return f"{interval[0]:g}–{interval[1]:g} {unit}"
+
+
+def _describe_varenergy(table, name):
+    """Describe the plot of the tables written by ``HENvarenergy``."""
+    meta = table.meta
+    use_pi = meta.get("use_pi")
+    unit = "PI" if use_pi else "keV"
+
+    # The kind of spectrum is not in the file. In part we understand it from the metadata, that are
+    # only in ECSV files, and otherwise from the name.
+    match = re.search("_(rms|lag|cov|count)$", name)
+    kind = match.group(1) if match else None
+    if "freq_interval" in meta:
+        if meta["freq_interval"] is None:
+            kind = "count"
+        elif "norm" not in meta:
+            kind = "lag"
+        elif kind not in ["rms", "cov"]:
+            kind = None
+
+    ylabel = {
+        "rms": "r.m.s. amplitude",
+        "cov": "Covariance",
+        "lag": "Time lag (s)",
+        "count": "Number of photons",
+    }.get(kind, "Spectrum")
+    if kind in ["rms", "cov"] and "norm" in meta:
+        ylabel = (
+            f"Fractional {ylabel.lower()}" if meta["norm"] == "frac" else f"{ylabel} (counts/s)"
+        )
+
+    title = None
+    if meta.get("freq_interval") is not None:
+        title = _format_interval(meta["freq_interval"], "Hz")
+        if kind in ["lag", "cov"] and meta.get("ref_band") is not None:
+            ref_band = np.ravel(meta["ref_band"])
+            title += ", reference: "
+            title += _format_interval(ref_band, unit) if np.isfinite(ref_band[1]) else "all photons"
+
+    start, stop = np.asarray(table["start_energy"]), np.asarray(table["stop_energy"])
+    return _TablePlot(
+        x=(start + stop) / 2,
+        xerr=(stop - start) / 2,
+        xlabel={True: "PI channel", False: "Energy (keV)"}.get(use_pi, UNKNOWN_ENERGY_LABEL),
+        xlog=not use_pi and np.all(start > 0),
+        title=title,
+        panels=[
+            _Panel(ylabel, [(table["spectrum"], table["error"], None)], zero_line=kind == "lag")
+        ],
+    )
+
+
+def _describe_lag_table(table):
+    """Describe the plot of the table with lags and coherence written by ``HENlags``."""
+    panels = [
+        _Panel(
+            "Time lag (s)",
+            [(table["time_lag"], table["time_lag_err"], None)],
+            zero_line=True,
+            ylim="robust",
+        )
+    ]
+    curves = []
+    for kind, label in [("raw", "with photon noise"), ("intrinsic", "without photon noise")]:
+        value, error = table[f"{kind}_coherence"], table[f"{kind}_coherence_err"]
+        if not np.any(np.isfinite(value)):
+            continue
+        if kind == "intrinsic":
+            error = [
+                value - table[f"{kind}_coherence_low"],
+                table[f"{kind}_coherence_high"] - value,
+            ]
+        curves.append((value, error, label))
+    if curves:
+        panels.append(_Panel("Coherence", curves, ylim=(-0.05, 1.15)))
+    return _TablePlot(
+        x=table["frequency"],
+        xerr=table["frequency_width"] / 2,
+        xlabel="Frequency (Hz)",
+        xlog=True,
+        panels=panels,
+    )
+
+
+def _describe_simple(table, x, xlabel, y, ylabel, xerr=None, yerr=None, ylog=False, **kwargs):
+    """Describe a plot with one panel and one curve.
+
+    ``x``, ``y``, etc. are column names.
+    """
+    return _TablePlot(
+        x=table[x],
+        xerr=None if xerr is None else table[xerr],
+        xlabel=xlabel,
+        panels=[_Panel(ylabel, [(table[y], None if yerr is None else table[yerr], None)], ylog)],
+        **kwargs,
+    )
+
+
+def _describe_known_qdp(table, name):
+    """Describe the plot of the QDP files written by HENDRICS (None if it is not one of them).
+
+    These files do not say what is inside: we need the name that HENDRICS gives to the file.
+    We also check that the columns are those that we expect.
+    """
+    columns = table.colnames
+    plot = None
+    excvar = re.search("_(norm_excvar|excvar|fvar)$", name)
+    if name.endswith("_lags") and columns in (["col1", "col2"], ["col1", "col2", "col2_err"]):
+        if np.all(table["col1"] > 0) and np.all(np.diff(table["col1"]) > 0):
+            yerr = "col2_err" if "col2_err" in columns else None
+            plot = _describe_simple(
+                table, "col1", "Frequency (Hz)", "col2", "Time lag (s)", yerr=yerr, xlog=True
+            )
+            plot.panels[0].zero_line = True
+            plot.panels[0].ylim = "robust"
+    elif excvar and columns == ["col1", "col1_err", "col2", "col2_err"]:
+        start = float(table["col1"][0] - table["col1_err"][0])
+        xlabel, ylabel = f"Time (s from MET {start:.12g})", EXCVAR_LABELS[excvar.group(1)]
+        plot = _describe_simple(
+            table, "col1", xlabel, "col2", ylabel, "col1_err", "col2_err", xref=start
+        )
+    elif name.endswith("_phasetag") and columns == ["col1", "col2", "col3"]:
+        if np.all((table["col1"] >= 0) & (table["col1"] <= 2)):
+            plot = _describe_simple(table, "col1", "Phase", "col2", "Counts", yerr="col3")
+    return plot
+
+
+def _describe_known_table(table, fname):
+    """Describe how to plot a table written by HENDRICS, or return None if we do not know it."""
+    name = os.path.basename(splitext_improved(fname)[0])
+    columns = table.colnames
+
+    if columns == VARENERGY_COLUMNS:
+        return _describe_varenergy(table, name)
+    if {"frequency", "frequency_width", "time_lag", "raw_coherence"} <= set(columns):
+        return _describe_lag_table(table)
+    if tuple(columns) in SIMPLE_TABLES:
+        plot = _describe_simple(table, **SIMPLE_TABLES[tuple(columns)])
+        if "z2" in columns:
+            # In this file, the pulsed fraction is between 0 and 1
+            plot.x = plot.x * 100
+        return plot
+    return _describe_known_qdp(table, name)
+
+
+def _describe_generic_qdp(table):
+    """Describe the plot of a QDP file when we do not know what it contains."""
+
+    def errors(column):
+        if f"{column}_err" in table.colnames:
+            return table[f"{column}_err"]
+        if f"{column}_perr" in table.colnames:
+            return [np.abs(table[f"{column}_nerr"]), np.abs(table[f"{column}_perr"])]
+        return None
+
+    values = [name for name in table.colnames if re.fullmatch(r"col\d+", name)]
+    if len(values) < 2:
+        raise CannotPlotError("it has only one column")
+    labels = [name.replace("col", "Column ") for name in values]
+    if len(values) == 2:
+        ylabel, curves = labels[1], [(table[values[1]], errors(values[1]), None)]
+    else:
+        ylabel = "Value"
+        curves = [(table[v], errors(v), label) for v, label in zip(values[1:], labels[1:])]
+    return _TablePlot(
+        x=table[values[0]],
+        xerr=errors(values[0]),
+        xlabel=labels[0],
+        panels=[_Panel(ylabel, curves)],
+        line=True,
+    )
+
+
+def _describe_table(table, fname):
+    """Describe how to plot a table, or explain why it is not possible."""
+    plot = _describe_known_table(table, fname)
+    if plot is not None:
+        return plot
+    if "col1" in table.colnames and get_file_extension(fname).lower() == ".qdp":
+        return _describe_generic_qdp(table)
+
+    kind = "unknown table"
+    if {"fdot", "power"} <= set(table.colnames):
+        kind = "it is a list of candidates"
+    columns = ", ".join(table.colnames)
+    raise CannotPlotError(
+        f"{kind}. To plot two of its columns, use --axes X Y. The columns are: {columns}"
+    )
+
+
+def _describe_color(lc):
+    """Describe the plot of a file from ``HENcolors``: the color against time."""
+    start = float(np.min(lc.gti))
+    unit = "PI" if getattr(lc, "use_pi", False) else "keV"
+    label = "Color {3:g}–{2:g} / {1:g}–{0:g} ".format(*lc.e_intervals) + unit
+    return _TablePlot(
+        x=lc.time,
+        xerr=np.full(len(lc.time), lc.dt / 2),
+        xlabel=f"Time (s from MET {start:.12g})",
+        xref=start,
+        panels=[_Panel(label, [(lc.countrate, lc.countrate_err, None)])],
+    )
+
+
+def _set_readable_log_ticks(axis, limits):
+    """Write numbers such as 5 and 20 instead of powers of ten, if there are few powers of ten."""
+    from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
+
+    decades = np.log10(limits[1] / limits[0])
+    if decades < 2:
+        axis.set_major_locator(LogLocator(subs=(1, 2, 3, 5) if decades < 1.2 else (1, 2, 5)))
+        axis.set_minor_formatter(NullFormatter())
+    if limits[0] >= 1e-3 and limits[1] <= 1e4:
+        axis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
+
+
+def _robust_limits(y, yerr):
+    """Limits of the vertical axis that ignore the points with the largest errors.
+
+    At low frequencies, the errors on the time lags can be thousands of times larger than at
+    high frequencies: the good points would all seem equal to zero. Returns None if the usual
+    limits are fine.
+    """
+    size = np.abs(y) if yerr is None else yerr
+    good = np.isfinite(y) & np.isfinite(size)
+    if not np.any(good):
+        return None
+    y, size, bar = y[good], size[good], 0 if yerr is None else yerr[good]
+    top, bottom = y + bar, y - bar
+    use = size <= 10 * np.median(size)
+    low, high = min(bottom[use].min(), 0), max(top[use].max(), 0)
+    if top.max() - bottom.min() < 5 * (high - low):
+        return None
+    margin = 0.1 * (high - low)
+    return low - margin, high + margin
+
+
+def _mark_points_outside(ax, x, y, limits, color):
+    """Draw a triangle at the edge of the plot for each point outside.
+
+    Return their number.
+    """
+    n_points = 0
+    for outside, edge, marker in [(y > limits[1], 1, "^"), (y < limits[0], 0, "v")]:
+        n_points += np.sum(outside)
+        ax.plot(
+            x[outside],
+            np.full(np.sum(outside), 0.03 + 0.94 * edge),
+            transform=ax.get_xaxis_transform(),
+            color=color,
+            marker=marker,
+            mfc="none",
+            ms=6,
+            ls="none",
+        )
+    return n_points
+
+
+def plot_table(plot, fname, figname=None, xlog=None, ylog=None, output_data_file=None):
+    """Plot the tables written by HENDRICS, with error bars.
+
+    Parameters
+    ----------
+    plot : :class:`_TablePlot`
+        The description of the plot
+    fname : str
+        The name of the file, used as the name of the figure
+
+    Other Parameters
+    ----------------
+    figname : str
+        Save the figure in this file
+    xlog, ylog : bool
+        Use logarithmic (if True) or linear (if False) axes. By default, it depends on the data
+    output_data_file : str
+        Save the plotted data in this file, in QDP format
+    """
+    import matplotlib.pyplot as plt
+
+    xlog = assign_value_if_none(xlog, plot.xlog)
+    if ylog and any(panel.zero_line for panel in plot.panels):
+        raise CannotPlotError("the lags can be negative, and --ylog cannot show them")
+
+    def to_float(values):
+        return None if values is None else np.asarray(values, dtype=float)
+
+    # Subtract before the conversion, to maintain the precision
+    x, xerr = to_float(np.asarray(plot.x) - plot.xref), to_float(plot.xerr)
+    if not any(np.any(np.isfinite(to_float(y))) for p in plot.panels for y, _, _ in p.curves):
+        raise CannotPlotError("all the values are NaN (not a number)")
+    if xlog and not np.any(x > 0):
+        raise CannotPlotError("no positive values on the horizontal axis: --xlog cannot show them")
+
+    # At this size, the labels are still readable (7 points) in a column of a journal
+    n_panels = len(plot.panels)
+    fig, axes = plt.subplots(
+        n_panels,
+        1,
+        num=fname,
+        clear=True,
+        sharex=True,
+        squeeze=False,
+        figsize=(5, 3.6 if n_panels == 1 else 5),
+        layout="constrained",
+    )
+    axes = axes[:, 0]
+
+    def errors_for_qdp(errors):
+        return errors.T if errors is not None and errors.ndim == 2 else errors
+
+    out, out_err = [np.asarray(plot.x)], [errors_for_qdp(xerr)]
+    no_error, n_outside = 0, 0
+    for ax, panel in zip(axes, plot.panels):
+        panel_ylog = assign_value_if_none(ylog, panel.ylog)
+        if xlog:
+            ax.set_xscale("log", nonpositive="clip")
+        if panel_ylog:
+            ax.set_yscale("log", nonpositive="clip")
+        if panel.zero_line:
+            ax.axhline(0, color="grey", ls=":", lw=1, zorder=0)
+
+        for i, (y, yerr, label) in enumerate(panel.curves):
+            y, yerr = to_float(y), to_float(yerr)
+            out.append(y)
+            out_err.append(errors_for_qdp(yerr))
+
+            hidden = np.isfinite(y) & ((panel_ylog and y <= 0) | (xlog and x <= 0))
+            if np.any(hidden):
+                log.warning(
+                    f"{fname}: {np.sum(hidden)} points are not in the plot: a logarithmic axis "
+                    "only shows positive values"
+                )
+
+            style = dict(
+                color=TABLE_COLORS[i % len(TABLE_COLORS)],
+                marker=TABLE_MARKERS[i % len(TABLE_MARKERS)],
+                ms=4 if len(x) < 100 else 2,
+                ls="-" if plot.line else "none",
+                lw=1,
+            )
+            good = np.isfinite(y)
+            if yerr is not None and np.any(np.isfinite(yerr)):
+                good = good & np.all(np.isfinite(np.atleast_2d(yerr)), axis=0)
+                # Rounding can give very small negative errors
+                yerr = np.where(good, np.maximum(yerr, 0), np.nan)
+                empty = np.isfinite(y) & ~good
+                no_error += np.sum(empty)
+                ax.plot(x[empty], y[empty], **{**style, "ls": "none", "mfc": "none", "alpha": 0.5})
+            else:
+                yerr = None
+            ax.errorbar(
+                x,
+                np.where(good, y, np.nan),
+                xerr=xerr,
+                yerr=yerr,
+                elinewidth=1,
+                label=label,
+                **style,
+            )
+
+            limits = panel.ylim
+            if is_string(limits):
+                limits = _robust_limits(y, yerr)
+            if limits is not None:
+                ax.set_ylim(limits)
+                n_outside += _mark_points_outside(ax, x, y, limits, style["color"])
+
+        ax.set_ylabel(panel.ylabel)
+        if any(label is not None for _, _, label in panel.curves):
+            ax.legend(loc="best")
+
+    if no_error > 0:
+        log.info(f"{fname}: the empty symbols are {no_error} points without a valid error")
+    if n_outside > 0:
+        log.info(f"{fname}: the triangles are {n_outside} points outside the plot")
+    if xlog:
+        # With error bars, Matplotlib's automatic limits are wrong
+        width = 0 if xerr is None else xerr
+        edges = np.concatenate([np.ravel(x - width), np.ravel(x + width), x])
+        edges = edges[np.isfinite(edges) & (edges > 0)]
+        margin = (edges.max() / edges.min()) ** 0.04
+        axes[-1].set_xlim(edges.min() / margin, edges.max() * margin)
+        _set_readable_log_ticks(axes[-1].xaxis, axes[-1].get_xlim())
+    axes[-1].set_xlabel(plot.xlabel)
+    if plot.title is not None:
+        axes[0].set_title(plot.title, fontsize="medium")
+
+    if output_data_file is not None:
+        save_as_qdp(out, errors=out_err, filename=output_data_file, mode="a")
+    if figname is not None:
+        fig.savefig(figname, dpi=200)
 
 
 def _next_color(ax):
@@ -117,8 +699,7 @@ def plot_generic(
 
     if is_string(fnames):
         fnames = [fnames]
-    figname = assign_value_if_none(figname, f"{vars[1]} vs {vars[0]}")
-    plt.figure(figname)
+    plt.figure(assign_value_if_none(figname, f"{vars[1]} vs {vars[0]}"))
     ax = plt.gca()
     if xlog:
         ax.set_xscale("log", nonpositive="clip")
@@ -131,7 +712,16 @@ def plot_generic(
         xlabel_err, ylabel_err = errs
 
     for i, fname in enumerate(fnames):
-        data = get_file_type(fname)[1].dict()
+        contents = _load_for_plot(fname)[1]
+        if isinstance(contents, Table):
+            data = {name: np.asarray(contents[name]) for name in contents.colnames}
+        elif hasattr(contents, "dict"):
+            data = contents.dict()
+        else:
+            raise CannotPlotError("--axes does not work with this type of file")
+        for label in (xlabel, ylabel):
+            if label not in data:
+                raise CannotPlotError(f"there is no {label} in it. There are: {', '.join(data)}")
         color = _next_color(ax)
         xdata = data[xlabel]
         ydata = data[ylabel]
@@ -159,6 +749,9 @@ def plot_generic(
     plt.xlabel(vars[0])
     plt.ylabel(vars[1])
     plt.legend()
+
+    if figname is not None:
+        plt.savefig(figname)
 
 
 def _get_const(models):
@@ -201,18 +794,42 @@ def _get_const(models):
     return None
 
 
-def plot_powercolors(fnames):
+def plot_powercolors(fnames, figname=None, output_data_file=None):
+    """Plot the power colors, and the r.m.s. against the hue in two ways.
+
+    These are three figures. If ``figname`` is, e.g., ``colors.png``, they are saved in
+    ``colors.png``, ``colors_hue_polar.png`` and ``colors_hue.png``. ``output_data_file`` only
+    contains the power colors.
+    """
+    import matplotlib.pyplot as plt
+
     if isinstance(fnames, Iterable) and not is_string(fnames):
         outs = []
         for fname in fnames:
-            outs.append(plot_powercolors(fname))
+            outs.append(plot_powercolors(fname, figname, output_data_file))
         return outs
 
     ts = load_data(fnames)
 
+    def save(label):
+        if figname is not None:
+            root, ext = os.path.splitext(figname)
+            plt.savefig(root + label + ext)
+
     plot_power_colors(ts["pc1"], ts["pc1_err"], ts["pc2"], ts["pc2_err"], plot_spans=True)
+    save("")
     plot_hues(ts["rms"], ts["rms_err"], ts["pc1"], ts["pc2"], polar=True, plot_spans=True)
+    save("_hue_polar")
     plot_hues(ts["rms"], ts["rms_err"], ts["pc1"], ts["pc2"], polar=False, plot_spans=True)
+    save("_hue")
+
+    if output_data_file is not None:
+        save_as_qdp(
+            [ts["pc1"], ts["pc2"]],
+            errors=[ts["pc1_err"], ts["pc2_err"]],
+            filename=output_data_file,
+            mode="a",
+        )
     return ts
 
 
@@ -909,13 +1526,59 @@ def plot_lc(
         plt.savefig(figname)
 
 
+def _default_figname(fname):
+    """Name of the figure when the user does not give it: the one of the file, with ``.png``."""
+    if HEN_FILE_EXTENSION in fname:
+        return fname.replace(HEN_FILE_EXTENSION, ".png")
+    return splitext_improved(fname)[0] + ".png"
+
+
+def _plot_file(fname, args, figname=None):
+    """Plot a file with the options of the command line.
+
+    Raises `CannotPlotError` if it is not possible.
+    """
+    options = dict(xlog=args.xlog, ylog=args.ylog, figname=figname, output_data_file=args.outfile)
+    if args.axes is not None:
+        plot_generic(fname, args.axes, **options)
+        return
+
+    ftype, contents = _load_for_plot(fname)
+    if ftype == "lc":
+        plot_lc(fname, fromstart=args.fromstart, **options)
+    elif ftype == "table":
+        plot_table(_describe_table(contents, fname), fname, **options)
+    elif ftype == "color":
+        plot_table(_describe_color(contents), fname, **options)
+    elif ftype == "powercolor":
+        if args.xlog is not None or args.ylog is not None:
+            log.warning(f"{fname}: power colors always have the same axes")
+        plot_powercolors(fname, figname=figname, output_data_file=args.outfile)
+    elif ftype == "folding":
+        plot_folding(fname, **options)
+    elif ftype[-4:] == "cpds":
+        plot_cospectrum(fname, **options)
+    elif ftype[-3:] == "pds":
+        plot_pds(fname, white_sub=args.white_sub, **options)
+    elif isinstance(contents, dict) and "model" in contents:
+        raise CannotPlotError(
+            "it is a model. To see it with the data, plot the spectrum written by HENmodel"
+        )
+    else:
+        raise CannotPlotError(NOT_PLOTTABLE.get(ftype, "HENplot does not plot this type of file"))
+
+
 def main(args=None):
     """Main function called by the `HENplot` command line script."""
     import argparse
 
     from .base import check_negative_numbers_in_args
 
-    description = "Plot the content of HENDRICS light curves and frequency spectra"
+    description = (
+        "Plot the files written by HENDRICS: light curves, colors, frequency spectra, time lags, "
+        "variability against energy, excess variance, and searches of pulsations. If a file "
+        "cannot be plotted, say why, plot the others, and finish with an error"
+    )
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("files", help="List of files", nargs="+")
     parser.add_argument(
@@ -987,7 +1650,6 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
     if args.noplot and args.figname is None:
-        args.figname = args.files[0].replace(HEN_FILE_EXTENSION, ".png")
         import matplotlib as mpl
 
         mpl.use("Agg")
@@ -997,8 +1659,11 @@ def main(args=None):
         args.ylog = False
 
     if args.CCD or args.HID:
+        if args.noplot and args.figname is None:
+            args.figname = _default_figname(args.files[0])
         args.files = zip(args.files[:-1:2], args.files[1::2])
 
+    failed = False
     for fname in args.files:
         if args.CCD or args.HID:
             plot_color(
@@ -1010,55 +1675,19 @@ def main(args=None):
                 output_data_file=args.outfile,
             )
             continue
-        ftype, contents = get_file_type(fname)
-        if args.axes is not None:
-            plot_generic(
-                fname,
-                args.axes,
-                xlog=args.xlog,
-                ylog=args.ylog,
-                figname=args.figname,
-                output_data_file=args.outfile,
-            )
-            continue
-        if ftype == "lc":
-            plot_lc(
-                fname,
-                fromstart=args.fromstart,
-                xlog=args.xlog,
-                ylog=args.ylog,
-                figname=args.figname,
-                output_data_file=args.outfile,
-            )
-        elif ftype == "powercolor":
-            plot_powercolors(fname)
-        elif ftype == "folding":
-            plot_folding(
-                fname,
-                xlog=args.xlog,
-                ylog=args.ylog,
-                figname=args.figname,
-                output_data_file=args.outfile,
-            )
-        elif ftype[-4:] == "cpds":
-            plot_cospectrum(
-                fname,
-                xlog=args.xlog,
-                ylog=args.ylog,
-                figname=args.figname,
-                output_data_file=args.outfile,
-            )
-        elif ftype[-3:] == "pds":
-            plot_pds(
-                fname,
-                xlog=args.xlog,
-                ylog=args.ylog,
-                figname=args.figname,
-                output_data_file=args.outfile,
-                white_sub=args.white_sub,
-            )
+        figname = args.figname
+        if args.noplot and figname is None:
+            figname = _default_figname(fname)
+        try:
+            _plot_file(fname, args, figname=figname)
+        except CannotPlotError as e:
+            log.error(f"Cannot plot {fname}: {e}")
+            failed = True
 
     if not args.noplot:
         import matplotlib.pyplot as plt
 
         plt.show()
+
+    if failed:
+        sys.exit(1)
