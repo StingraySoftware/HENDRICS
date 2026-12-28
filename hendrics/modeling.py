@@ -1,7 +1,6 @@
 import os
 
 import numpy as np
-from stingray.modeling import fit_powerspectrum
 
 from astropy import log
 
@@ -54,6 +53,9 @@ def main_model(args=None):
     freqs = args.frequency_interval
     if freqs is not None and len(freqs) % 2 != 0:
         raise ValueError("Invalid number of frequencies specified")
+
+    # Slow to import: not needed to print the help
+    from stingray.modeling import fit_powerspectrum
 
     log.setLevel(args.loglevel)
     model, kind, constraints = load_model(args.modelfile)

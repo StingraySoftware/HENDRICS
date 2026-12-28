@@ -33,7 +33,6 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
-from stingray.pulse.accelsearch import create_responses
 
 __all__ = [
     "accel_calibrated_ntrial",
@@ -79,6 +78,13 @@ _QFFA_TRIALS_PER_ELEMENT = {
 # Steps between 0.5 and 1 are interpolated linearly; coarser steps count the
 # rows as independent (the "no z search" value).
 _ACCEL_TRIALS_PER_CELL = {False: (1.0, 0.7, 0.9), True: (2.1, 0.9, 1.1)}
+
+
+def create_responses(range_z):
+    """Run :func:`stingray.pulse.accelsearch.create_responses`, that is slow to import."""
+    from stingray.pulse import accelsearch
+
+    return accelsearch.create_responses(range_z)
 
 
 def extrapolate_ephemeris(freq, fdot=0.0, fddot=0.0, pepoch=None, target_epoch=None):

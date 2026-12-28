@@ -6,22 +6,18 @@ import os
 import warnings
 from collections.abc import Iterable
 
-import matplotlib.colors as colors
 import numpy as np
 from stingray.gti import create_gti_mask
 from stingray.power_colors import plot_hues, plot_power_colors
 from stingray.utils import assign_value_if_none
 
 from astropy import log
-from astropy.modeling import Model
-from astropy.modeling.models import Const1D
-from astropy.stats import poisson_conf_interval
 from astropy.table import Table
 
 from .base import deorbit_events
 from .base import pds_detection_level as detection_level
 from .efsearch import analyze_qffa_results
-from .fold import filter_energy, fold_events
+from .fold import filter_energy
 from .io import (
     HEN_FILE_EXTENSION,
     find_file_in_allowed_paths,
@@ -183,6 +179,8 @@ def _get_const(models):
 
     >>> _get_const('avdsfa')
     """
+    from astropy.modeling.models import Const1D
+
     if isinstance(models, Const1D):
         return models.amplitude.value
 
@@ -226,7 +224,6 @@ def plot_pds(
 ):
     """Plot a list of PDSs, or a single one."""
     import matplotlib.pyplot as plt
-    from scipy.optimize import curve_fit
 
     if is_string(fnames):
         fnames = [fnames]
@@ -250,9 +247,11 @@ def plot_pds(
 
         models = []
         if hasattr(pds_obj, "best_fits") and pds_obj.best_fits is not None:
+            from astropy.modeling import Model
+
             models = pds_obj.best_fits
-        if isinstance(models, Model):
-            models = [models]
+            if isinstance(models, Model):
+                models = [models]
 
         pds = pds_obj.power
         epds = pds_obj.power_err
@@ -299,6 +298,8 @@ def plot_pds(
             # TODO: Very rough! Use new machinery
             const = _get_const(models)
             if const is None:
+                from scipy.optimize import curve_fit
+
                 p, pcov = curve_fit(_baseline_fun, freq, pds, p0=[2], sigma=epds)
                 log.info(f"White noise level is {p[0]}")
                 const = p[0]
@@ -411,7 +412,10 @@ def plot_cospectrum(fnames, figname=None, xlog=None, ylog=None, output_data_file
 
 def plot_folding(fnames, figname=None, xlog=None, ylog=None, output_data_file=None):
     import matplotlib.pyplot as plt
-    from matplotlib import gridspec
+    from matplotlib import colors, gridspec
+    from stingray.pulse.pulsar import fold_events
+
+    from astropy.stats import poisson_conf_interval
 
     if is_string(fnames):
         fnames = [fnames]

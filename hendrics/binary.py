@@ -3,7 +3,6 @@
 import numpy as np
 
 from astropy import log
-from astropy.coordinates import SkyCoord
 
 from .base import deorbit_events, interpret_bintime
 from .io import HEN_FILE_EXTENSION, get_file_type, high_precision_keyword_read
@@ -35,6 +34,8 @@ def get_header_info(obj):
     except KeyError:
         ra = header["RA_PNT"]
         dec = header["DEC_PNT"]
+
+    from astropy.coordinates import SkyCoord
 
     a = SkyCoord(ra, dec, unit="degree")
     info.raj = (a.ra.to_string("hourangle")).replace("s", "").replace("h", ":").replace("m", ":")
