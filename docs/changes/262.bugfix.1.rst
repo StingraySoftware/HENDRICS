@@ -1,0 +1,1 @@
+The pulsed amplitudes in the table of candidates of pulsation searches, their errors and their upper limits are now corrected for the power added by noise, and are right also for epoch folding and for searches with ``--segment-size``. Before, the amplitudes were too high with many harmonics, and too low with ``--segment-size``.

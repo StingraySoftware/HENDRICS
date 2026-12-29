@@ -16,6 +16,7 @@ from stingray.stats import (
     pds_probability,
     pf_upper_limit,
     power_confidence_limits,
+    signal_power_interval,
 )
 from stingray.utils import assign_value_if_none
 
@@ -1553,11 +1554,18 @@ def print_qffa_results(best_cand_table):
     if len(newtable[good]) == 0:
         print("No pulsations found. Best candidate and upper limit:")
         good = 0
-        newtable["Pulsed amplitude (%)"] = [f"<{a:g} (90%)" for a in newtable["pulse_amp_ul_0.9"]]
+        newtable["Pulsed amplitude (%)"] = [
+            f"<{a:.2f} (3 sigma)" for a in newtable["pulse_amp_ul_3sigma"]
+        ]
     else:
         print("Best candidate(s):")
         newtable["Pulsed amplitude (%)"] = [
-            f"{a:g} ± {e:g}" for (a, e) in zip(newtable["pulse_amp"], newtable["pulse_amp_err"])
+            f"{amp:.2f} -{amp - low:.2f} +{high - amp:.2f}"
+            for (amp, low, high) in zip(
+                newtable["pulse_amp"],
+                newtable["pulse_amp_low_1sigma"],
+                newtable["pulse_amp_high_1sigma"],
+            )
         ]
 
     columns = ["mjd", "f", "fdot", "fddot", "power", "p_ntrial_adj", "Pulsed amplitude (%)"]
@@ -1880,6 +1888,63 @@ def _targeted_best_candidates(input_ef_periodogram, p_corr, p_best, epsilon_det,
     return find_peaks_in_image(image, n=n_cands)
 
 
+def _number_of_segments(times, segment_size):
+    """Number of segments averaged by a folding search, given sorted ``times``.
+
+    It follows the same rules as ``stingray.pulse.search``: the last segment can be shorter, and
+    the segments where the photons cover less than 20% of the length are ignored.
+    """
+    times = np.asarray(times - times[0], dtype=float)
+    segment_size = min(segment_size, times[-1])
+    starts = np.arange(0, times[-1], segment_size)
+    first = np.searchsorted(times, starts)
+    last = np.append(first[1:], times.size) - 1
+    covered = times[last] - times[np.minimum(first, times.size - 1)]
+    return max(np.count_nonzero((last >= first) & (covered >= 0.2 * segment_size)), 1)
+
+
+def _pulsed_amplitude_interval(input_ef_periodogram, power, nsigma):
+    """Interval on the pulsed amplitude (in percent), given the power of a candidate.
+
+    The power contains signal and noise. The interval contains the signals that can give this
+    power when added to noise: see :func:`stingray.stats.signal_power_interval`, and the page
+    "Significance of pulsation searches" of the documentation.
+
+    Parameters
+    ----------
+    input_ef_periodogram : :class:`EFPeriodogram`
+        Epoch folding periodogram object
+    power : float
+        The value of the statistic
+
+    Other Parameters
+    ----------------
+    nsigma : float
+        The confidence level, in Gaussian standard deviations. The interval is two-sided, and
+        its upper end is the one-sided ``nsigma`` upper limit. If 0, the two ends are the same,
+        and they are the best estimate of the amplitude.
+
+    Returns
+    -------
+    low, high : float
+        The ends of the interval
+    """
+    from scipy.stats import norm
+
+    if input_ef_periodogram.kind == "Z2n":
+        half_dof = input_ef_periodogram.N
+    else:
+        half_dof = (input_ef_periodogram.nbin - 1) / 2
+
+    # If the statistic is the average of M segments, their sum is the one that corresponds to the
+    # total number of photons.
+    n_ave = int(getattr(input_ef_periodogram, "M", 1) or 1)
+    interval = signal_power_interval(
+        float(power) * n_ave, n=half_dof * n_ave, c=1 - 2 * norm.sf(nsigma)
+    )
+    return tuple(100 * a_from_ssig(ssig, input_ef_periodogram.ncounts) for ssig in interval)
+
+
 def _analyze_qffa_results(input_ef_periodogram, fname=None):
     """Search best candidates in a quasi-fast-folding search.
 
@@ -1960,14 +2025,16 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
         "power_cl_0.9",
         "pulse_amp",
         "pulse_amp_err",
-        "pulse_amp_cl_0.1",
-        "pulse_amp_cl_0.9",
-        "pulse_amp_ul_0.9",
+        "pulse_amp_low_1sigma",
+        "pulse_amp_high_1sigma",
+        "pulse_amp_low_3sigma",
+        "pulse_amp_high_3sigma",
+        "pulse_amp_ul_3sigma",
         "f_idx",
         "fdot_idx",
         "fddot_idx",
     ]
-    dtype = [str] + [float] * 15 + [int] * 3
+    dtype = [str] + [float] * 17 + [int] * 3
     # Single-trial probability, and corrected with the naive and calibrated
     # number of trials of the blind search
     names += ["p_1trial", "p_ntrial", "p_ntrial_adj"]
@@ -1981,11 +2048,9 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
     best_cand_table["power_cl_0.9"].info.format = ".2f"
     best_cand_table["fdot"].info.format = ".2e"
     best_cand_table["fddot"].info.format = "g"
-    best_cand_table["pulse_amp_cl_0.1"].info.format = ".2f"
-    best_cand_table["pulse_amp_cl_0.9"].info.format = ".2f"
-    best_cand_table["pulse_amp"].info.format = ".2f"
-    best_cand_table["pulse_amp_err"].info.format = ".2f"
-    best_cand_table["pulse_amp_ul_0.9"].info.format = ".2f"
+    for name in names:
+        if name.startswith("pulse_amp"):
+            best_cand_table[name].info.format = ".2f"
     for name in ("p_1trial", "p_ntrial", "p_ntrial_adj"):
         best_cand_table[name].info.format = ".2e"
     if p_corr is not None:
@@ -2013,7 +2078,7 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
                 input_ef_periodogram.fdots[f_idx, fdot_idx],
             )
             max_stat = input_ef_periodogram.stat[f_idx, fdot_idx]
-            sig_e1_m, sig_e1 = power_confidence_limits(max_stat, c=0.68, n=input_ef_periodogram.N)
+            sig_e1_m, _ = power_confidence_limits(max_stat, c=0.68, n=input_ef_periodogram.N)
             if max_stat < sig_e1_m:
                 # Only add one candidate
                 fmin = fmax = fdotmin = fdotmax = np.nan
@@ -2036,7 +2101,7 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
             allstats_f = input_ef_periodogram.stat
             f = input_ef_periodogram.freq[f_idx]
             max_stat = input_ef_periodogram.stat[f_idx]
-            sig_e1_m, sig_e1 = power_confidence_limits(max_stat, c=0.68, n=input_ef_periodogram.N)
+            sig_e1_m, _ = power_confidence_limits(max_stat, c=0.68, n=input_ef_periodogram.N)
             fmin, fmax = get_boundaries_from_level(
                 input_ef_periodogram.freq, input_ef_periodogram.stat, sig_e1_m, f
             )
@@ -2059,15 +2124,17 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
             idx_tuple = (f_idx, fdot_idx) if p_corr.ndim > 1 else f_idx
             detected = p_best[idx_tuple] < epsilon_det
 
-        sig_0, sig_1 = power_confidence_limits(max_stat, c=0.90, n=input_ef_periodogram.N)
-        amp = amp_err = amp_ul = amp_1 = amp_0 = np.nan
+        # The lower end of a two-sided 90% interval, used by plot.py for the contour
+        sig_0, _ = power_confidence_limits(max_stat, c=0.90, n=input_ef_periodogram.N)
+        amp = amp_err = amp_ul = np.nan
+        amp_1sigma = amp_3sigma = (np.nan, np.nan)
         if not detected:
-            amp_ul = a_from_ssig(sig_1, input_ef_periodogram.ncounts) * 100
+            _, amp_ul = _pulsed_amplitude_interval(input_ef_periodogram, max_stat, 3)
         else:
-            amp = a_from_ssig(max_stat, input_ef_periodogram.ncounts) * 100
-            amp_err = a_from_ssig(sig_e1, input_ef_periodogram.ncounts) * 100 - amp
-            amp_0 = a_from_ssig(sig_0, input_ef_periodogram.ncounts) * 100
-            amp_1 = a_from_ssig(sig_1, input_ef_periodogram.ncounts) * 100
+            amp, _ = _pulsed_amplitude_interval(input_ef_periodogram, max_stat, 0)
+            amp_1sigma = _pulsed_amplitude_interval(input_ef_periodogram, max_stat, 1)
+            amp_3sigma = _pulsed_amplitude_interval(input_ef_periodogram, max_stat, 3)
+            amp_err = (amp_1sigma[1] - amp_1sigma[0]) / 2
 
         row = [
             input_ef_periodogram.filename,
@@ -2083,8 +2150,8 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
             sig_0,
             amp,
             amp_err,
-            amp_0,
-            amp_1,
+            *amp_1sigma,
+            *amp_3sigma,
             amp_ul,
             f_idx,
             fdot_idx,
@@ -2806,7 +2873,10 @@ def _common_main(args, func):
 
         length = events.time.max() - events.time.min()
         segment_size = np.min([length, args.segment_size])
-        M = length // segment_size
+        # The fast searches always use the whole observation
+        M = 1
+        if not (args.fast or args.ffa):
+            M = _number_of_segments(events.time, segment_size)
 
         fdots = 0
 

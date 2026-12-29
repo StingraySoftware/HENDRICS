@@ -1,0 +1,1 @@
+The number of segments averaged by ``HENzsearch`` and ``HENefsearch`` with ``--segment-size``, and so the detection level, is now right also if the last segment is shorter, or if there are gaps. With ``--fast``, that always uses the whole observation, it is one.

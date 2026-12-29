@@ -5,8 +5,10 @@ from collections.abc import Iterable
 
 import numpy as np
 import pytest
+from scipy import stats
 from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
+from stingray.pulse.search import _folding_search
 
 from hendrics import base, efsearch
 from hendrics.base import HAS_PINT, HAS_SKIMAGE, hen_root
@@ -329,6 +331,96 @@ class TestCandidateErrors:
             assert np.array_equal(np.isnan(table[f"{name}_err_p"]), ~defined)
             assert np.all(table[f"{name}_err_n"][defined] < 0)
             assert np.all(table[f"{name}_err_p"][defined] > 0)
+
+
+class TestPulsedAmplitudeLimits:
+    """The pulsed amplitudes in the table of candidates, and their limits."""
+
+    ncounts = 20000
+
+    def _table(self, peak, kind="Z2n", nbin=16, n_harm=2, n_ave=1):
+        """The best candidate of a search with a single peak of the given height."""
+        freq = np.linspace(9, 10, 101)
+        stat = np.exp(-(((freq - 9.5) / 0.02) ** 2)) * peak
+        ef = EFPeriodogram(
+            freq,
+            stat,
+            kind,
+            nbin,
+            n_harm,
+            oversample=2,
+            M=n_ave,
+            ncounts=self.ncounts,
+            pepoch=55000,
+        )
+        return efsearch._analyze_qffa_results(ef)[0]
+
+    def _signal_power(self, amplitude):
+        """Total power of a sinusoid with this amplitude (in percent)."""
+        return self.ncounts / 2 * (amplitude / 100) ** 2
+
+    @pytest.mark.parametrize(
+        "kwargs,dof",
+        [
+            (dict(n_harm=2), 4),
+            (dict(n_harm=10, nbin=80), 20),
+            (dict(kind="EF", nbin=32), 31),
+            (dict(n_harm=2, n_ave=5), 20),
+        ],
+    )
+    def test_intervals(self, kwargs, dof):
+        """The measured power is as unlikely as it should be at the ends of the 1- and 3-sigma
+        intervals, and right in the middle of the distribution for the best value."""
+        peak = 100
+        row = self._table(peak, **kwargs)
+        total = peak * kwargs.get("n_ave", 1)
+
+        def prob_lower(column):
+            return stats.ncx2.cdf(total, dof, self._signal_power(row[column]))
+
+        assert np.isclose(prob_lower("pulse_amp"), 0.5, atol=1e-3)
+        for nsigma in (1, 3):
+            tail = stats.norm.sf(nsigma)
+            assert np.isclose(1 - prob_lower(f"pulse_amp_low_{nsigma}sigma"), tail, rtol=0.01)
+            assert np.isclose(prob_lower(f"pulse_amp_high_{nsigma}sigma"), tail, rtol=0.01)
+        assert np.isnan(row["pulse_amp_ul_3sigma"])
+
+    @pytest.mark.parametrize("length,segment_size", [(99.9, 20), (100, 1e32), (100, 30), (100, 33)])
+    @pytest.mark.parametrize("gap", [False, True])
+    def test_number_of_segments(self, length, segment_size, gap):
+        """The number of averaged segments is the one that Stingray uses in the search."""
+        times = np.linspace(0, length, 1000) + 10
+        if gap:
+            times = times[(times < 45) | (times > 72)]
+        segments = []
+
+        def count_segments(phase):
+            segments.append(phase.size)
+            return 0.0
+
+        _folding_search(count_segments, times, [1.0], segment_size=segment_size)
+        assert efsearch._number_of_segments(times, segment_size) == len(segments)
+
+    def test_upper_limit(self, capsys):
+        """Without a detection, there is only a one-sided 3-sigma upper limit."""
+        peak = 12
+        row = self._table(peak)
+        limit = row["pulse_amp_ul_3sigma"]
+        prob = stats.ncx2.cdf(peak, 4, self._signal_power(limit))
+        assert np.isclose(prob, stats.norm.sf(3), rtol=0.01)
+        for column in ("pulse_amp", "pulse_amp_low_1sigma", "pulse_amp_high_3sigma"):
+            assert np.isnan(row[column])
+        efsearch.print_qffa_results(row.table)
+        assert f"<{limit:.2f} (3 sigma)" in capsys.readouterr().out
+
+    def test_printed_interval(self, capsys):
+        """The errors printed with the amplitude are the distances from the 1-sigma limits."""
+        row = self._table(100)
+        capsys.readouterr()
+        efsearch.print_qffa_results(row.table)
+        amp = row["pulse_amp"]
+        low, high = row["pulse_amp_low_1sigma"], row["pulse_amp_high_1sigma"]
+        assert f"{amp:.2f} -{amp - low:.2f} +{high - amp:.2f}" in capsys.readouterr().out
 
 
 class TestEFsearch:
@@ -718,6 +810,14 @@ class TestEFsearch:
         plot_folding([outfile], ylog=True, output_data_file="bla.qdp")
 
         # assert "Upper limit for sinusoids:" in caplog.text
+        os.unlink(outfile)
+
+    def test_fast_search_ignores_segment_size(self):
+        """The fast search uses the whole observation: the power is not an average."""
+        outfile = main_zsearch(
+            [self.dum, "-f", "9.85", "-F", "9.95", "--fast", "--segment-size", "5"]
+        )[0]
+        assert load_folding(outfile).M == 1
         os.unlink(outfile)
 
     @pytest.mark.parametrize("options", [["--force-memmap"], []])

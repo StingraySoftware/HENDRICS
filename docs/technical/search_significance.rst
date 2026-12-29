@@ -291,6 +291,84 @@ interbinning, that the resulting probabilities are uniformly distributed for
     Stretch of the noise distribution of the in-between bins as a function of
     z. ``HENaccelsearch`` uses integer z values with the default ``--delta-z``.
 
+.. _pulsed-amplitude-limits:
+
+Pulsed amplitude and its limits
+-------------------------------
+
+If the brightness changes as :math:`1 + a \sin\phi`, the *pulsed amplitude* is :math:`a`. Without noise,
+the power of :math:`N_{\rm ph}` photons would be :math:`P_s = N_{\rm ph} a^2 / 2`. But noise is always
+there, and it changes the power in two ways: it adds something (on average, :math:`2N` for
+:math:`Z^2_N`), and it makes the result different each time. If we know :math:`P_s`, the probability of
+each measured power :math:`P` is known: it is a *noncentral* :math:`\chi^2` distribution with
+:math:`2N` degrees of freedom (`Groth 1975
+<https://ui.adsabs.harvard.edu/abs/1975ApJS...29..285G>`__, `Vaughan et al. 1994
+<https://ui.adsabs.harvard.edu/abs/1994ApJ...435..362V>`__). If you compare the numbers with Groth (1975),
+multiply his powers by 2: his noise has an average power of 1, ours of 2.
+
+We have the opposite problem: we know :math:`P`, and we want :math:`P_s`. So, we try many values of
+:math:`P_s`, and we keep the ones for which our :math:`P` is not too strange. The table of candidates
+(the file ending with ``_best_cands.csv``) contains, in percent:
+
+``pulse_amp``
+    The best value: noise is equally likely to give a power higher or lower than the measured one.
+``pulse_amp_low_1sigma``, ``pulse_amp_high_1sigma``
+    The interval that contains the true value 68.3% of the times. It is *two-sided*: the true
+    value is lower than the interval 15.9% of the times, and higher 15.9% of the times.
+    ``pulse_amp_err`` is half of its width.
+``pulse_amp_low_3sigma``, ``pulse_amp_high_3sigma``
+    The same, but for 99.73% of the times.
+``pulse_amp_ul_3sigma``
+    If there is no detection, only the upper limit is given. It is *one-sided*: the true value is higher
+    than the limit only 0.135% of the times. It is calculated as the upper end of the 3-sigma interval.
+
+Detections are also one-sided: only powers that are too *high* for noise are interesting, and not the
+ones that are too low.
+
+The number of degrees of freedom is ``nbin - 1`` for epoch folding. With ``--segment-size``, the power is the
+average of :math:`M` segments. Then we use the sum of the powers, that has :math:`M` times as many degrees
+of freedom.
+
+We tested the intervals with 1500 simulated powers for each case. The 1-sigma interval should contain
+the true value 68.3% of the times. Before version 9.0, HENDRICS calculated the interval around the measured
+power, without considering that noise adds to it. This is almost right with one harmonic, and very wrong
+with many:
+
+.. list-table:: How often the 1-sigma interval contains the true value
+    :header-rows: 1
+
+    * - Harmonics
+      - :math:`P_s`
+      - Before 9.0
+      - Now
+    * - 1
+      - 40
+      - 68%
+      - 69%
+    * - 2
+      - 40
+      - 66%
+      - 68%
+    * - 4
+      - 40
+      - 45%
+      - 68%
+    * - 10
+      - 40
+      - 1%
+      - 67%
+    * - 10
+      - 100
+      - 19%
+      - 68%
+
+There are two things that these limits do not consider:
+
+- a candidate is the highest of many peaks, and part of its height can be luck. The amplitude of a
+  candidate just above the detection level is probably a bit too high;
+- some signal is lost if the pulsation is between two points of the search grid, or if the detector has
+  dead time. The true amplitude can then be higher.
+
 .. _targeted-search-significance:
 
 Targeted searches
