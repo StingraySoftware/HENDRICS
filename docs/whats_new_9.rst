@@ -81,6 +81,8 @@ What is new
 - ``HENzsearch --weight-on`` and ``HENefsearch --weight-on`` give each photon a weight, for
   example the probability that it comes from the source and not from the background. This
   makes fainter pulsations visible. See :ref:`weights-and-errors`.
+- The amplitude of the pulsations is also printed in photons per second, that do not depend on the
+  background. See :ref:`pulsed-amplitude-limits`.
 - The window of ``HENphaseogram`` shows the probability that the pulsation is due to noise.
 - ``HENcalibrate --rough`` works with RXTE/PCA too.
 - ``HENsplitevents`` and ``HENjoinevents`` keep all the information in the event files, such

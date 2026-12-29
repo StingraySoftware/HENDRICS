@@ -98,6 +98,7 @@ class EFPeriodogram:
         known_freq_err=0.0,
         known_fdot_err=0.0,
         local_fdot_err=None,
+        exposure=None,
     ):
         self.freq = freq
         self.stat = stat
@@ -120,6 +121,8 @@ class EFPeriodogram:
         self.mjdref = mjdref
         self.upperlim = upperlim
         self.ncounts = ncounts
+        # Total length of the good time intervals, in seconds
+        self.exposure = exposure
         # Spin solution expected at ``pepoch`` from a previously known
         # ephemeris, used to charge a targeted search fewer trials than a
         # blind one. NaN when no prior was given.

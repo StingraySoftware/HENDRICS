@@ -10,6 +10,7 @@ from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
 from stingray.pulse.search import _folding_search
 
+from astropy.table import Table
 from hendrics import base, efsearch
 from hendrics.base import HAS_PINT, HAS_SKIMAGE, hen_root
 from hendrics.efsearch import (
@@ -421,6 +422,37 @@ class TestPulsedAmplitudeLimits:
         amp = row["pulse_amp"]
         low, high = row["pulse_amp_low_1sigma"], row["pulse_amp_high_1sigma"]
         assert f"{amp:.2f} -{amp - low:.2f} +{high - amp:.2f}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("amplitude", [0, 0.5])
+def test_pulsed_amplitude_in_counts_per_second(tmp_path, monkeypatch, capsys, amplitude):
+    """The pulsed amplitude does not depend on the background, and gaps are not counted."""
+    monkeypatch.chdir(tmp_path)
+    rng = np.random.default_rng(12)
+    freq, source_rate, background_rate = 1.2345, 10, 20
+    gti = np.array([[0, 1000], [3000, 4000]])
+    source, background = (
+        np.concatenate([rng.uniform(*g, rng.poisson(rate * 1000)) for g in gti])
+        for rate in (source_rate * 1.5, background_rate)
+    )
+    pulse = 1 + amplitude * np.sin(2 * np.pi * freq * source)
+    source = source[rng.uniform(0, 1.5, source.size) < pulse]
+    times = np.sort(np.concatenate((source, background)))
+    fname = "ev" + HEN_FILE_EXTENSION
+    save_events(EventList(times, gti=gti, mjdref=55000), fname)
+    (outfile,) = main_zsearch([fname, "-f", "1.23", "-F", "1.24", "--fast"])
+    assert "Pulsed amplitude (ct/s)" in capsys.readouterr().out
+
+    table = Table.read(outfile + "_best_cands.csv")[0]
+    assert table["ncounts"] == times.size
+    assert table["exposure"] == 2000
+    rate = table["ncounts"] / table["exposure"] / 100
+    if amplitude > 0:
+        error = table["pulse_amp_err"] * rate
+        assert 0 < error < 0.5
+        assert np.isclose(table["pulse_amp"] * rate, amplitude * source_rate, atol=3 * error)
+    else:
+        assert 0 < table["pulse_amp_ul_3sigma"] * rate < 2
 
 
 class TestEFsearch:

@@ -1,0 +1,1 @@
+``HENzsearch --fast`` and ``HENplot`` also print the pulsed amplitude in photons per second, and the table of candidates has two new columns: the number of photons (``ncounts``) and the length of the good time intervals (``exposure``).
