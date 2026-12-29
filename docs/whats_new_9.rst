@@ -47,6 +47,9 @@ What to calculate again
   subtracted. Before version 8.6.1, the noise was calculated from the counts, and not from
   the error bars in the file. The power spectra had too much noise.
 
+- **Accelerated searches** (``HENaccelsearch``) of data with a coarse time resolution, such as those
+  of the EPIC-pn camera of XMM-Newton (0.073 s in full frame mode). They found many false pulsations.
+
 What changes a little
 ---------------------
 

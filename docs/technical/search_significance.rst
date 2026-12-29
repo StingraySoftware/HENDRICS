@@ -237,6 +237,13 @@ the detection threshold by about 10 in Leahy power compared with the old count
 of one trial per frequency bin. The numbers were measured with 10000
 simulations, with ``zmax`` 0, 10 and 100.
 
+Many detectors only measure times that are multiples of a time resolution, written in the event file.
+Then, the time bins of the light curve must contain a whole number of these multiples. Otherwise some
+bins contain, for example, two of them and others only one, at regular intervals, and this looks like a
+pulsation. So, ``HENaccelsearch`` uses a multiple of the time resolution as bin time, and starts the bins
+halfway between two possible arrival times. It cannot look for frequencies higher than one half of the
+inverse of the bin time: if you ask for them, it reduces the maximum frequency, with a warning.
+
 ``HENaccelsearch`` delegates the search to Stingray, which only returns the
 candidates above a power threshold computed with :math:`n_{\rm freq}` trials.
 HENDRICS asks instead for the threshold corresponding to the requested false

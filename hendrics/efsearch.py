@@ -3094,6 +3094,41 @@ def main_z2vspf(args=None):
         plt.close(fig)
 
 
+def _start_of_time_bins(times, start, resolution):
+    """Shift the start of the time bins, so that no photon is at the edge between two bins.
+
+    If the detector only measures times that are multiples of ``resolution``, and the bins start
+    at one of them, small rounding errors put each photon in a bin or in the previous one,
+    at random. This makes spurious peaks in the power spectrum.
+
+    Parameters
+    ----------
+    times : array of floats
+        The arrival times
+    start : float
+        The first allowed time
+    resolution : float
+        The time resolution of the data
+
+    Returns
+    -------
+    new_start : float
+        The start of the bins, at most one ``resolution`` before ``start``
+
+    Examples
+    --------
+    >>> times = 100 + np.arange(20) * 0.5
+    >>> assert np.isclose(_start_of_time_bins(times, 100, 0.5), 99.75)
+    >>> assert np.isclose(_start_of_time_bins(times + 0.2, 100, 0.5), 99.95)
+    >>> assert np.isclose(_start_of_time_bins(times + 0.1, 100, 0.5), 99.85)
+    """
+    # Average position of the photons between one multiple of the resolution and the next. It is
+    # an angle, so that 0.01 and 0.99 are close to each other.
+    angles = 2 * np.pi * np.asarray((times - start) / resolution % 1, dtype=float)
+    position = np.angle(np.mean(np.exp(1j * angles))) / (2 * np.pi)
+    return start + (position - 0.5) % -1 * resolution
+
+
 def main_accelsearch(args=None):
     from .base import _add_default_args, check_negative_numbers_in_args
 
@@ -3234,35 +3269,46 @@ def main_accelsearch(args=None):
     if emin is not None or emax is not None:
         events, elabel = filter_energy(events, emin, emax)
 
-    tstart = events.gti[0, 0]
     GTI = events.gti
-    max_length = GTI.max() - tstart
     event_times = events.time
-
     t0 = GTI[0, 0]
+
+    resolution = getattr(events, "dt", None) or 0
+    if resolution > 0:
+        # If the bins are not multiples of the time resolution of the data, some contain more
+        # multiples than others, and this makes spurious peaks in the power spectrum.
+        dt = events.suggest_compatible_dt(dt)
+        t0 = _start_of_time_bins(event_times, t0, resolution)
+        if fmin >= 0.5 / dt:
+            raise ValueError(
+                f"The time resolution of the data ({resolution:g} s) only allows searches "
+                f"below {0.5 / dt:g} Hz"
+            )
+        if fmax > 0.5 / dt:
+            warnings.warn(
+                f"The time resolution of the data ({resolution:g} s) only allows searches "
+                f"below {0.5 / dt:g} Hz. Changing the maximum frequency."
+            )
+            fmax = 0.5 / dt
+
+    max_length = GTI.max() - t0
     Nbins = int(np.rint(max_length / dt))
     if Nbins > 10**8:
         log.info(f"The number of bins is more than 100 millions: {Nbins}. Using memmap.")
 
-    dt = adjust_dt_for_power_of_two(dt, max_length)
+    if resolution <= 0:
+        dt = adjust_dt_for_power_of_two(dt, max_length)
 
+    first_time = 0.0
     if args.pad_to_double:
-        times = memmapped_arange(-0.5 * max_length, 1.5 * max_length, dt)
-        counts = histogram(
-            (event_times - t0).astype(np.double),
-            bins=times.size,
-            range=[
-                -np.double(max_length) * 0.5,
-                np.double(max_length - dt) * 1.5,
-            ],
-        )
-    else:
-        times = memmapped_arange(0, max_length, dt)
-        counts = histogram(
-            (event_times - t0).astype(np.double),
-            bins=times.size,
-            range=[0, np.double(max_length - dt)],
-        )
+        # A whole number of bins, so that t0 is still at the start of a bin
+        first_time = -np.ceil(0.5 * max_length / dt) * dt
+    times = memmapped_arange(first_time, max_length - first_time, dt)
+    counts = histogram(
+        (event_times - t0).astype(np.double),
+        bins=times.size,
+        range=[np.double(first_time), np.double(first_time + times.size * dt)],
+    )
 
     if args.detrend is not None:
         log.info("Detrending light curve")

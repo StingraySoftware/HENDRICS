@@ -1,0 +1,1 @@
+``HENaccelsearch`` no longer finds false pulsations in data with a coarse time resolution, such as those of XMM-Newton/EPIC-pn: the bin time is now a multiple of the time resolution of the data, if it is in the event file.
