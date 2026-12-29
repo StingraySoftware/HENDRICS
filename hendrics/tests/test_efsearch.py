@@ -10,6 +10,7 @@ from stingray.events import EventList
 from stingray.lightcurve import Lightcurve
 from stingray.pulse.search import _folding_search
 
+from astropy.table import Table
 from hendrics import base, efsearch
 from hendrics.base import HAS_PINT, HAS_SKIMAGE, hen_root
 from hendrics.efsearch import (
@@ -1393,3 +1394,42 @@ def test_accelsearch_detrend_removes_the_mean(tmp_path, monkeypatch):
     save_events(EventList(times, gti=[[0, 1000]], mjdref=55000), fname)
     with pytest.warns(UserWarning, match="The accelsearch functionality"), pytest.raises(Stop):
         main_accelsearch([fname, "--fmin", "0.5", "--fmax", "1", "--detrend", "20"])
+
+
+@pytest.mark.parametrize("options", [[], ["--pad-to-double"]])
+@pytest.mark.parametrize("position", [0, 0.3])
+def test_accelsearch_coarse_time_resolution(tmp_path, position, options):
+    """With coarse arrival times, the search finds the pulsation, and nothing in the noise.
+
+    ``position`` is where the photons are, between one multiple of the resolution and the next.
+    """
+    rng = np.random.default_rng(1)
+    resolution, length, freq, start = 0.0734, 2000.0, 1.234, 3e8
+    all_times = np.arange(0.5, int(length / resolution)) * resolution
+    for amplitude in [0, 0.3]:
+        rate = 1.5 * (1 + amplitude * np.sin(2 * np.pi * freq * all_times))
+        times = start + np.repeat(all_times + (position - 0.5) * resolution, rng.poisson(rate))
+        fname = str(tmp_path / ("ev" + HEN_FILE_EXTENSION))
+        gti = [[start, start + length]]
+        save_events(EventList(times, gti=gti, mjdref=55000, dt=resolution), fname)
+        with pytest.warns(UserWarning, match="The accelsearch functionality"):
+            outfile = main_accelsearch(
+                [fname, "--fmin", "0.1", "--fmax", "2", "--zmax", "2", *options]
+            )
+        table = Table.read(outfile)
+        if amplitude == 0:
+            assert len(table) == 0
+        else:
+            best = table[np.argmax(table["power"])]
+            assert np.isclose(best["frequency"], freq, atol=1 / length)
+
+
+def test_accelsearch_frequency_too_high_for_the_resolution(tmp_path):
+    """The search stops at the highest frequency that the time resolution allows (here, 5 Hz)."""
+    fname = str(tmp_path / ("ev" + HEN_FILE_EXTENSION))
+    times = np.random.default_rng(1).integers(0, 1000, 1000) * 0.1 + 0.05
+    save_events(EventList(np.sort(times), gti=[[0, 100]], mjdref=55000, dt=0.1), fname)
+    with pytest.warns(UserWarning, match="below 5 Hz. Changing the maximum frequency"):
+        main_accelsearch([fname, "--fmin", "1", "--fmax", "10", "--zmax", "1"])
+    with pytest.raises(ValueError, match="below 5 Hz"), pytest.warns(UserWarning):
+        main_accelsearch([fname, "--fmin", "6", "--fmax", "10", "--zmax", "1"])
