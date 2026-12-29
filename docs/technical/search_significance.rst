@@ -235,7 +235,8 @@ value, and coarser steps count the rows as independent. For the default search
 (``zmax`` 100, ``delta_z`` 1) this is 181 trials per frequency bin, which raises
 the detection threshold by about 10 in Leahy power compared with the old count
 of one trial per frequency bin. The numbers were measured with 10000
-simulations, with ``zmax`` 0, 10 and 100.
+simulations, with ``zmax`` 0, 10 and 100. The simulations use Stingray 3.0, which corrects the search for
+positive accelerations; before, the numbers were slightly higher, so the table is still safe.
 
 Many detectors only measure times that are multiples of a time resolution, written in the event file.
 Then, the time bins of the light curve must contain a whole number of these multiples. Otherwise some
@@ -284,6 +285,7 @@ introduces. The single-trial probability of an in-between bin is
 are independent and :math:`s = \pi^2/8 \approx 1.23`: without this correction,
 a noise power :math:`P` in an in-between bin looked as significant as a power
 :math:`1.23\,P` really is.
+With the drift correction, :math:`s` is at most 4% larger than this.
 
 HENDRICS recognizes in-between bins from their frequency (Stingray reports
 :math:`r/T`, so :math:`r` is a half integer), and computes :math:`s(z)` from
@@ -473,14 +475,14 @@ trials).
       - 0.79, 0.85, 1.2
     * - ``HENaccelsearch``
       - 1
-      - 4.0, 5.8, 6.4
-      - 1.09, 1.29, 1.2
-      - 0.83, 0.92, 0.5
+      - 3.9, 5.2, 6.6
+      - 1.03, 1.28, 1.0
+      - 0.79, 0.92, 0.5
     * - ``HENaccelsearch``
       - 100
-      - 3.5, 5.0, 5.0
-      - 1.18, 1.39, 0.8
-      - 0.83, 0.92, 0.5
+      - 3.4, 4.5, 5.4
+      - 1.12, 1.42, 1.0
+      - 0.79, 0.92, 0.5
 
 The figures at 0.1% rest on about ten events each, and are uncertain by
 :math:`\pm 0.4`.
