@@ -1,7 +1,6 @@
 """Interactive phaseogram."""
 
 import argparse
-import copy
 import warnings
 from abc import abstractmethod
 
@@ -10,6 +9,7 @@ import numpy as np
 from matplotlib.gridspec import GridSpec
 from matplotlib.widgets import Button, Slider
 from scipy.interpolate import interp1d
+from stingray.events import EventList
 from stingray.pulse.pulsar import fftfit, pulse_phase
 from stingray.pulse.search import phaseogram
 from stingray.stats import htest_probability
@@ -98,6 +98,7 @@ class BasePhaseogram:
         object=None,
         plot_only=False,
         time_corr=None,
+        time_corr_times=None,
         model=None,
         colormap=DEFAULT_COLORMAP,
         **kwargs,
@@ -133,6 +134,11 @@ class BasePhaseogram:
             Position of the pulsar
         object : str
             Name of the pulsar
+        time_corr : array-like
+            Difference between the original times and those in ``ev_times``, if these were
+            corrected for the orbit
+        time_corr_times : array-like
+            Corrected times where ``time_corr`` was calculated. By default, ``ev_times``
         **kwargs : keyword args
             additional arguments to pass to `self._construct_widgets`
         """
@@ -155,6 +161,7 @@ class BasePhaseogram:
         self.pepoch = assign_value_if_none(pepoch, ev_times[0])
 
         self.time_corr = assign_value_if_none(time_corr, np.zeros_like(ev_times))
+        time_corr_times = np.asarray(assign_value_if_none(time_corr_times, self.ev_times))
         self.freq = freq
         self.norm = norm
         self.position = position
@@ -162,13 +169,13 @@ class BasePhaseogram:
         self.timing_model_string = ""
 
         self.time_corr_fun = interp1d(
-            self.ev_times,
+            time_corr_times,
             self.time_corr,
             bounds_error=False,
             fill_value="extrapolate",
         )
         self.time_corr_mjd_fun = interp1d(
-            self.ev_times / 86400 + self.mjdref,
+            time_corr_times / 86400 + self.mjdref,
             self.time_corr / 86400,
             bounds_error=False,
             fill_value="extrapolate",
@@ -620,9 +627,7 @@ class InteractivePhaseogram(BasePhaseogram):
         if not np.isfinite(ph) or not np.isfinite(phe):
             warnings.warn("The pulse profile is not adequate for TOA fitting.")
             return
-        # Choose a pulse close to one of the events, where the correction for the orbit is known
-        middle = np.argmin(np.abs(corrected_times - np.mean(corrected_times)))
-        toa, local_freq = _closest_pulse(corrected_times[middle], ph, self.pepoch, *solution)
+        toa, local_freq = _closest_pulse(np.mean(corrected_times), ph, self.pepoch, *solution)
         toaerr = phe / local_freq
         full_toa = toa / 86400 + self.mjdref
         full_toaerr = toaerr * 1e6
@@ -664,12 +669,14 @@ class InteractivePhaseogram(BasePhaseogram):
             for t, te in zip(toa_corr, toaerr):
                 print(self.label, 0, t, te, "@", file=fobj)
 
-        if hasattr(self, "model"):
-            if hasattr(self.model, "TZRMJD"):
-                self.model.TZRMJD.value = full_toa_corr
-                self.model.TZRSITE.value = "@"
+        if self.model is not None:
+            _set_reference_pulse(self.model, full_toa_corr)
 
         self.timing_model_string = self.get_timing_model_string()
+        if self.model is None:
+            self.timing_model_string += (
+                f"TZRMJD        {full_toa_corr}\nTZRSITE       @\nTZRFRQ        0\n"
+            )
 
         with open(self.label + ".par", "w") as fobj:
             print(self.timing_model_string, file=fobj)
@@ -823,6 +830,57 @@ class BinaryPhaseogram(BasePhaseogram):
         return self.orbital_period, self.asini, self.t0
 
 
+def _set_reference_pulse(model, pulse_mjd):
+    """Set the pulse with phase 0 in a PINT timing model.
+
+    Parameters
+    ----------
+    model : `pint.models.TimingModel`
+        The timing model. If it does not have a reference pulse, we add it.
+    pulse_mjd : float
+        Arrival time of the pulse at the Solar System barycenter
+    """
+    if not hasattr(model, "TZRMJD"):
+        from pint.models.absolute_phase import AbsPhase
+
+        model.add_component(AbsPhase(), validate=False)
+
+    model.TZRMJD.value = pulse_mjd
+    model.TZRSITE.value = "@"
+    # Zero means infinite frequency: high-energy photons have no delay from the interstellar medium
+    model.TZRFRQ.value = 0.0
+    model.validate()
+
+
+def _sample_orbit_correction(events, parameter_file, step=10):
+    """Calculate the correction for the orbit at regular times, also where there are no events.
+
+    Parameters
+    ----------
+    events : `stingray.events.EventList` object
+        The event list, not corrected for the orbit
+    parameter_file : str
+        The parameter file with the orbital solution
+    step : float
+        Maximum distance between the times, in seconds
+
+    Returns
+    -------
+    corrected_times : array
+        Times corrected for the orbit
+    correction : array
+        Difference between the original and the corrected times
+    """
+    start, stop = np.min(events.time), np.max(events.time)
+    times = np.linspace(start, stop, int(np.ceil((stop - start) / step)) + 2)
+    # deorbit_events only uses these data
+    sampled = EventList(
+        times, gti=events.gti, mjdref=events.mjdref, ephem=getattr(events, "ephem", None)
+    )
+    corrected_times = deorbit_events(sampled, parameter_file).time
+    return corrected_times, times - corrected_times
+
+
 def run_interactive_phaseogram(
     event_file,
     freq,
@@ -909,9 +967,9 @@ def run_interactive_phaseogram(
             colormap=colormap,
         )
     else:
-        events_save = copy.deepcopy(events)
-        model = None
+        model = time_corr = time_corr_times = None
         if deorbit_par is not None:
+            time_corr_times, time_corr = _sample_orbit_correction(events, deorbit_par)
             events = deorbit_events(events, deorbit_par)
             model = get_model(deorbit_par)
 
@@ -931,7 +989,8 @@ def run_interactive_phaseogram(
             object=name,
             position=position,
             plot_only=plot_only,
-            time_corr=events_save.time - events.time,
+            time_corr=time_corr,
+            time_corr_times=time_corr_times,
             model=model,
             colormap=colormap,
         )
