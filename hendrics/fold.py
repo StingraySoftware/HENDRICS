@@ -326,6 +326,35 @@ def _rebin_template(template, nbin):
     return template.reshape((nbin, -1)).mean(axis=1)
 
 
+def _fit_pulse_phase(profile, template, sigma=None):
+    """Fit the phase of a pulse profile with ``fftfit``.
+
+    Parameters
+    ----------
+    profile : array
+        The pulse profile
+    template : array
+        The template, with the same number of bins
+    sigma : array, default None
+        Errors on the profile
+
+    Returns
+    -------
+    phase, error : float
+        Phase of the pulse and its error. Both are NaN if there is no pulse to fit
+    """
+    from stingray.pulse.pulsar import fftfit
+
+    try:
+        _, _, phase, error = fftfit(profile, template=template, sigma=sigma)
+    except ValueError as e:
+        # fftfit finds no minimum in a few profiles out of 1000, if they only contain noise
+        if "must have different signs" not in str(e):
+            raise
+        return np.nan, np.nan
+    return phase, error
+
+
 def _closest_pulse(time, peak_phase, pepoch, *frequency_derivatives):
     """Find the pulse closest to a given time.
 
@@ -409,7 +438,7 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     toa_err : array-like
         errorbars on TOAs, in the same units as TOAs.
     """
-    from stingray.pulse.pulsar import fftfit, fold_events
+    from stingray.pulse.pulsar import fold_events
 
     template = kwargs.get("template")
     mjdref = kwargs.get("mjdref")
@@ -473,7 +502,7 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
         # Without a pulse shape, or if some phases were never observed, there is nothing to fit
         ph, phe = np.nan, np.nan
         if np.all(np.isfinite(profile)) and np.ptp(profile) > 0:
-            _, _, ph, phe = fftfit(profile, template=template, sigma=profile_err)
+            ph, phe = _fit_pulse_phase(profile, template, sigma=profile_err)
 
         if not np.isfinite(ph) or not np.isfinite(phe):
             warnings.warn(f"Invalid TOA in interval {start}-{stop} (idxs {startidx}:{stopidx})")

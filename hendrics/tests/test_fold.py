@@ -8,6 +8,7 @@ import pytest
 from stingray.pulse.pulsar import pulse_phase
 
 from hendrics.fold import (
+    _fit_pulse_phase,
     create_template_from_profile,
     create_template_from_profile_harm,
     create_template_from_profile_sins,
@@ -181,3 +182,17 @@ def test_toas_with_integer_gtis():
     )
     assert np.allclose(toas, toas_float, rtol=0, atol=1e-9)
     assert np.allclose(errs, errs_float)
+
+
+def test_fit_pulse_phase_without_a_pulse():
+    """Some profiles with only noise make fftfit fail: this must not stop the calculation."""
+    phases = np.arange(64) / 64
+    template = np.exp(-0.5 * (np.minimum(phases, 1 - phases) / 0.05) ** 2)
+    for seed in range(300):
+        profile = np.random.default_rng(seed).poisson(2, 64)
+        # This raised a ValueError, e.g. for seed 15
+        phase, error = _fit_pulse_phase(profile, template)
+        assert np.isfinite(phase) == np.isfinite(error)
+
+    phase, error = _fit_pulse_phase(np.roll(template, 16) * 100, template)
+    assert np.isclose(phase, 0.25, atol=0.001)

@@ -1,0 +1,1 @@
+Intervals with no visible pulse do not stop anymore the calculation of the pulse arrival times in ``HENphaseogram``: ``fftfit`` failed for a few noisy profiles out of 1000.

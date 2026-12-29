@@ -10,7 +10,7 @@ from matplotlib.gridspec import GridSpec
 from matplotlib.widgets import Button, Slider
 from scipy.interpolate import interp1d
 from stingray.events import EventList
-from stingray.pulse.pulsar import fftfit, pulse_phase
+from stingray.pulse.pulsar import pulse_phase
 from stingray.pulse.search import phaseogram
 from stingray.stats import htest_probability
 from stingray.utils import assign_value_if_none
@@ -23,6 +23,7 @@ from .base import deorbit_events, get_model, hen_root, normalize_dyn_profile
 from .efsearch import h_test
 from .fold import (
     _closest_pulse,
+    _fit_pulse_phase,
     _rebin_template,
     create_default_template,
     filter_energy,
@@ -623,7 +624,7 @@ class InteractivePhaseogram(BasePhaseogram):
         # The peak of this template is at phase 0, so the fitted phase is that of the pulse peak
         template = normalized_template(template, tomax=True, subtract_min=False)
 
-        _, _, ph, phe = fftfit(template_raw, template=_rebin_template(template, template_raw.size))
+        ph, phe = _fit_pulse_phase(template_raw, _rebin_template(template, template_raw.size))
         if not np.isfinite(ph) or not np.isfinite(phe):
             warnings.warn("The pulse profile is not adequate for TOA fitting.")
             return
