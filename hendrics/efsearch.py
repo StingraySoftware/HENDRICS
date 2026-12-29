@@ -2815,6 +2815,12 @@ def _common_main(args, func):
             if ftype != "events":
                 raise ValueError("--weight-on needs an event list")
             out_fname += f"_weight{args.weight_on}"
+        for option in ("fast", "ffa"):
+            if ftype == "lc" and getattr(args, option):
+                raise ValueError(
+                    f"--{option} needs an event list: it would ignore the counts of the light curve "
+                    f"{fname}. Use the original events, or search without --{option}"
+                )
 
         if ftype == "events":
             if hasattr(events, "mjdref"):

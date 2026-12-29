@@ -1,0 +1,1 @@
+``HENzsearch --fast``, ``HENzsearch --ffa`` and ``HENefsearch --ffa`` stop with an error if the input is a light curve. Before, they ignored the counts, and missed all pulsations. Use an event list, or search without these options.

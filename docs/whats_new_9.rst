@@ -42,6 +42,7 @@ What to calculate again
 - **Searches for pulsations in light curves** (instead of event files) with ``HENzsearch`` and
   ``HENefsearch``. The pulsed amplitudes were wrong, often by a factor of 2 or more. If the light curve
   was in counts per second, or the background was subtracted, the search also found false pulsations.
+  With ``--fast`` and ``--ffa``, it missed all pulsations: now it stops with an error.
 
 - **Energies from** ``HENcalibrate`` **without** ``--rmf``, if the data are not from NuSTAR. It used the
   rmf file of NuSTAR (the file that gives the energy of each channel), so the energies were wrong.

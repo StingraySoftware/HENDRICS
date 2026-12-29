@@ -1413,6 +1413,15 @@ def test_dynamical_search_of_light_curves(tmp_path):
     assert np.allclose(freqs[np.argmax(stats, axis=1)], 1.2345, atol=0.003)
 
 
+@pytest.mark.parametrize("option", ["--fast", "--ffa"])
+def test_fast_searches_need_events(tmp_path, option):
+    """The fast searches only use the times: with light curves, they would miss all pulsations."""
+    fname = str(tmp_path / ("lc" + HEN_FILE_EXTENSION))
+    save_lcurve(_simulate_pulsed_lc("counts", 0.3), fname)
+    with pytest.raises(ValueError, match=f"{option} needs an event list"):
+        main_zsearch([fname, "-f", "1.22", "-F", "1.25", option])
+
+
 def test_weighted_search_needs_events(tmp_path):
     """Light curves have no photons to give a weight to."""
     fname = str(tmp_path / ("lc" + HEN_FILE_EXTENSION))
