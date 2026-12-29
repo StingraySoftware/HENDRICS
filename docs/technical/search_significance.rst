@@ -329,6 +329,13 @@ We have the opposite problem: we know :math:`P`, and we want :math:`P_s`. So, we
     If there is no detection, only the upper limit is given. It is *one-sided*: the true value is higher
     than the limit only 0.135% of the times. It is calculated as the upper end of the 3-sigma interval.
 
+These amplitudes are a fraction of *all* the photons, so they are lower if there is more background. To
+compare different observations, it is often better to use photons per second, that do not depend on the
+background. ``HENzsearch --fast`` and ``HENplot`` print this value too. To calculate it from the numbers in
+the table, use ``pulse_amp / 100 * ncounts / exposure``, where ``ncounts`` is the number of photons and
+``exposure`` is the total length of the good time intervals, in seconds. It is not corrected for dead time.
+It is not available for light curves, for searches with ``--weight-on``, or made with HENDRICS 8 or older.
+
 Detections are also one-sided: only powers that are too *high* for noise are interesting, and not the
 ones that are too low.
 

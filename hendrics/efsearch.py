@@ -1568,7 +1568,26 @@ def print_qffa_results(best_cand_table):
             )
         ]
 
-    columns = ["mjd", "f", "fdot", "fddot", "power", "p_ntrial_adj", "Pulsed amplitude (%)"]
+    amplitudes = ["Pulsed amplitude (%)"]
+    if np.all(np.isfinite(newtable["exposure"])):
+        # From percent to counts per second
+        factor = newtable["ncounts"] / newtable["exposure"] / 100
+        if np.isscalar(good):
+            newtable["Pulsed amplitude (ct/s)"] = [
+                f"<{a:.3g} (3 sigma)" for a in newtable["pulse_amp_ul_3sigma"] * factor
+            ]
+        else:
+            newtable["Pulsed amplitude (ct/s)"] = [
+                f"{amp:.3g} -{amp - low:.2g} +{high - amp:.2g}"
+                for (amp, low, high) in zip(
+                    newtable["pulse_amp"] * factor,
+                    newtable["pulse_amp_low_1sigma"] * factor,
+                    newtable["pulse_amp_high_1sigma"] * factor,
+                )
+            ]
+        amplitudes.append("Pulsed amplitude (ct/s)")
+
+    columns = ["mjd", "f", "fdot", "fddot", "power", "p_ntrial_adj", *amplitudes]
     if "p_value" in newtable.colnames:
         # A targeted search: what matters is the distance from the expected
         # solution and the significance once that is paid for
@@ -1581,7 +1600,7 @@ def print_qffa_results(best_cand_table):
             "ntrial_eff",
             "p_value",
             "p_value_best",
-            "Pulsed amplitude (%)",
+            *amplitudes,
         ]
     # ``good`` is a mask when there are detections and the index of the best
     # candidate otherwise; wrap the latter so we always print a Table
@@ -2030,11 +2049,13 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
         "pulse_amp_low_3sigma",
         "pulse_amp_high_3sigma",
         "pulse_amp_ul_3sigma",
+        "ncounts",
+        "exposure",
         "f_idx",
         "fdot_idx",
         "fddot_idx",
     ]
-    dtype = [str] + [float] * 17 + [int] * 3
+    dtype = [str] + [float] * 19 + [int] * 3
     # Single-trial probability, and corrected with the naive and calibrated
     # number of trials of the blind search
     names += ["p_1trial", "p_ntrial", "p_ntrial_adj"]
@@ -2042,6 +2063,9 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
     if p_corr is not None:
         names += ["f_offset", "fdot_offset", "ntrial_eff", "p_value", "p_value_best"]
         dtype += [float] * 5
+
+    # Not defined in files made by old versions, and in searches with weights
+    exposure = getattr(input_ef_periodogram, "exposure", None)
 
     best_cand_table = Table(names=names, dtype=dtype)
     best_cand_table["power"].info.format = ".2f"
@@ -2153,6 +2177,8 @@ def _analyze_qffa_results(input_ef_periodogram, fname=None):
             *amp_1sigma,
             *amp_3sigma,
             amp_ul,
+            input_ef_periodogram.ncounts,
+            np.nan if exposure is None else exposure,
             f_idx,
             fdot_idx,
             fddot_idx,
@@ -2927,6 +2953,9 @@ def _common_main(args, func):
         )
         efperiodogram.upperlim = pf_upper_limit(np.max(stats), ncounts, n=args.N)
         efperiodogram.ncounts = ncounts
+        if ftype == "events" and weights is None:
+            # Otherwise, ``ncounts`` is not the number of photons
+            efperiodogram.exposure = float(np.sum(np.diff(events.gti, axis=1)))
         best_peaks = None
         if args.find_candidates:
             best_peaks, best_stat = efperiodogram.find_peaks(conflevel=args.conflevel)
