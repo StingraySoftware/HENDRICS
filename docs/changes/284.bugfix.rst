@@ -1,0 +1,1 @@
+The pulse profile made by ``HENplot`` from the results of a pulsation search now also uses the second derivative of the frequency (``--mean-fddot``). The command that it prints for ``HENphaseogram`` is now right also if only one of ``--emin`` and ``--emax`` was used.

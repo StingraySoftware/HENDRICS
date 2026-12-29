@@ -56,6 +56,7 @@ from hendrics.tests import _dummy_par
 from . import cleanup_test_dir
 
 HAS_PD = importlib.util.find_spec("pandas") is not None
+needs_pint = pytest.mark.skipif(not HAS_PINT, reason="PINT is not installed")
 
 
 @pytest.mark.parametrize("shift_and_sum", [_shift_and_sum_loop, _shift_and_sum_numpy])
@@ -1399,6 +1400,64 @@ def test_weighted_search_needs_events(tmp_path):
     save_lcurve(Lightcurve(np.arange(10), np.ones(10), gti=[[-0.5, 9.5]], dt=1), fname)
     with pytest.raises(ValueError, match="--weight-on needs an event list"):
         main_zsearch([fname, "-f", "0.1", "-F", "0.2", "--weight-on", "prob"])
+
+
+def test_write_solution_keeps_the_orbit(tmp_path):
+    """The new parameter file has the orbit of the old one, but not its rotation."""
+    old, new = str(tmp_path / "old.par"), str(tmp_path / "new.par")
+    _dummy_par(old, pb=2.5, a1=22.2, f0=0.7)
+    with open(old, "a") as fobj:
+        print("F1 -3e-10 1 1e-12\nF3 1e-20\nTZRMJD 55555", file=fobj)
+    solution = {"F0": 1.25, "F1": 1e-11, "F2": 0.0, "PEPOCH": 57000.5}
+    solution.update({"START": 57000.0, "FINISH": 57001.0, "F0_err": 1e-6})
+    efsearch.write_solution_to_parfile(solution, new, old)
+    with open(new) as fobj:
+        lines = [line.split() for line in fobj]
+    names = [line[0] for line in lines]
+    values = {line[0]: line[1:] for line in lines}
+    assert len(names) == len(set(names))
+    assert values["PB"] == ["2.5"]
+    assert values["A1"] == ["22.2"]
+    assert values["POSEPOCH"] == ["560000.0"]
+    assert values["F0"] == ["1.25", "1", "1e-06"]
+    assert values["F1"] == ["1e-11"]
+    assert "F3" not in names
+    assert "TZRMJD" not in names
+
+
+@pytest.mark.parametrize("orbit", [False, pytest.param(True, marks=needs_pint)])
+def test_plot_folding_writes_best_candidate(tmp_path, monkeypatch, orbit):
+    """HENplot writes a parameter file, that gives back the simulated pulsation."""
+    monkeypatch.chdir(tmp_path)
+    freq, length = 1.2345, 5000
+    rng = np.random.default_rng(12)
+    times = np.sort(rng.uniform(0, length, 50000))
+    times = times[rng.uniform(0, 1.5, times.size) < 1 + 0.5 * np.sin(2 * np.pi * freq * times)]
+    fname = "ev" + HEN_FILE_EXTENSION
+    save_events(EventList(times, gti=[[0, length]], mjdref=55000), fname)
+    options = ["--deorbit-par", _dummy_par("orbit.par")] if orbit else []
+    (outfile,) = main_zsearch([fname, "-f", "1.23", "-F", "1.24", "--fast", *options])
+    plot_folding([outfile])
+    parfile = outfile.replace(HEN_FILE_EXTENSION, "_best_cand.par")
+    with open(parfile) as fobj:
+        values = {line.split()[0]: line.split()[1:] for line in fobj}
+    assert np.isclose(float(values["F0"][0]), freq, atol=0.2 / length)
+    assert ("PB" in values) is orbit
+    if HAS_PINT:
+        # PINT reads the same values
+        f0, f1, _, pepoch, errors = efsearch.ephemeris_from_parfile(parfile, return_errors=True)
+        assert f0 == float(values["F0"][0])
+        assert f1 == float(values["F1"][0])
+        assert np.isclose(pepoch, 55000 + length / 2 / 86400, atol=1 / 86400)
+        assert 0 < errors[0] < 1 / length
+
+    if orbit:
+        # Without the orbit, the solution would be wrong
+        os.unlink(parfile)
+        os.unlink("orbit.par")
+        with pytest.warns(UserWarning, match="orbit.par does not exist"):
+            plot_folding([outfile])
+        assert not os.path.exists(parfile)
 
 
 def test_accelsearch_detrend_removes_the_mean(tmp_path, monkeypatch):
