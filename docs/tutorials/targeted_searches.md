@@ -24,7 +24,7 @@ You should read {ref}`pulsation-searches-tutorial` before. To follow this page o
 ```{code-cell} ipython3
 !python simulate_observation.py
 !HENreadevents 002A.evt 002B.evt
-!HENjoinevents 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -o 002_ev.h5
+!HENjoinevents 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 --ignore-instr -o 002_ev.h5
 ```
 
 ## The known solution

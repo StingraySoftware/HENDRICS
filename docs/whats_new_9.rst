@@ -53,6 +53,9 @@ What to calculate again
 What changes a little
 ---------------------
 
+- ``HENjoinevents`` stops with an error if the files are from different instruments, for example the two
+  detectors of NuSTAR. To join them, add ``--ignore-instr``. Before, it joined two files without
+  saying anything, and with three or more it left out some of them.
 - The error bars of ``HENvarenergy --lag`` and ``--covariance`` are smaller when the reference
   band is separate from the energy bands: about 15% for the lags, and a factor of 2 for the
   covariance, in simulations of a bright source. They now only describe the scatter from one

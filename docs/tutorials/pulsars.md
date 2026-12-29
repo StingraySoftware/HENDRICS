@@ -22,11 +22,12 @@ computer, download {download}`simulate_observation.py`, or the whole page as a
 ```{code-cell} ipython3
 !python simulate_observation.py
 !HENreadevents 002A.evt 002B.evt
-!HENjoinevents 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -o 002_ev.h5
+!HENjoinevents 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 --ignore-instr -o 002_ev.h5
 ```
 
 We put the photons of the two detectors together with `HENjoinevents`, because for pulsations we want
-as many photons as possible.
+as many photons as possible. The option `--ignore-instr` confirms that we want to join files from different
+detectors.
 
 With real data, the arrival times must be corrected for the motion of the Earth and of the satellite
 *before* reading the events, for example with `barycorr`. If not, the frequency that we measure is

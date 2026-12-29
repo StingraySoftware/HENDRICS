@@ -823,7 +823,8 @@ HENjoinevents
     options:
       -h, --help           show this help message and exit
       -o, --output OUTPUT  Name of output file
-      --ignore-instr       Ignore instrument names in channels
+      --ignore-instr       Join the files even if they are from different
+                           instruments
 
 
 .. _HENlags:

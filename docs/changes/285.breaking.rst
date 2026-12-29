@@ -1,0 +1,1 @@
+``HENjoinevents`` stops with an error if the files are from different instruments, and suggests the option ``--ignore-instr`` to join them anyway. Before, two files were joined without any warning, and with three or more files the ones from other instruments were left out.

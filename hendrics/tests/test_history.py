@@ -89,9 +89,10 @@ def test_history_with_two_inputs(event_files, tmp_path):
     The spectra of the single files, made by the same command, only have their own.
     """
     joint = tmp_path / "joint.h5"
-    read_events.main_join([*event_files[::-1], "-o", str(joint)])
+    read_events.main_join([*event_files[::-1], "--ignore-instr", "-o", str(joint)])
     steps = ["HENreadevents 0.evt", "HENreadevents 1.evt"]
-    assert commands(joint) == [*steps, "HENjoinevents fpmb_ev.h5 fpma_ev.h5 -o joint.h5"]
+    this_step = "HENjoinevents fpmb_ev.h5 fpma_ev.h5 --ignore-instr -o joint.h5"
+    assert commands(joint) == [*steps, this_step]
 
     fspec.main([*event_files, "-b", "0.5", "-f", "16"])
     this_step = "HENfspec fpma_ev.h5 fpmb_ev.h5 -b 0.5 -f 16"
@@ -214,7 +215,7 @@ def test_no_private_data(event_files, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     outfile = tmp_path / "joint.h5"
-    read_events.main_join([*event_files, f"--output={outfile}"])
+    read_events.main_join([*event_files, "--ignore-instr", f"--output={outfile}"])
     text = getattr(io.load_events(str(outfile)), HISTORY_KEY)
     assert "--output=joint.h5" in text
     assert "/" not in text
