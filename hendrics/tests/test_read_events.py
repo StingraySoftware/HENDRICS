@@ -156,20 +156,14 @@ class TestMergeEvents:
         assert os.path.exists(out)
         os.unlink(out)
 
-    def test_merge_events_different_instr(self):
-        with pytest.warns(UserWarning):
-            read_events.main_join(
-                [
-                    self.f0,
-                    self.f3,
-                    "-o",
-                    os.path.join(self.datadir, "monol_merg13_ev" + HEN_FILE_EXTENSION),
-                ]
-            )
-
+    @pytest.mark.parametrize("others", [["f3"], ["f2", "f3"]])
+    def test_merge_events_different_instr(self, others):
+        """Two or more files of different instruments give an error, and no output file."""
         out = os.path.join(self.datadir, "monol_merg13_ev" + HEN_FILE_EXTENSION)
-        assert os.path.exists(out)
-        os.unlink(out)
+        files = [self.f0, *(getattr(self, name) for name in others)]
+        with pytest.raises(ValueError, match=r"ev3_ev.*different instrument.*--ignore-instr"):
+            read_events.main_join([*files, "-o", out])
+        assert not os.path.exists(out)
 
     def test_merge_events_different_instr_ignore(self):
         read_events.main_join(
@@ -217,14 +211,6 @@ class TestMergeEvents:
         out = os.path.join(self.datadir, "monol_merg_many_ev" + HEN_FILE_EXTENSION)
         with pytest.warns(
             UserWarning,
-            match=f"{os.path.split(self.f3)[1]}.* is from a different",
-        ):
-            read_events.main_join([self.f0, self.f2, self.f3, "-o", out])
-        assert os.path.exists(out)
-        os.unlink(out)
-
-        with pytest.warns(
-            UserWarning,
             match=f"{os.path.split(self.f4)[1]}.* has no good events",
         ):
             read_events.main_join([self.f0, self.f2, self.f4, "-o", out])
@@ -234,8 +220,8 @@ class TestMergeEvents:
     def test_merge_many_events(self):
         outfile = "joint_ev" + HEN_FILE_EXTENSION
         # Note that only 0 and 2 are valid
-        with pytest.warns(UserWarning):
-            read_events.main_join([self.f0, self.f2, self.f3])
+        with pytest.warns(UserWarning, match="has no good events"):
+            read_events.main_join([self.f0, self.f2, self.f4])
 
         assert os.path.exists(outfile)
 

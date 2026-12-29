@@ -322,7 +322,7 @@ def join_eventlists(event_file1, event_file2, new_event_file=None, ignore_instr=
         Output event file. If not specified uses `hendrics.utils.common_name`
         to figure out a good name to use mixing up the two input names.
     ignore_instr : bool
-        Ignore errors about different instruments
+        Join the files even if they are from different instruments
 
     Returns
     -------
@@ -332,26 +332,17 @@ def join_eventlists(event_file1, event_file2, new_event_file=None, ignore_instr=
     if new_event_file is None:
         new_event_file = common_name(event_file1, event_file2) + "_ev" + HEN_FILE_EXTENSION
 
-    events1 = load_events(event_file1)
-    events2 = load_events(event_file2)
-
-    if ignore_instr:
-        events1.instr = events2.instr = f"{events1.instr},{events2.instr}"
-
-    if events2.time.size == 0 or events2.gti.size == 0:
-        warnings.warn(f"{event_file2} has no good events")
-        return None
-
-    events = multiple_event_concatenate([events1, events2])
-
-    save_events(events, new_event_file)
-
-    return new_event_file
+    return join_many_eventlists(
+        [event_file1, event_file2], new_event_file=new_event_file, ignore_instr=ignore_instr
+    )
 
 
 @history.one_product()
 def join_many_eventlists(eventfiles, new_event_file=None, ignore_instr=False):
-    """Join three or more event files.
+    """Join two or more event files.
+
+    Files with no good events are left out, with a warning. If the files are from different
+    instruments, it raises a ``ValueError``, unless ``ignore_instr`` is True.
 
     Parameters
     ----------
@@ -363,7 +354,7 @@ def join_many_eventlists(eventfiles, new_event_file=None, ignore_instr=False):
     new_event_file : str, default None
         Output event file. If not specified ``joint_ev`` + HEN_FILE_EXTENSION
     ignore_instr : bool
-        Ignore errors about different instruments
+        Join the files even if they are from different instruments
 
     Returns
     -------
@@ -381,8 +372,11 @@ def join_many_eventlists(eventfiles, new_event_file=None, ignore_instr=False):
         log.info(f"Reading {event_file} ({i}/{N})")
         events = load_events(event_file)
         if hasattr(events, "instr") and not events.instr == first_events.instr and not ignore_instr:
-            warnings.warn(f"{event_file} is from a different instrument")
-            continue
+            raise ValueError(
+                f"{event_file} is from a different instrument ({events.instr}) than "
+                f"{eventfiles[0]} ({first_events.instr}). To join them anyway, use the option "
+                "--ignore-instr (or ignore_instr=True in Python)"
+            )
 
         if (
             events.time.size == 0
@@ -489,7 +483,7 @@ def main_join(args=None):
     parser.add_argument("-o", "--output", type=str, help="Name of output file", default=None)
     parser.add_argument(
         "--ignore-instr",
-        help="Ignore instrument names in channels",
+        help="Join the files even if they are from different instruments",
         default=False,
         action="store_true",
     )

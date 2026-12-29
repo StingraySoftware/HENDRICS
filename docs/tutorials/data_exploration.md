@@ -159,11 +159,12 @@ photons between 3 and 10 keV, use `HENfiltevents`:
 ## Join and split
 
 `HENjoinevents` puts the photons of more than one file together, for example those of the two
-detectors, when we want as many photons as possible. `HENsplitevents` does the opposite: here, it cuts
+detectors, when we want as many photons as possible. If the files are from different detectors, it
+stops with an error, unless you confirm with `--ignore-instr`. `HENsplitevents` does the opposite: here, it cuts
 the observation in parts of 2000 s.
 
 ```{code-cell} ipython3
-!HENjoinevents 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 -o 002_ev.h5
+!HENjoinevents 002A_nustar_fpma_ev.h5 002B_nustar_fpmb_ev.h5 --ignore-instr -o 002_ev.h5
 !HENsplitevents 002_ev.h5 -l 2000
 !ls 002_*
 ```
