@@ -408,9 +408,9 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
         events_tofold = events[startidx:stopidx]
         if len(events_tofold) < nbin:
             continue
-        gti_tofold = copy.deepcopy(gti[(gti[:, 0] < stop) & (gti[:, 1] > start)])
-        gti_tofold[0, 0] = start
-        gti_tofold[-1, 1] = stop
+        # Cut the GTIs at the edges of the interval, but never extend them: the exposure
+        # correction would count time with no data.
+        gti_tofold = np.clip(gti[(gti[:, 0] < stop) & (gti[:, 1] > start)], start, stop)
 
         fder = copy.deepcopy(list(frequency_derivatives))
         fder[0] = local_f

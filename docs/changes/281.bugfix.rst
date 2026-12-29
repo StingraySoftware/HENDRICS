@@ -1,0 +1,1 @@
+Pulse arrival times from ``HENphaseogram`` are now correct with future versions of Stingray, also when a folding interval goes beyond the good time intervals: the exposure correction only counts the time inside them.
