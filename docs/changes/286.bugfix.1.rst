@@ -1,0 +1,1 @@
+``HENzsearch`` and ``HENefsearch`` now ignore the bins of light curves outside the good time intervals. They could contain bad data, in particular in light curves read from FITS files.

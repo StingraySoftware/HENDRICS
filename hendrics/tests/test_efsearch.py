@@ -1404,6 +1404,23 @@ def test_pulsed_amplitude_of_light_curves(tmp_path, search, kind):
     assert np.all(table["pulse_amp_ul_3sigma"] < 10)
 
 
+@pytest.mark.parametrize("search", [main_zsearch, main_efsearch])
+def test_light_curve_bins_outside_gtis_are_ignored(tmp_path, search):
+    """Bad data outside the good time intervals do not change the results of the search."""
+    lc = _simulate_pulsed_lc("counts", 0.3)
+    lc.gti = np.array([[0, 200], [400, 600]])
+    bad = (lc.time > 200) & (lc.time < 400)
+    results = []
+    for value in (0, 1000):
+        lc.counts = np.where(bad, value * (lc.time % 0.8 < 0.4), lc.counts)
+        fname = str(tmp_path / (f"lc{value}" + HEN_FILE_EXTENSION))
+        save_lcurve(lc, fname)
+        outfile = search([fname, "-f", "1.22", "-F", "1.25", "-N", "1", "-n", "16"])[0]
+        results.append(load_folding(outfile))
+    assert np.allclose(results[0].stat, results[1].stat)
+    assert results[0].ncounts == results[1].ncounts == np.sum(lc.counts[~bad])
+
+
 def test_dynamical_search_of_light_curves(tmp_path):
     """The search in consecutive intervals uses the counts of the light curve, not only the times."""
     lc = _simulate_pulsed_lc("counts", 0.3)

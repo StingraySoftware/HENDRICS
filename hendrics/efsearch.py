@@ -2831,6 +2831,10 @@ def _common_main(args, func):
             if args.deorbit_par is not None:
                 events = deorbit_events(events, args.deorbit_par)
 
+        if ftype == "lc":
+            # Bins outside the good time intervals can contain bad data
+            events.apply_gtis()
+
         weights = None
         ncounts = events.time.size
         if args.weight_on is not None:
