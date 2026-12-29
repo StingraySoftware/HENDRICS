@@ -11,6 +11,7 @@ interactive phaseogram is in :mod:`hendrics.phaseogram`.
 import argparse
 import copy
 import importlib.util
+import math
 import warnings
 
 import numpy as np
@@ -330,7 +331,8 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
 
     The events are folded in intervals of length ``folding_length``. In each of them, the phase
     of the pulse and its error come from the comparison of the profile with the template, with
-    :func:`stingray.pulse.pulsar.fftfit`.
+    :func:`stingray.pulse.pulsar.fftfit`. The time of arrival is that of the pulse closest to the
+    mean time of the events in the interval.
 
     Parameters
     ----------
@@ -384,7 +386,8 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     ephem = kwargs.get("ephem", "DE421")
 
     pepoch = assign_value_if_none(pepoch, events[0])
-    gti = np.asarray(assign_value_if_none(gti, [[events[0], events[-1]]]))
+    # Multiply by 1.0, because the GTIs might be integers
+    gti = np.asarray(assign_value_if_none(gti, [[events[0], events[-1]]])) * 1.0
     # run exposure correction only if there are less than 1000 pulsations
     # in the interval
     length = gti.max() - gti.min()
@@ -407,26 +410,13 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
 
     starts = np.arange(gti[0, 0], gti[-1, 1], folding_length)
 
-    freqs = np.zeros_like(starts) + frequency_derivatives[0]
-
-    factorial = 1
-    for i_f, f in enumerate(frequency_derivatives[1:]):
-        factorial *= i_f + 1
-        freqs += 1 / factorial * (starts - pepoch) ** (i_f + 1) * f
-
-    phase_starts = pulse_phase((starts - pepoch), *frequency_derivatives, to_1=True)
-
-    # Make each start happen at phase 0 or 1!
-    starts -= phase_starts / freqs
     stops = starts + folding_length
     startidxs = np.searchsorted(events, starts)
     stopidxs = np.searchsorted(events, stops)
 
     toas = []
     toa_errs = []
-    for start, stop, startidx, stopidx, local_f in show_progress(
-        zip(starts, stops, startidxs, stopidxs, freqs)
-    ):
+    for start, stop, startidx, stopidx in show_progress(zip(starts, stops, startidxs, stopidxs)):
         # good = (events >= start) & (events < stop)
         events_tofold = events[startidx:stopidx]
         if len(events_tofold) < nbin:
@@ -435,12 +425,10 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
         # correction would count time with no data.
         gti_tofold = np.clip(gti[(gti[:, 0] < stop) & (gti[:, 1] > start)], start, stop)
 
-        fder = copy.deepcopy(list(frequency_derivatives))
-        fder[0] = local_f
         phase, profile, profile_err = fold_events(
             events_tofold,
-            *fder,
-            ref_time=start,
+            *frequency_derivatives,
+            ref_time=pepoch,
             gti=gti_tofold,
             expocorr=expocorr,
             nbin=nbin,
@@ -455,8 +443,19 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
             warnings.warn(f"Invalid TOA in interval {start}-{stop} (idxs {startidx}:{stopidx})")
             continue
 
-        toa = (ph + additional_phase) / frequency_derivatives[0] + start
-        toaerr = phe / frequency_derivatives[0]
+        # The phase is an average over the interval, so it is only right close to the mean time of
+        # the photons. Choose the pulse closest to this time.
+        mean_time = np.mean(events_tofold - start) + start
+        local_freq = sum(
+            f * (mean_time - pepoch) ** i / math.factorial(i)
+            for i, f in enumerate(frequency_derivatives)
+        )
+        distance = ph + additional_phase
+        distance -= pulse_phase(mean_time - pepoch, *frequency_derivatives, to_1=False)
+        distance -= np.rint(distance)
+
+        toa = mean_time + distance / local_freq
+        toaerr = phe / local_freq
         toas.append(toa)
         toa_errs.append(toaerr)
 

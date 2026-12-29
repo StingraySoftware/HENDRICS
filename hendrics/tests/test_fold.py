@@ -147,3 +147,37 @@ def test_toas_skip_intervals_without_pulse_shape():
             template=template,
         )
     assert toas is None
+
+
+@pytest.mark.parametrize("case", ["drift", "fddot", "short last interval"])
+def test_toas_follow_the_real_pulses(case):
+    """If the pulse frequency is slightly wrong, each arrival time still falls on a real pulse.
+
+    The phase measured in an interval is an average. If it is given to the start of the interval,
+    all pulses are late or early, and T_asc is shifted by half the folding length."""
+    length, true_freqs, fold_freqs = 60000, [7.1], [7.1 + 1e-3]
+    if case == "fddot":
+        true_freqs = [7.1, 0, 1e-12]
+        fold_freqs = [7.1 + 1e-3, 0, 1e-12]
+    elif case == "short last interval":
+        length = 59830
+    times = _simulate_pulsations(length, 4, *true_freqs)
+    toas, errs = get_TOAs_from_events(
+        times, 300, *fold_freqs, gti=np.array([[0.0, length]]), nbin=16, pepoch=0
+    )
+    distance = _distance_from_peaks(toas, errs, *true_freqs)
+    assert toas.size == 200
+    assert np.isclose(np.std(distance), 1, atol=0.2)
+    assert np.isclose(np.mean(distance), 0, atol=0.4)
+    assert np.all(np.abs(distance) < 5)
+
+
+def test_toas_with_integer_gtis():
+    """Good time intervals stored as integers give the same results, instead of an error."""
+    times = _simulate_pulsations(3000, 2, 7.1)
+    toas, errs = get_TOAs_from_events(times, 300, 7.1, gti=np.array([[0, 3000]]), pepoch=0)
+    toas_float, errs_float = get_TOAs_from_events(
+        times, 300, 7.1, gti=np.array([[0.0, 3000.0]]), pepoch=0
+    )
+    assert np.allclose(toas, toas_float, rtol=0, atol=1e-9)
+    assert np.allclose(errs, errs_float)

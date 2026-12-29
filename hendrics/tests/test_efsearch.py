@@ -511,10 +511,9 @@ class TestEFsearch:
         )
 
         assert toas is not None, toaerrs is not None
-        possible_toas = events.mjdref + np.arange(2) * self.pulse_period / 86400
-        closest = possible_toas[np.argmin(np.abs(possible_toas - toas[0]))]
-
-        delta_toa_s = (toas[0] - closest) * 86400
+        # Distance from the closest pulse
+        pulses = (toas[0] - events.mjdref) * 86400 / self.pulse_period
+        delta_toa_s = (pulses - np.rint(pulses)) * self.pulse_period
         toa_err_s = max(toaerrs[0] / 1e6, 1 / nbin / self.pulse_frequency)
 
         assert np.abs(delta_toa_s) < toa_err_s * 4
@@ -538,10 +537,12 @@ class TestEFsearch:
         )
         assert toas is not None, toaerrs is not None
 
-        possible_toas = events.mjdref + np.arange(2) * self.pulse_period / 86400
-        closest = possible_toas[np.argmin(np.abs(possible_toas - toas[0]))]
+        # Distance from the closest pulse. The bins of the template are at the start of the bins of
+        # the profile, not at their center
+        pulses = (toas[0] - events.mjdref) * 86400 / self.pulse_period + 0.5 / nbin
+        delta_toa_s = (pulses - np.rint(pulses)) * self.pulse_period
 
-        assert (toas[0] - closest) < toaerrs[0] / 86400000000
+        assert np.abs(delta_toa_s) < 5 * toaerrs[0] / 1e6
 
     def test_fit_profile_with_sinusoids(self):
         nbin = 32
