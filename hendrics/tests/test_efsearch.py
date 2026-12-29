@@ -1421,6 +1421,17 @@ def test_light_curve_bins_outside_gtis_are_ignored(tmp_path, search):
     assert results[0].ncounts == results[1].ncounts == np.sum(lc.counts[~bad])
 
 
+def test_light_curve_without_error_bars_contains_photon_counts():
+    """If the error bars are missing (all 0), the search uses those of photon counts, and warns."""
+    lc = _simulate_pulsed_lc("counts", 0.3)
+    expected = folding_search(lc, 1.22, 1.25, func=z_n_search)[1]
+    lc.err_dist = "gauss"
+    lc.counts_err = np.zeros(lc.n)
+    with pytest.warns(UserWarning, match="The light curve has no error bars"):
+        stats = folding_search(lc, 1.22, 1.25, func=z_n_search)[1]
+    assert np.allclose(stats, expected)
+
+
 def test_dynamical_search_of_light_curves(tmp_path):
     """The search in consecutive intervals uses the counts of the light curve, not only the times."""
     lc = _simulate_pulsed_lc("counts", 0.3)
