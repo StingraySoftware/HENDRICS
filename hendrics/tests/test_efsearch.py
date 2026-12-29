@@ -18,8 +18,10 @@ from hendrics.efsearch import (
     _qffa_naive_ntrial,
     _shift_and_sum_loop,
     _shift_and_sum_numpy,
+    analyze_qffa_results,
     calculate_shifts,
     decide_binary_parameters,
+    dyn_folding_search,
     epoch_folding_search,
     folding_orbital_search,
     folding_search,
@@ -1359,6 +1361,56 @@ def test_weighted_search_missing_attribute(tmp_path, attr):
     save_events(EventList([1, 2, 3], gti=[[0, 4]], mjdref=55000), fname)
     with pytest.raises(ValueError, match=f"No valid weights called {attr}"):
         main_zsearch([fname, "-f", "1", "-F", "2", "--weight-on", attr])
+
+
+def _simulate_pulsed_lc(kind, amplitude):
+    """Simulate a pulsed light curve: photon counts, counts per second, or without background."""
+    rng = np.random.default_rng(1234)
+    dt = 0.05
+    times = np.arange(0, 600, dt) + dt / 2
+    counts = rng.poisson(5 * (1 + amplitude * np.sin(2 * np.pi * 1.2345 * times)))
+    err, err_dist = None, "poisson"
+    if kind == "rate":
+        err, err_dist = np.sqrt(counts) / dt, "gauss"
+        counts = counts / dt
+    elif kind == "background":
+        # The background is measured in a region 10 times larger
+        counts = counts + rng.poisson(10, times.size)
+        background = rng.poisson(100, times.size) / 10
+        err, err_dist = np.sqrt(counts + background / 10), "gauss"
+        counts = counts - background
+    return Lightcurve(
+        times, counts, err=err, err_dist=err_dist, dt=dt, gti=[[0, 600]], mjdref=55000
+    )
+
+
+@pytest.mark.parametrize("kind", ["counts", "rate", "background"])
+@pytest.mark.parametrize("search", [main_zsearch, main_efsearch])
+def test_pulsed_amplitude_of_light_curves(tmp_path, search, kind):
+    """The search finds the right pulsed amplitude in light curves, and nothing in noise."""
+    fname = str(tmp_path / ("lc" + HEN_FILE_EXTENSION))
+    options = ["-f", "1.22", "-F", "1.25", "-N", "1", "-n", "16"]
+
+    save_lcurve(_simulate_pulsed_lc(kind, 0.3), fname)
+    _, table = analyze_qffa_results(search([fname, *options])[0])
+    # The time bins smooth the pulsation a little
+    expected = 30 * np.sinc(1.2345 * 0.05)
+    assert table["pulse_amp_low_3sigma"][0] < expected < table["pulse_amp_high_3sigma"][0]
+    assert table["pulse_amp_err"][0] < 2
+
+    save_lcurve(_simulate_pulsed_lc(kind, 0), fname)
+    _, table = analyze_qffa_results(search([fname, *options])[0])
+    assert np.all(np.isnan(table["pulse_amp"]))
+    assert np.all(table["pulse_amp_ul_3sigma"] < 10)
+
+
+def test_dynamical_search_of_light_curves(tmp_path):
+    """The search in consecutive intervals uses the counts of the light curve, not only the times."""
+    lc = _simulate_pulsed_lc("counts", 0.3)
+    _, freqs, stats = dyn_folding_search(
+        lc, 1.2, 1.27, func=z_n_search, time_step=200, outfile=str(tmp_path / "dyn.png")
+    )
+    assert np.allclose(freqs[np.argmax(stats, axis=1)], 1.2345, atol=0.003)
 
 
 def test_weighted_search_needs_events(tmp_path):

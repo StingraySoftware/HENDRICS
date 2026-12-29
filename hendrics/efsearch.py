@@ -1371,6 +1371,36 @@ def search_with_ffa(times, f0, f1, nbin=16, n=1, t0=None, t1=None, use_gpu=False
     return 1 / bin_periods, stats, None, length
 
 
+def _counts_and_variances(lc):
+    """Get the counts in each bin of a light curve, and their variances (squared errors).
+
+    The variances are None if the light curve contains photon counts: then, they are equal to
+    the counts. Bins with no valid value or error bar, that can be present outside the good
+    time intervals, are set to 0, so that they are ignored.
+
+    Examples
+    --------
+    >>> from stingray.lightcurve import Lightcurve
+    >>> lc = Lightcurve([1, 2], [3, 4], dt=1, gti=[[0.5, 2.5]])
+    >>> counts, variances = _counts_and_variances(lc)
+    >>> assert np.array_equal(counts, [3, 4]) and variances is None
+    >>> lc = Lightcurve([1, 2], [3, np.nan], err=[2, 1], err_dist="gauss", dt=1, gti=[[0.5, 1.5]])
+    >>> counts, variances = _counts_and_variances(lc)
+    >>> assert np.array_equal(counts, [3, 0]) and np.array_equal(variances, [4, 0])
+    """
+    counts = np.asarray(lc.counts, dtype=float)
+    good = np.isfinite(counts)
+    if getattr(lc, "err_dist", "poisson").lower() == "poisson":
+        return np.where(good, counts, 0), None
+
+    variances = np.asarray(lc.counts_err, dtype=float) ** 2
+    good &= np.isfinite(variances)
+    if not np.any(variances[good] > 0):
+        warnings.warn("The light curve has no error bars. Assuming that it contains photon counts.")
+        return np.where(np.isfinite(counts), counts, 0), None
+    return np.where(good, counts, 0), np.where(good, variances, 0)
+
+
 def folding_search(
     events,
     fmin,
@@ -1390,7 +1420,8 @@ def folding_search(
     Parameters
     ----------
     events : :class:`stingray.events.EventList` or :class:`stingray.lightcurve.Lightcurve`
-        The input data
+        The input data. If it is a light curve with error bars that are not those of photon
+        counts, for example because the background was subtracted, the search uses them.
     fmin, fmax : float
         Minimum and maximum frequency to search
 
@@ -1417,7 +1448,7 @@ def folding_search(
     if weights is not None:
         kwargs["variances"] = weights**2
     elif hasattr(events, "counts"):
-        weights = events.counts
+        weights, kwargs["variances"] = _counts_and_variances(events)
     else:
         weights = 1
 
@@ -1503,6 +1534,12 @@ def dyn_folding_search(
     if step is None:
         step = 1 / oversample / time_step
 
+    variances = None
+    if weights is not None:
+        variances = weights**2
+    elif hasattr(events, "counts"):
+        weights, variances = _counts_and_variances(events)
+
     gti = np.copy(events.gti)
     length = np.diff(gti, axis=1)
 
@@ -1523,7 +1560,7 @@ def dyn_folding_search(
         times_filt = events.time[good]
         if weights is not None:
             kwargs["weights"] = weights[good]
-            kwargs["variances"] = weights[good] ** 2
+            kwargs["variances"] = None if variances is None else variances[good]
 
         try:
             results = func(times_filt, trial_freqs, **kwargs)
@@ -2794,6 +2831,12 @@ def _common_main(args, func):
             weights = _get_photon_weights(events, args.weight_on)
             # The number of unweighted photons with the same relative noise
             ncounts = np.sum(weights) ** 2 / np.sum(weights**2)
+        elif ftype == "lc":
+            counts, variances = _counts_and_variances(events)
+            ncounts = np.sum(counts)
+            if variances is not None:
+                # As above: the number of photons with the same relative noise
+                ncounts = ncounts**2 / np.sum(variances)
 
         if args.fast:
             oversample = assign_value_if_none(args.oversample, 2 * n)

@@ -329,6 +329,14 @@ The number of degrees of freedom is ``nbin - 1`` for epoch folding. With ``--seg
 average of :math:`M` segments. Then we use the sum of the powers, that has :math:`M` times as many degrees
 of freedom.
 
+With a light curve instead of an event list, :math:`N_{\rm ph}` is the sum of the counts in all the time
+bins. If the light curve has its own error bars :math:`\sigma_i`, for example because the background was
+subtracted or the counts :math:`c_i` were divided by the time, the noise is not the one of photon counts.
+Then, the power is calculated using the error bars, and
+:math:`N_{\rm ph} = \left(\sum_i c_i\right)^2 / \sum_i \sigma_i^2`: the number of photons that would have the
+same relative noise. If the background was subtracted, the pulsed amplitude is relative to the source
+alone. The time bins also smooth the pulsation, so use bins much shorter than the period.
+
 We tested the intervals with 1500 simulated powers for each case. The 1-sigma interval should contain
 the true value 68.3% of the times. Before version 9.0, HENDRICS calculated the interval around the measured
 power, without considering that noise adds to it. This is almost right with one harmonic, and very wrong
