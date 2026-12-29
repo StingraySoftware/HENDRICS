@@ -61,6 +61,7 @@ def cleanup_test_dir(datadir):
         "*.ecsv",
         "*.csv",
         "*.dat",
+        "*_best_cand.par",
     ]
 
     file_list = []

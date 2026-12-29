@@ -7,6 +7,7 @@ import argparse
 import copy
 import importlib.util
 import os
+import re
 import warnings
 
 import numpy as np
@@ -51,6 +52,7 @@ from .gpu import _fast_step_gpu, _get_backend
 from .io import (
     HEN_FILE_EXTENSION,
     EFPeriodogram,
+    find_file_in_allowed_paths,
     get_file_type,
     load_events,
     load_folding,
@@ -2233,6 +2235,141 @@ def analyze_qffa_results(fname):
 
     best_cand_table.write(fname + "_best_cands.csv", overwrite=True)
     return ef, best_cand_table
+
+
+def load_searched_events(ef, other_paths=None):
+    """Load the events used in a pulsation search, with the same selections and corrections.
+
+    Parameters
+    ----------
+    ef : :class:`EFPeriodogram`
+        The results of the search
+
+    Other Parameters
+    ----------------
+    other_paths : list of str
+        Other folders where the parameter file of the orbit can be
+
+    Returns
+    -------
+    events : :class:`stingray.events.EventList`
+        The events, in the energy band of the search and corrected for the orbit
+    parfile : str or None
+        The parameter file of the orbit, if the search used one and it still exists
+    """
+    events = load_events(ef.filename)
+    if ef.emin is not None or ef.emax is not None:
+        events, _ = filter_energy(events, ef.emin, ef.emax)
+
+    parfile = None
+    if getattr(ef, "parfile", None) is not None:
+        parfile = find_file_in_allowed_paths(ef.parfile, other_paths) or None
+        if parfile is None:
+            warnings.warn(f"{ef.parfile} does not exist")
+        else:
+            events = deorbit_events(events, parfile)
+    return events, parfile
+
+
+def fold_best_candidate(ef, best_cand_table, events):
+    """Fold the events with the best candidate of a pulsation search.
+
+    Parameters
+    ----------
+    ef : :class:`EFPeriodogram`
+        The results of the search
+    best_cand_table : :class:`astropy.table.Table`
+        The candidates, from :func:`analyze_qffa_results`
+    events : :class:`stingray.events.EventList`
+        The events, from :func:`load_searched_events`
+
+    Returns
+    -------
+    solution : dict
+        The values of ``F0``, ``F1``, ``F2``, ``PEPOCH``, ``START`` and ``FINISH``, with the names
+        and the units used in parameter files: Hz, Hz/s, Hz/s^2 and MJD. If the search measured
+        their errors, also ``F0_err`` and ``F1_err``.
+    profile : :class:`astropy.table.Table`
+        Two cycles of the pulse profile (columns ``phase``, ``profile`` and ``err``)
+    """
+    # Slow to import, and only needed here
+    from stingray.pulse.pulsar import fold_events
+
+    best = best_cand_table[0]
+    if getattr(ef, "pepoch", None) is not None:
+        ref_time = (ef.pepoch - events.mjdref) * 86400
+    else:
+        ref_time = (events.time[0] + events.time[-1]) / 2
+
+    solution = {"F0": best["f"], "F1": best["fdot"], "F2": best["fddot"]}
+    phase, profile, profile_err = fold_events(
+        copy.deepcopy(events.time),
+        *solution.values(),
+        ref_time=ref_time,
+        expocorr=False,
+        nbin=best_cand_table.meta["nbin"],
+    )
+    table = Table(
+        {
+            "phase": np.concatenate((phase, phase + 1)),
+            "profile": np.concatenate((profile, profile)),
+            "err": np.concatenate((profile_err, profile_err)),
+        }
+    )
+    for name, column in (("F0", "f"), ("F1", "fdot")):
+        error = max(abs(best[f"{column}_err_n"]), abs(best[f"{column}_err_p"]))
+        if np.isfinite(best[f"{column}_err_n"] + best[f"{column}_err_p"]) and error > 0:
+            solution[f"{name}_err"] = error
+    solution["PEPOCH"] = ref_time / 86400 + events.mjdref
+    solution["START"] = events.gti[0, 0] / 86400 + events.mjdref
+    solution["FINISH"] = events.gti[-1, 1] / 86400 + events.mjdref
+    return {key: float(val) for key, val in solution.items()}, table
+
+
+# What describes the rotation of the pulsar in a parameter file, and the results of the old fit.
+_SPIN_PARAMETERS = re.compile(
+    r"F\d*|P[01]?|PDOT|PEPOCH|START|FINISH|TZR\w+|GL\w+_\d+|WAVE\w*|NTOA|TRES|CHI2\w*"
+)
+
+
+def write_solution_to_parfile(solution, outfile, orbit_parfile=None):
+    """Write a pulsar solution to a parameter file, in the format of TEMPO2 and PINT.
+
+    Parameters
+    ----------
+    solution : dict
+        The solution, from :func:`fold_best_candidate`
+    outfile : str
+        The name of the output file
+
+    Other Parameters
+    ----------------
+    orbit_parfile : str
+        The parameter file used to correct the arrival times for the orbit. The new file contains
+        everything that is in this file, except what describes the rotation of the pulsar.
+    """
+    lines = ["PSR source", "UNITS TDB"]
+    if orbit_parfile is not None:
+        with open(orbit_parfile) as fobj:
+            old_lines = [line.rstrip() for line in fobj]
+        old = {line.split()[0].upper(): line.split()[1:] for line in old_lines if line.strip()}
+        lines = [
+            line
+            for line in old_lines
+            if not line.strip() or not _SPIN_PARAMETERS.fullmatch(line.split()[0].upper())
+        ]
+        if "POSEPOCH" not in old and "PEPOCH" in old:
+            # If it is missing, the position is referred to PEPOCH, that is going to change
+            lines.append(f"POSEPOCH {old['PEPOCH'][0]}")
+
+    for name in ("F0", "F1", "F2", "PEPOCH", "START", "FINISH"):
+        line = f"{name} {solution[name]!r}"
+        if f"{name}_err" in solution:
+            line += f" 1 {solution[f'{name}_err']:.3g}"
+        lines.append(line)
+
+    with open(outfile, "w") as fobj:
+        print("\n".join(lines), file=fobj)
 
 
 def _add_known_ephemeris_args(parser):

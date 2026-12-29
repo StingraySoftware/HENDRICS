@@ -117,6 +117,10 @@ the frequency, they are `f_err_n` (negative) and `f_err_p` (positive). For the d
 - the peak continues outside the range of the search: only the error on that side is `nan`. Repeat the search with
   a wider range.
 
+If there is a detection, `HENplot` also writes the best candidate in a parameter file (`..._best_cand.par`), in the
+format of TEMPO2 and PINT. Other programs can use it, for example to calculate the phase of each photon.
+If you corrected the times for the orbit with `--deorbit-par`, the new file also contains the orbit.
+
 Do not forget the frequency derivative! In this observation the frequency changes by less than one part
 in 10000. But if we ignore it, the pulses are not aligned any more, and we lose a large part of the signal:
 

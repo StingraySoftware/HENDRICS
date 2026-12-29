@@ -85,6 +85,8 @@ What is new
 - ``HENcalibrate --rough`` works with RXTE/PCA too.
 - ``HENsplitevents`` and ``HENjoinevents`` keep all the information in the event files, such
   as the detector number.
+- ``HENplot`` writes the best candidate of a pulsation search in a parameter file, that TEMPO2 and
+  PINT can read.
 
 If you come from version 8.5 or older
 -------------------------------------

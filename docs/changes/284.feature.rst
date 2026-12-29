@@ -1,0 +1,1 @@
+``HENplot`` writes the best candidate of a pulsation search in a parameter file for TEMPO2 and PINT (``..._best_cand.par``), including the orbit if the search used one. In Python, the new functions ``load_searched_events``, ``fold_best_candidate`` and ``write_solution_to_parfile`` in ``hendrics.efsearch`` do the same without making a plot.

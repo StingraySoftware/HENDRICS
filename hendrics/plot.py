@@ -1,7 +1,6 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 """Quicklook plots."""
 
-import copy
 import os
 import re
 import sys
@@ -18,17 +17,19 @@ from stingray.utils import assign_value_if_none
 from astropy import log
 from astropy.table import Table
 
-from .base import deorbit_events, get_file_extension, splitext_improved
+from .base import get_file_extension, splitext_improved
 from .base import pds_detection_level as detection_level
-from .efsearch import analyze_qffa_results
-from .fold import filter_energy
+from .efsearch import (
+    analyze_qffa_results,
+    fold_best_candidate,
+    load_searched_events,
+    write_solution_to_parfile,
+)
 from .io import (
     HEN_FILE_EXTENSION,
-    find_file_in_allowed_paths,
     get_file_type,
     is_string,
     load_data,
-    load_events,
     load_lcurve,
     load_pds,
     save_as_qdp,
@@ -1077,7 +1078,6 @@ def plot_cospectrum(fnames, figname=None, xlog=None, ylog=None, output_data_file
 def plot_folding(fnames, figname=None, xlog=None, ylog=None, output_data_file=None):
     import matplotlib.pyplot as plt
     from matplotlib import colors, gridspec
-    from stingray.pulse.pulsar import fold_events
 
     from astropy.stats import poisson_conf_interval
 
@@ -1103,63 +1103,25 @@ def plot_folding(fnames, figname=None, xlog=None, ylog=None, output_data_file=No
             best_cand_table["fdot_idx"][0],
         )
 
-        if (filename := best_cand_table.meta["filename"]) is not None:
+        if best_cand_table.meta["filename"] is not None:
             external_gs = gridspec.GridSpec(2, 1)
             search_gs_no = 1
 
-            events = load_events(filename)
-            if ef.emin is not None or ef.emax is not None:
-                events, elabel = filter_energy(events, ef.emin, ef.emax)
+            root = fname.replace(HEN_FILE_EXTENSION, "")
+            events, parfile = load_searched_events(ef, [".", os.path.split(fname)[0]])
+            solution, profile = fold_best_candidate(ef, best_cand_table, events)
+            profile.write(f"{root}_folded.csv", overwrite=True, format="ascii")
 
-            if hasattr(ef, "parfile") and ef.parfile is not None:
-                root = os.path.split(fname)[0]
-                parfile = find_file_in_allowed_paths(ef.parfile, [".", root])
-                if not parfile:
-                    warnings.warn(f"{ef.parfile} does not exist")
-                else:
-                    ef.parfile = parfile
+            detected = np.isfinite(best_cand_table["pulse_amp"][0])
+            # Without the orbit, the solution would be wrong
+            if detected and (parfile is not None or getattr(ef, "parfile", None) is None):
+                write_solution_to_parfile(solution, f"{root}_best_cand.par", parfile)
+                log.info(f"The best candidate is in the parameter file {root}_best_cand.par")
 
-                if parfile and os.path.exists(parfile):
-                    events = deorbit_events(events, parfile)
-
-            if hasattr(ef, "ref_time") and ef.ref_time is not None:
-                ref_time = ef.ref_time
-            elif hasattr(ef, "pepoch") and ef.pepoch is not None:
-                ref_time = (ef.pepoch - events.mjdref) * 86400
-            else:
-                ref_time = (events.time[0] + events.time[-1]) / 2
-
-            pepoch = ref_time / 86400 + events.mjdref
-
-            phase, profile, profile_err = fold_events(
-                copy.deepcopy(events.time),
-                f,
-                fdot,
-                ref_time=ref_time,
-                # gti=copy.deepcopy(events.gti),
-                expocorr=False,
-                nbin=nbin,
-            )
             ax = plt.subplot(external_gs[0])
-            Table(
-                {
-                    "phase": np.concatenate((phase, phase + 1)),
-                    "profile": np.concatenate((profile, profile)),
-                    "err": np.concatenate((profile_err, profile_err)),
-                }
-            ).write(
-                f"{fname.replace(HEN_FILE_EXTENSION, '')}_folded.csv",
-                overwrite=True,
-                format="ascii",
-            )
+            ax.plot(profile["phase"], profile["profile"], drawstyle="steps-mid")
 
-            ax.plot(
-                np.concatenate((phase, phase + 1)),
-                np.concatenate((profile, profile)),
-                drawstyle="steps-mid",
-            )
-
-            mean = np.mean(profile)
+            mean = np.mean(profile["profile"])
 
             low, high = poisson_conf_interval(mean, interval="frequentist-confidence", sigma=1)
 
@@ -1188,15 +1150,15 @@ def plot_folding(fnames, figname=None, xlog=None, ylog=None, output_data_file=No
                 f"HENphaseogram -f {f} "
                 f"--fdot {fdot} {ef.filename} -n {nbin} --ntimes {ntimes} --norm meansub"
             )
-            if ef.parfile and os.path.exists(ef.parfile):
+            if parfile is not None:
                 phascommand += f" --deorbit-par {parfile}"
             if hasattr(ef, "emin") and ef.emin is not None:
                 phascommand += f" --emin {ef.emin}"
-            if hasattr(ef, "emin") and ef.emin is not None:
+            if hasattr(ef, "emax") and ef.emax is not None:
                 phascommand += f" --emax {ef.emax}"
 
             if hasattr(events, "mjdref") and events.mjdref is not None:
-                phascommand += f" --pepoch {pepoch}"
+                phascommand += f" --pepoch {solution['PEPOCH']}"
 
             log.info(f"To see the detailed phaseogram, run {phascommand}")
 
