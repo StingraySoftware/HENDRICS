@@ -300,8 +300,37 @@ def create_default_template(template_raw):
     return template, additional_phase
 
 
+def _rebin_template(template, nbin):
+    """Average a pulse template over the bins of a pulse profile.
+
+    Examples
+    --------
+    >>> bool(np.allclose(_rebin_template(np.array([1, 3, 5, 7]), 2), [2, 6]))
+    True
+
+    If the number of bins is not a divisor of the template size, the template is interpolated.
+
+    >>> def pulse(nbin):
+    ...     return np.cos(2 * np.pi * (np.arange(nbin) + 0.5) / nbin)
+    >>> bool(np.allclose(_rebin_template(pulse(100), 32), pulse(32), atol=0.002))
+    True
+    """
+    template = np.asarray(template)
+    if template.size % nbin != 0:
+        from .ml_timing import get_template_func
+
+        n_fine = nbin * max(10, int(np.ceil(template.size / nbin)))
+        template = get_template_func(template)((np.arange(n_fine) + 0.5) / n_fine)
+
+    return template.reshape((nbin, -1)).mean(axis=1)
+
+
 def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwargs):
     """Get TOAs of pulsation.
+
+    The events are folded in intervals of length ``folding_length``. In each of them, the phase
+    of the pulse and its error come from the comparison of the profile with the template, with
+    :func:`stingray.pulse.pulsar.fftfit`.
 
     Parameters
     ----------
@@ -322,8 +351,7 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     template : array-like, default None
         The pulse template
     nbin : int, default 16
-        The number of bins in the profile (overridden by the dimension of the
-        template)
+        The number of bins in the profile. The template can have a different number of bins.
     timfile : str, default 'out.tim'
         file to save the TOAs to (if PINT is installed)
     gti: [[g0_0, g0_1], [g1_0, g1_1], ...]
@@ -343,7 +371,7 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     toa_err : array-like
         errorbars on TOAs, in the same units as TOAs.
     """
-    from stingray.pulse.pulsar import fold_events, pulse_phase
+    from stingray.pulse.pulsar import fftfit, fold_events, pulse_phase
 
     template = kwargs.get("template")
     mjdref = kwargs.get("mjdref")
@@ -375,10 +403,7 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
         )
         template, additional_phase = create_default_template(profile)
 
-    min_phase_err = 1 / template.size
-    fit_base = False
-    if np.any(template < 0):
-        fit_base = True
+    template = _rebin_template(template, nbin)
 
     starts = np.arange(gti[0, 0], gti[-1, 1], folding_length)
 
@@ -399,8 +424,6 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
 
     toas = []
     toa_errs = []
-    phs = []
-    phs_errs = []
     for start, stop, startidx, stopidx, local_f in show_progress(
         zip(starts, stops, startidxs, stopidxs, freqs)
     ):
@@ -423,40 +446,24 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
             nbin=nbin,
         )
 
-        from .ml_timing import ml_pulsefit
+        # Without a pulse shape, or if some phases were never observed, there is nothing to fit
+        ph, phe = np.nan, np.nan
+        if np.all(np.isfinite(profile)) and np.ptp(profile) > 0:
+            _, _, ph, phe = fftfit(profile, template=template, sigma=profile_err)
 
-        pars, errs = ml_pulsefit(profile, template, calculate_errors=True, fit_base=fit_base)
-
-        if np.any(np.isnan(pars)) or pars[0] == 0.0 or np.any(np.isnan(errs)):
-            warnings.warn(
-                f"Invalid TOA in interval {start}-{stop} (idxs {startidx}:{stopidx}): {pars}, {errs}"
-            )
+        if not np.isfinite(ph) or not np.isfinite(phe):
+            warnings.warn(f"Invalid TOA in interval {start}-{stop} (idxs {startidx}:{stopidx})")
             continue
-
-        ph, phe = pars[1], errs[1]
-
-        phe = max(min_phase_err, phe)
 
         toa = (ph + additional_phase) / frequency_derivatives[0] + start
         toaerr = phe / frequency_derivatives[0]
         toas.append(toa)
         toa_errs.append(toaerr)
-        phs.append(ph)
-        phs_errs.append(phe)
 
     if np.size(toas) == 0:
         return None, None
 
     toas, toa_errs = np.array(toas), np.array(toa_errs)
-    phs, phs_errs = np.array(phs), np.array(phs_errs)
-
-    factor = np.std(phs) / np.mean(phs_errs)
-
-    if phs.size > 15:
-        log.info("Correcting TOA errors for the real scatter. Don't trust them literally")
-
-        # print(phs, phs_errs, factor)
-        toa_errs = toa_errs * factor
 
     if mjdref is not None:
         from .base import HAS_PINT

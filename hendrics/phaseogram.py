@@ -10,6 +10,7 @@ import numpy as np
 from matplotlib.gridspec import GridSpec
 from matplotlib.widgets import Button, Slider
 from scipy.interpolate import interp1d
+from stingray.pulse.pulsar import fftfit
 from stingray.pulse.search import phaseogram
 from stingray.stats import htest_probability
 from stingray.utils import assign_value_if_none
@@ -20,10 +21,10 @@ from astropy.stats import poisson_conf_interval
 
 from .base import deorbit_events, get_model, hen_root, normalize_dyn_profile
 from .efsearch import h_test
-from .fold import create_default_template, filter_energy, get_TOAs_from_events
+from .fold import _rebin_template, create_default_template, filter_energy, get_TOAs_from_events
 from .io import load_events, load_folding
 from .known_ephemeris import extrapolate_ephemeris
-from .ml_timing import ml_pulsefit, normalized_template
+from .ml_timing import normalized_template
 
 DEFAULT_COLORMAP = "cubehelix"
 
@@ -612,9 +613,8 @@ class InteractivePhaseogram(BasePhaseogram):
 
         template = normalized_template(template, tomax=True, subtract_min=False)
 
-        pars, errs = ml_pulsefit(template_raw, template, calculate_errors=True)
-        ph, phe = pars[1], errs[1]
-        if ph is None:
+        _, _, ph, phe = fftfit(template_raw, template=_rebin_template(template, template_raw.size))
+        if not np.isfinite(ph) or not np.isfinite(phe):
             warnings.warn("The pulse profile is not adequate for TOA fitting.")
             return
         toa = (ph + additional) / freqs[0] + self.times[0]
