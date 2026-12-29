@@ -326,6 +326,42 @@ def _rebin_template(template, nbin):
     return template.reshape((nbin, -1)).mean(axis=1)
 
 
+def _closest_pulse(time, peak_phase, pepoch, *frequency_derivatives):
+    """Find the pulse closest to a given time.
+
+    Parameters
+    ----------
+    time : float
+        The time around which we look for a pulse
+    peak_phase : float
+        Phase of the peak of the pulse. Phase 0 is at ``pepoch``.
+    pepoch : float
+        Epoch of the timing solution, in the same units as ``time``
+    *frequency_derivatives : floats
+        pulse frequency, first derivative, second derivative, etc.
+
+    Returns
+    -------
+    pulse_time : float
+        Time of the peak of the closest pulse
+    local_freq : float
+        Pulse frequency at ``time``
+
+    Examples
+    --------
+    >>> pulse_time, local_freq = _closest_pulse(101.2, 0.25, 1, 0.5)
+    >>> assert np.isclose(pulse_time, 101.5)
+    >>> assert np.isclose(local_freq, 0.5)
+    """
+    from stingray.pulse.pulsar import pulse_phase
+
+    dt = time - pepoch
+    local_freq = sum(f * dt**i / math.factorial(i) for i, f in enumerate(frequency_derivatives))
+    distance = peak_phase - pulse_phase(dt, *frequency_derivatives, to_1=False)
+    distance -= np.rint(distance)
+    return time + distance / local_freq, local_freq
+
+
 def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwargs):
     """Get TOAs of pulsation.
 
@@ -373,7 +409,7 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     toa_err : array-like
         errorbars on TOAs, in the same units as TOAs.
     """
-    from stingray.pulse.pulsar import fftfit, fold_events, pulse_phase
+    from stingray.pulse.pulsar import fftfit, fold_events
 
     template = kwargs.get("template")
     mjdref = kwargs.get("mjdref")
@@ -446,15 +482,9 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
         # The phase is an average over the interval, so it is only right close to the mean time of
         # the photons. Choose the pulse closest to this time.
         mean_time = np.mean(events_tofold - start) + start
-        local_freq = sum(
-            f * (mean_time - pepoch) ** i / math.factorial(i)
-            for i, f in enumerate(frequency_derivatives)
+        toa, local_freq = _closest_pulse(
+            mean_time, ph + additional_phase, pepoch, *frequency_derivatives
         )
-        distance = ph + additional_phase
-        distance -= pulse_phase(mean_time - pepoch, *frequency_derivatives, to_1=False)
-        distance -= np.rint(distance)
-
-        toa = mean_time + distance / local_freq
         toaerr = phe / local_freq
         toas.append(toa)
         toa_errs.append(toaerr)

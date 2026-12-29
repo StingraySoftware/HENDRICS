@@ -126,6 +126,59 @@ def test_phaseogram_from_fdot_search(pulsar_with_fdot, monkeypatch, search_optio
     assert np.abs(np.mean(np.exp(2j * np.pi * phase))) > 0.37
 
 
+@pytest.mark.remote_data
+@pytest.mark.skipif("not HAS_PINT")
+@pytest.mark.parametrize("fddot", [0, 1e-12])
+def test_toa_writes_the_phase_of_the_pulse_in_the_parfile(tmp_path, fddot):
+    """With the parameter file written by the TOA button, PINT gives phase 0 to the pulse peak.
+
+    TZRMJD is the arrival time of one pulse. Here the peak is far from phase 0 at PEPOCH, and
+    PEPOCH is not at the start of the observation."""
+    from pint.models import get_model
+    from pint.toa import get_TOAs_array
+
+    length, mjdref, freq, peak = 20000, 57000, 9.9, 0.3
+    pepoch, porb, asini, tasc = 7000.0, 86400.0, 2.0, 3000.0
+
+    def pulse_phase_from_peak(times):
+        dt = times - asini * np.sin(2 * np.pi * (times - tasc) / porb) - pepoch
+        return freq * dt + fddot * dt**3 / 6 - peak
+
+    rng = np.random.default_rng(1)
+    times = np.sort(rng.uniform(0, length, 60000))
+    probability = 0.5 + 0.4 * np.cos(2 * np.pi * pulse_phase_from_peak(times))
+    times = times[rng.uniform(0, 1, times.size) < probability]
+    evfile = str(tmp_path / ("pulsar_ev" + HEN_FILE_EXTENSION))
+    save_events(EventList(times, gti=np.array([[0.0, length]]), mjdref=mjdref), evfile)
+
+    par = str(tmp_path / "input.par")
+    with open(par, "w") as fobj:
+        fobj.write(
+            f"PSR FAKE\nRAJ 10:00:00\nDECJ 10:00:00\nEPHEM DE421\nUNITS TDB\n"
+            f"F0 {freq}\nF1 0\nF2 {fddot}\nPEPOCH {mjdref + pepoch / 86400}\n"
+            f"BINARY ELL1\nPB {porb / 86400}\nA1 {asini}\nTASC {mjdref + tasc / 86400}\n"
+            f"EPS1 0\nEPS2 0\nTZRMJD {mjdref}\nTZRSITE @\nTZRFRQ 0\n"
+        )
+
+    ip = run_interactive_phaseogram(
+        evfile,
+        freq,
+        fddot=fddot,
+        test=True,
+        nbin=32,
+        nt=8,
+        deorbit_par=par,
+        pepoch=mjdref + pepoch / 86400,
+    )
+    ip.toa(1)
+
+    test_times = np.linspace(100, length - 100, 7)
+    toas = get_TOAs_array(test_times / 86400 + mjdref, obs="@", scale="tdb", ephem="DE421")
+    phase = get_model(hen_root(evfile) + ".par").phase(toas, abs_phase=True)
+    difference = np.asarray(phase.frac, dtype=float) - pulse_phase_from_peak(test_times)
+    assert np.allclose(difference - np.rint(difference), 0, atol=0.02)
+
+
 def test_best_candidate_without_reference_time(tmp_path):
     """If the search did not save the reference time, the phaseogram chooses it."""
     fname = str(tmp_path / ("search" + HEN_FILE_EXTENSION))

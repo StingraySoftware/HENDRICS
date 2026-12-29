@@ -1,0 +1,1 @@
+The reference pulse time (TZRMJD) that ``HENphaseogram`` writes in the parameter file is now the arrival time of a real pulse: the phase of the peak was counted twice, and PEPOCH was not considered.

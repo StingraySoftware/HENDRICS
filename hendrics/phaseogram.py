@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib.gridspec import GridSpec
 from matplotlib.widgets import Button, Slider
 from scipy.interpolate import interp1d
-from stingray.pulse.pulsar import fftfit
+from stingray.pulse.pulsar import fftfit, pulse_phase
 from stingray.pulse.search import phaseogram
 from stingray.stats import htest_probability
 from stingray.utils import assign_value_if_none
@@ -21,7 +21,13 @@ from astropy.stats import poisson_conf_interval
 
 from .base import deorbit_events, get_model, hen_root, normalize_dyn_profile
 from .efsearch import h_test
-from .fold import _rebin_template, create_default_template, filter_energy, get_TOAs_from_events
+from .fold import (
+    _closest_pulse,
+    _rebin_template,
+    create_default_template,
+    filter_energy,
+    get_TOAs_from_events,
+)
 from .io import load_events, load_folding
 from .known_ephemeris import extrapolate_ephemeris
 from .ml_timing import normalized_template
@@ -599,26 +605,25 @@ class InteractivePhaseogram(BasePhaseogram):
         nbin = self.nph
 
         corrected_times = self.ev_times - self._delay_fun(self.ev_times)
-        raw_times = corrected_times - self.pepoch
-        raw_phases = (
-            raw_times * self.freq
-            + 0.5 * raw_times**2 * self.fdot
-            + 1 / 6 * raw_times**2 * self.fddot
-        )
-        raw_phases -= np.floor(raw_phases)
+        # The solution written in the parameter file
+        solution = [self.freq, self.fdot, self.fddot]
+        raw_phases = pulse_phase(corrected_times - self.pepoch, *solution, to_1=True)
 
         template_raw, _ = np.histogram(raw_phases, bins=self.nph * 4)
 
-        template, additional = create_default_template(template_raw)
+        template, _ = create_default_template(template_raw)
 
+        # The peak of this template is at phase 0, so the fitted phase is that of the pulse peak
         template = normalized_template(template, tomax=True, subtract_min=False)
 
         _, _, ph, phe = fftfit(template_raw, template=_rebin_template(template, template_raw.size))
         if not np.isfinite(ph) or not np.isfinite(phe):
             warnings.warn("The pulse profile is not adequate for TOA fitting.")
             return
-        toa = (ph + additional) / freqs[0] + self.times[0]
-        toaerr = phe / freqs[0]
+        # Choose a pulse close to one of the events, where the correction for the orbit is known
+        middle = np.argmin(np.abs(corrected_times - np.mean(corrected_times)))
+        toa, local_freq = _closest_pulse(corrected_times[middle], ph, self.pepoch, *solution)
+        toaerr = phe / local_freq
         full_toa = toa / 86400 + self.mjdref
         full_toaerr = toaerr * 1e6
         print(full_toa, full_toaerr)
