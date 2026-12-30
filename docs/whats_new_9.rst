@@ -45,6 +45,11 @@ What to calculate again
   With light curves from FITS files, it also used the bad data outside the good time intervals.
   With ``--fast`` and ``--ffa``, it missed all pulsations: now it stops with an error.
 
+- **Everything corrected for the orbit** with ``--deorbit-par``, above all in observations much
+  shorter than a day. The errors on the arrival times could reach tens of milliseconds. Now they
+  are about 0.1 microseconds. Data simulated with an orbit, for example with ``HENfake``, also had
+  small errors.
+
 - **Energies from** ``HENcalibrate`` **without** ``--rmf``, if the data are not from NuSTAR. It used the
   rmf file of NuSTAR (the file that gives the energy of each channel), so the energies were wrong.
   Now it stops with an error.
