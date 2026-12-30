@@ -661,7 +661,7 @@ def interbin_stretch(z):
     Examples
     --------
     >>> assert np.isclose(interbin_stretch(0), np.pi**2 / 8)
-    >>> # Neighbouring bins are anti-correlated at z=5: larger spread
+    >>> # Neighbouring bins are slightly anti-correlated at z=5: the spread is a bit larger
     >>> assert interbin_stretch(5) > np.pi**2 / 8
     """
     # These are the responses that ``accelsearch`` convolves the spectrum with
