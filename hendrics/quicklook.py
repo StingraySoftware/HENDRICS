@@ -468,7 +468,7 @@ class _Steps:
         files : list of str
             The new files with this ending
         """
-        if self.loglevel != "WARNING" and command != "HENplot":
+        if self.loglevel != "WARNING":
             arguments = [*arguments, "--loglevel", self.loglevel]
         self.commands.append([command, *arguments])
         module, function = COMMANDS[command].split(":")
@@ -1077,7 +1077,7 @@ def main(args=None):
     """Main function called by the `HENquicklook` command line script."""
     import argparse
 
-    from .base import _add_default_args
+    from .base import _add_default_args, set_up_logging
 
     description = (
         "A first look at an observation, with one command: light curve, hardness ratio, frequency "
@@ -1121,9 +1121,7 @@ def main(args=None):
     _add_default_args(parser, ["loglevel", "debug"])
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     outdir = Path(args.outdir or _output_root([Path(f).name for f in args.files]) + "_quicklook")
     try:

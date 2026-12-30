@@ -1,0 +1,1 @@
+If ``HENreadevents``, ``HENfspec`` or ``HENlcurve`` cannot process a file, ``--debug`` now also shows the line of code that failed.

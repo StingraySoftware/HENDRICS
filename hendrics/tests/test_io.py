@@ -1,5 +1,6 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 
+import logging
 import os
 
 import numpy as np
@@ -349,7 +350,8 @@ class TestIO:
         events.header = Header().tostring()
         outfile = "bubu" + fmt
         save_events(events, outfile)
-        main_filter_events([outfile, "--emin", "4", "--emax", "6"])
+        main_filter_events([outfile, "--emin", "4", "--emax", "6", "--loglevel", "ERROR"])
+        assert log.getEffectiveLevel() == logging.ERROR
         outfile_filt = hen_root(outfile) + "_4-6keV" + HEN_FILE_EXTENSION
         events2 = load_events(outfile_filt)
         assert np.allclose(events.time[1:], events2.time)

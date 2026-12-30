@@ -41,6 +41,8 @@ def main(args=None):
     """Main function called by the `HENsumfspec` command line script."""
     import argparse
 
+    from .base import _add_default_args, set_up_logging
+
     description = "Sum (C)PDSs contained in different files"
     parser = argparse.ArgumentParser(description=description)
 
@@ -54,6 +56,9 @@ def main(args=None):
         help="Output file name for summed (C)PDS. Default:" + " tot_(c)pds" + HEN_FILE_EXTENSION,
     )
 
+    _add_default_args(parser, ["loglevel", "debug"])
+
     args = parser.parse_args(args)
+    set_up_logging(args)
 
     sum_fspec(args.files, args.outname)

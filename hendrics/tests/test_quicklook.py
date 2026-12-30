@@ -410,7 +410,7 @@ def test_file_that_cannot_be_read(tmp_path):
     outdir = tmp_path / "out"
     assert main([*map(str, files), "-o", str(outdir)]) == 1
     page = read_page(outdir)
-    assert "<b>HENreadevents</b>: Unknown error: b.evt" in page
+    assert "<b>HENreadevents</b>: Error in b.evt: " in page
     assert "Power spectrum of FPMA" in page
 
     # The default settings depend on the content of the files, so here we have to stop

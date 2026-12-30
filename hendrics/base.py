@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 from stingray.gti import get_total_gti_length as gti_len
 from stingray.io import mkdir_p
+from stingray.loggingconfig import setup_logger
 from stingray.stats import (
     fold_detection_level,
     fold_profile_probability,
@@ -128,6 +129,8 @@ __all__ = [
     "r_det",
     "r_in",
     "scratch_file_name",
+    "set_log_level",
+    "set_up_logging",
     "show_progress",
     "touch",
     "z2_n_detection_level",
@@ -172,7 +175,9 @@ DEFAULT_PARSER_ARGS["loglevel"] = dict(
             "default:WARNING)"
         ),
         default="WARNING",
-        type=str,
+        type=str.upper,
+        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+        metavar="LOGLEVEL",
     ),
 )
 DEFAULT_PARSER_ARGS["nproc"] = dict(
@@ -592,6 +597,33 @@ def _add_default_args(parser, list_of_args):
         parser.add_argument(*a, **k)
 
     return parser
+
+
+def set_log_level(level):
+    """Choose which messages are printed, from both HENDRICS and Stingray.
+
+    Parameters
+    ----------
+    level : str or int
+        The lowest level of the messages to print, e.g. ``"INFO"``
+    """
+    log.setLevel(level)
+    # Stingray has its own logger
+    setup_logger().setLevel(level)
+
+
+def set_up_logging(args):
+    """Set the log level from the options of a command.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        The options, including ``loglevel`` and ``debug``. If ``debug`` is True,
+        ``loglevel`` becomes ``"DEBUG"``
+    """
+    if args.debug:
+        args.loglevel = "DEBUG"
+    set_log_level(args.loglevel)
 
 
 def check_negative_numbers_in_args(args):

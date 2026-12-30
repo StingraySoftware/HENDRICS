@@ -1,14 +1,21 @@
+import argparse
+import logging
+import multiprocessing
 import os
 import re
 
 import numpy as np
 import pytest
 from stingray.events import EventList
+from stingray.loggingconfig import setup_logger
 
 import hendrics
+from astropy import log
+from hendrics import history
 from hendrics.base import (
     HAS_NUMBA,
     HAS_PINT,
+    _add_default_args,
     _histogram2d_like_numba,
     _histogram_like_numba,
     deorbit_events,
@@ -17,6 +24,8 @@ from hendrics.base import (
     histogram2d,
     memmapped_arange,
     normalize_dyn_profile,
+    set_log_level,
+    set_up_logging,
     simple_orbit_fun_from_parfile,
 )
 from hendrics.tests import _dummy_par
@@ -271,3 +280,30 @@ def test_simple_orbit_fun_without_pint():
         pytest.raises(ImportError, match="You need the optional dependency PINT"),
     ):
         simple_orbit_fun_from_parfile(55000, 55001, "orbit.par")
+
+
+@pytest.mark.parametrize(
+    ("args", "level"),
+    [([], "WARNING"), (["--loglevel", "info"], "INFO"), (["--debug"], "DEBUG")],
+)
+def test_log_level_of_hendrics_and_stingray(args, level):
+    """The options set the level of the messages from both packages, also if in lowercase."""
+    parser = _add_default_args(argparse.ArgumentParser(), ["loglevel", "debug"])
+    set_up_logging(parser.parse_args(args))
+    assert logging.getLevelName(log.level) == level
+    assert logging.getLevelName(setup_logger().level) == level
+
+
+def _get_log_levels(_):
+    """Get the log levels of HENDRICS and Stingray in a worker process."""
+    return log.level, setup_logger().level
+
+
+def test_log_level_in_worker_processes():
+    """The new processes print the same messages as the main one.
+
+    With "spawn", they start from zero. It is the default on Mac, not on Linux.
+    """
+    set_log_level("ERROR")
+    with multiprocessing.get_context("spawn").Pool(1, **history.for_workers()) as pool:
+        assert pool.map(_get_log_levels, [0]) == [(logging.ERROR, logging.ERROR)]

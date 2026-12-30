@@ -3,6 +3,7 @@
 
 import copy
 import os
+import traceback
 import warnings
 from collections.abc import Iterable
 
@@ -242,11 +243,12 @@ def _wrap_fun(arglist):
     try:
         treat_event_file(f, **kwargs)
     except IndexError:
+        log.debug(traceback.format_exc())
         log.error(f"Empty or corrupt event file: {f}")
         return f
     except Exception as e:
-        log.error(f"Unknown error: {f}")
-        log.error(f"{str(e)}")
+        log.debug(traceback.format_exc())
+        log.error(f"Error in {f}: {e}")
         return f
     return None
 
@@ -477,6 +479,8 @@ def main_join(args=None):
     """Main function called by the `HENjoinevents` command line script."""
     import argparse
 
+    from .base import _add_default_args, set_up_logging
+
     description = "Join two or more event files, in HENDRICS format, into a single one"
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("files", help="Files to join", type=str, nargs="+")
@@ -487,7 +491,10 @@ def main_join(args=None):
         default=False,
         action="store_true",
     )
+    _add_default_args(parser, ["loglevel", "debug"])
+
     args = parser.parse_args(args)
+    set_up_logging(args)
 
     if len(args.files) == 2:
         return join_eventlists(
@@ -508,6 +515,8 @@ def main_join(args=None):
 def main_splitevents(args=None):
     """Main function called by the `HENsplitevents` command line script."""
     import argparse
+
+    from .base import _add_default_args, set_up_logging
 
     description = (
         "Split an event file, in HENDRICS format, into chunks of fixed length "
@@ -535,7 +544,10 @@ def main_splitevents(args=None):
         default=None,
     )
 
+    _add_default_args(parser, ["loglevel", "debug"])
+
     args = parser.parse_args(args)
+    set_up_logging(args)
 
     if args.split_at_mjd is not None:
         return split_eventlist_at_mjd(args.fname, mjd=args.split_at_mjd)
@@ -548,7 +560,7 @@ def main(args=None):
     import argparse
     from multiprocessing import Pool
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Read cleaned event files and save the relevant information in a standard format"
     parser = argparse.ArgumentParser(description=description)
@@ -651,10 +663,7 @@ def main(args=None):
                 "because they write more than one output file"
             )
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     argdict = {
         "outfile": args.outfile,

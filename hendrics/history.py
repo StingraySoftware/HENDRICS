@@ -27,6 +27,8 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 
+from astropy import log
+
 HISTORY_KEY = "hen_history"
 # In HDF5 files, each line of the metadata takes as much space as the longest one: with
 # hundreds of lines, a long command would make the file much larger
@@ -163,18 +165,23 @@ def command(name):
     return decorator
 
 
-def _set_command_line(line):
-    """Register the command in a new process."""
+def _set_up_worker(line, log_level):
+    """Register the command, and set the log level, in a new process."""
+    from .base import set_log_level
+
     _command_line.set(line)
+    set_log_level(log_level)
 
 
 def for_workers():
-    """Get the arguments of ``multiprocessing.Pool`` that tell the command to the workers.
+    """Get the arguments of ``multiprocessing.Pool`` that tell the workers what they need.
+
+    This is the command that is running, and which messages to print.
 
     The new processes do not know what is happening in the one that started
     them.
     """
-    return {"initializer": _set_command_line, "initargs": (_command_line.get(),)}
+    return {"initializer": _set_up_worker, "initargs": (_command_line.get(), log.level)}
 
 
 def get_history(obj):

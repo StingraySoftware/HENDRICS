@@ -889,7 +889,7 @@ def run_folding(
 
 
 def main_fold(args=None):
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Plot a folded profile"
     parser = argparse.ArgumentParser(description=description)
@@ -959,10 +959,7 @@ def main_fold(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     frequency = args.freq
     fdot = args.fdot
@@ -991,7 +988,7 @@ def main_fold(args=None):
 def main_deorbit(args=None):
     import argparse
 
-    from .base import _add_default_args, hen_root
+    from .base import _add_default_args, hen_root, set_up_logging
     from .io import HEN_FILE_EXTENSION, load_events, save_events
 
     description = "Deorbit the event arrival times"
@@ -1002,10 +999,7 @@ def main_deorbit(args=None):
     _add_default_args(parser, ["deorbit", "loglevel", "debug"])
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     for fname in history.one_at_a_time(args.files):
         log.info(f"Deorbiting events from {fname}")
         events = load_events(fname)

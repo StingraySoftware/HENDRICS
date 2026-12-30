@@ -10,8 +10,6 @@ from stingray import DynamicalCrossspectrum, DynamicalPowerspectrum, StingrayTim
 from stingray.gti import cross_two_gtis
 from stingray.power_colors import hue_from_power_color
 
-from astropy import log
-
 from . import history
 from .base import common_name, hen_root, interpret_bintime
 from .io import HEN_FILE_EXTENSION, load_events, save_timeseries
@@ -120,7 +118,7 @@ def main(args=None):
     """Main function called by the `HENpowercolors` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Calculate power colors of a light curve or event list"
     parser = argparse.ArgumentParser(description=description)
@@ -181,10 +179,7 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     _add_default_args(parser, ["output", "loglevel", "debug"])
     args = parser.parse_args(args)
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     files = args.files
     if args.cross:

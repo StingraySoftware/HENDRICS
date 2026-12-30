@@ -341,7 +341,7 @@ def phase_tag_fits(
 
 
 def main_phasetag(args=None):
-    from .base import check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Calculate the pulse phase of each event of a FITS event file, and save it "
@@ -398,8 +398,11 @@ def main_phasetag(args=None):
         dest="pepoch",
     )
 
+    _add_default_args(parser, ["loglevel", "debug"])
+
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
+    set_up_logging(args)
 
     if args.freqs is None and args.parfile is None:
         raise ValueError("Specify one between --freqs or --parfile")

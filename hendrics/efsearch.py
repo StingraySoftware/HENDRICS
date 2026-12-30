@@ -8,6 +8,7 @@ import copy
 import importlib.util
 import os
 import re
+import traceback
 import warnings
 
 import numpy as np
@@ -1523,6 +1524,9 @@ def dyn_folding_search(
 ):
     """Run a folding search in consecutive chunks of an observation.
 
+    If the search fails in a chunk, for example because there are no photons, there is a
+    warning, and the statistics of this chunk are NaN.
+
     Other Parameters
     ----------------
     outfile : str
@@ -1551,6 +1555,7 @@ def dyn_folding_search(
     start, stop = time_intervals_from_gtis(gti, time_step)
 
     stats = []
+    failures = []
 
     # The trial grid is the same for every chunk. Naming it here also means
     # ``frequencies`` is bound even if every single chunk fails below.
@@ -1568,8 +1573,16 @@ def dyn_folding_search(
             results = func(times_filt, trial_freqs, **kwargs)
             frequencies, stat = results
             stats.append(stat)
-        except Exception:
-            stats.append(np.zeros_like(trial_freqs))
+        except Exception as e:
+            log.debug(traceback.format_exc())
+            failures.append(f"{type(e).__name__}: {e}")
+            stats.append(np.full(len(trial_freqs), np.nan))
+    if failures:
+        # The most common reason is that there are no photons
+        warnings.warn(
+            f"The search failed in {len(failures)} of {len(start)} intervals, that are empty in "
+            f"{outfile}. Reasons: {'; '.join(dict.fromkeys(failures))}"
+        )
     times = (start + stop) / 2
     fig = plt.figure("Dynamical search")
     # Explicit cell edges: Matplotlib refuses to guess them when there is a
@@ -2695,7 +2708,7 @@ def _get_photon_weights(events, attr):
 
 
 def _common_parser(args=None):
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Search for pulsars using the epoch folding or the Z_n^2 algorithm"
     parser = argparse.ArgumentParser(description=description)
@@ -2906,10 +2919,7 @@ def _common_parser(args=None):
 
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     return args
 
 
@@ -3237,7 +3247,7 @@ def z2_vs_pf(event_list, deadtime=0.0, ntrials=100, outfile=None, N=2):
 
 
 def main_z2vspf(args=None):
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Get Z2 vs pulsed fraction for a given observation. Takes"
@@ -3282,10 +3292,7 @@ def main_z2vspf(args=None):
 
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     outfile = args.outfile
     if outfile is None:
@@ -3349,7 +3356,7 @@ def _start_of_time_bins(times, start, resolution):
 
 
 def main_accelsearch(args=None):
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     warnings.warn(
         "The accelsearch functionality is experimental. Use with care, "
@@ -3440,10 +3447,7 @@ def main_accelsearch(args=None):
     from scipy.ndimage import gaussian_filter
     from stingray.pulse.accelsearch import accelsearch, zvalues
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     outfile = args.outfile
     if outfile is None:

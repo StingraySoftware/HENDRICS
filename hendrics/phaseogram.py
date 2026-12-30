@@ -1041,7 +1041,7 @@ def _best_candidate(fname, pepoch=None):
 
 def main_phaseogram(args=None):
     description = "Plot an interactive phaseogram"
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     parser = argparse.ArgumentParser(description=description)
 
@@ -1129,10 +1129,7 @@ def main_phaseogram(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     if args.periodogram is None and args.freq is None:
         raise ValueError("One of -f or --periodogram arguments MUST be specified")

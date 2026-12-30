@@ -1395,6 +1395,8 @@ def main(args=None):
     """Main function called by the `HENreadfile` command line script."""
     import argparse
 
+    from .base import _add_default_args, set_up_logging
+
     description = "Print the content of HENDRICS files"
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("files", help="List of files", nargs="+")
@@ -1405,7 +1407,10 @@ def main(args=None):
         action="store_true",
     )
 
+    _add_default_args(parser, ["loglevel", "debug"])
+
     args = parser.parse_args(args)
+    set_up_logging(args)
 
     for fname in args.files:
         print()
@@ -1580,7 +1585,7 @@ def find_file_in_allowed_paths(fname, other_paths=None):
 def main_filter_events(args=None):
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Filter events"
     parser = argparse.ArgumentParser(description=description)
@@ -1612,8 +1617,7 @@ def main_filter_events(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
+    set_up_logging(args)
 
     for fname in history.one_at_a_time(args.files):
         events = load_events(fname)

@@ -813,7 +813,9 @@ HENjoinevents
 
 ::
 
-    usage: HENjoinevents [-h] [-o OUTPUT] [--ignore-instr] files [files ...]
+    usage: HENjoinevents [-h] [-o OUTPUT] [--ignore-instr] [--loglevel LOGLEVEL]
+                         [--debug]
+                         files [files ...]
 
     Join two or more event files, in HENDRICS format, into a single one
 
@@ -825,6 +827,9 @@ HENjoinevents
       -o, --output OUTPUT  Name of output file
       --ignore-instr       Join the files even if they are from different
                            instruments
+      --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
+                           ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug              set DEBUG logging level
 
 
 .. _HENlags:
@@ -1067,7 +1072,7 @@ HENphasetag
 
     usage: HENphasetag [-h] [--parfile PARFILE] [-f FREQS [FREQS ...]] [-n NBIN]
                        [--plot] [--tomax] [--test] [--refTOA PULSE_REF_TIME]
-                       [--pepoch PEPOCH]
+                       [--pepoch PEPOCH] [--loglevel LOGLEVEL] [--debug]
                        file
 
     Calculate the pulse phase of each event of a FITS event file, and save it in
@@ -1089,6 +1094,9 @@ HENphasetag
                             Reference TOA in MJD (overrides --tomax) for reference
                             pulse phase
       --pepoch PEPOCH       Reference time for timing solution
+      --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
+                            ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug               set DEBUG logging level
 
 
 .. _HENplot:
@@ -1100,7 +1108,8 @@ HENplot
 
     usage: HENplot [-h] [--noplot] [--CCD] [--HID] [--figname FIGNAME]
                    [-o OUTFILE] [--xlog] [--ylog] [--xlin] [--ylin] [--white-sub]
-                   [--fromstart] [--axes AXES AXES]
+                   [--fromstart] [--axes AXES AXES] [--loglevel LOGLEVEL]
+                   [--debug]
                    files [files ...]
 
     Plot the files written by HENDRICS: light curves, colors, frequency spectra,
@@ -1133,6 +1142,9 @@ HENplot
       --fromstart           Times are measured from the start of the observation
                             (only relevant for light curves)
       --axes AXES AXES      Plot two variables contained in the file
+      --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
+                            ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug               set DEBUG logging level
 
 
 .. _HENpowercolors:
@@ -1279,16 +1291,20 @@ HENreadfile
 
 ::
 
-    usage: HENreadfile [-h] [--print-header] files [files ...]
+    usage: HENreadfile [-h] [--print-header] [--loglevel LOGLEVEL] [--debug]
+                       files [files ...]
 
     Print the content of HENDRICS files
 
     positional arguments:
-      files           List of files
+      files                List of files
 
     options:
-      -h, --help      show this help message and exit
-      --print-header  Print the full FITS header if present in the meta data.
+      -h, --help           show this help message and exit
+      --print-header       Print the full FITS header if present in the meta data.
+      --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
+                           ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug              set DEBUG logging level
 
 
 .. _HENrebin:
@@ -1428,7 +1444,7 @@ HENscrunchlc
       -o, --out OUT        Output file
       --loglevel LOGLEVEL  use given logging level (one between INFO, WARNING,
                            ERROR, CRITICAL, DEBUG; default:WARNING)
-      --debug              use DEBUG logging level
+      --debug              set DEBUG logging level
 
 
 .. _HENsplitevents:
@@ -1439,7 +1455,8 @@ HENsplitevents
 ::
 
     usage: HENsplitevents [-h] [-l LENGTH_SPLIT] [--overlap OVERLAP]
-                          [--split-at-mjd SPLIT_AT_MJD]
+                          [--split-at-mjd SPLIT_AT_MJD] [--loglevel LOGLEVEL]
+                          [--debug]
                           fname
 
     Split an event file, in HENDRICS format, into chunks of fixed length (that can
@@ -1456,6 +1473,9 @@ HENsplitevents
                             interval overlap, and so on.
       --split-at-mjd SPLIT_AT_MJD
                             Split at this MJD
+      --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
+                            ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug               set DEBUG logging level
 
 
 .. _HENsumfspec:
@@ -1465,7 +1485,8 @@ HENsumfspec
 
 ::
 
-    usage: HENsumfspec [-h] [-o OUTNAME] files [files ...]
+    usage: HENsumfspec [-h] [-o OUTNAME] [--loglevel LOGLEVEL] [--debug]
+                       files [files ...]
 
     Sum (C)PDSs contained in different files
 
@@ -1477,6 +1498,9 @@ HENsumfspec
       -o, --outname OUTNAME
                             Output file name for summed (C)PDS. Default:
                             tot_(c)pds.h5
+      --loglevel LOGLEVEL   use given logging level (one between INFO, WARNING,
+                            ERROR, CRITICAL, DEBUG; default:WARNING)
+      --debug               set DEBUG logging level
 
 
 .. _HENvarenergy:
