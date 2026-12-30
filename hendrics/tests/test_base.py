@@ -17,6 +17,7 @@ from hendrics.base import (
     histogram2d,
     memmapped_arange,
     normalize_dyn_profile,
+    simple_orbit_fun_from_parfile,
 )
 from hendrics.tests import _dummy_par
 
@@ -244,3 +245,29 @@ def test_deorbit_run():
     _ = deorbit_events(ev, par)
 
     os.remove("bububu.par")
+
+
+@pytest.mark.skipif("not HAS_PINT")
+def test_simple_orbit_fun_is_deprecated(tmp_path):
+    """The old function warns, and still removes the delay of a circular orbit, or adds it.
+
+    A quarter of an orbit after the ascending node, the delay is A1, here 30 s.
+    """
+    par = _orbit_par(tmp_path / "orbit.par", 1.0, 30)
+    for invert, expected in [(False, -30), (True, 30)]:
+        with pytest.warns(DeprecationWarning, match="use deorbit_events instead"):
+            correct = simple_orbit_fun_from_parfile(
+                55000, 55001, par, ephem="builtin", invert=invert
+            )
+        mjd = 55000.35
+        assert np.isclose((correct(mjd) - mjd) * 86400, expected, atol=0.05)
+
+
+@pytest.mark.skipif("HAS_PINT")
+def test_simple_orbit_fun_without_pint():
+    """Without PINT, the old function warns that it is deprecated, and says what to install."""
+    with (
+        pytest.warns(DeprecationWarning, match="use deorbit_events instead"),
+        pytest.raises(ImportError, match="You need the optional dependency PINT"),
+    ):
+        simple_orbit_fun_from_parfile(55000, 55001, "orbit.par")
