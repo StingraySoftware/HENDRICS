@@ -104,13 +104,11 @@ jobs:
             tox_env: 'codestyle'
           - os: ubuntu-latest
             python: '3.13'
-            tox_env: 'py313-test-cov'
-          - os: ubuntu-latest
-            python: '3.13'
             tox_env: 'py313-test-mpi-cov'
+          # The newest Python we support, without optional dependencies.
           - os: ubuntu-latest
-            python: '3.12'
-            tox_env: 'py312-test-cov'
+            python: '3.14'
+            tox_env: 'py314-test-cov'
           - os: ubuntu-latest
             python: '3.13'
             tox_env: 'py313-test-alldeps-cov'
@@ -118,11 +116,6 @@ jobs:
           - os: ubuntu-latest
             python: '3.14'
             tox_env: 'py314-test-devdeps'
-            use_remote_data: true
-            continue-on-error: true
-          - os: ubuntu-latest
-            python: '3.13'
-            tox_env: 'py313-test-devpint'
             use_remote_data: true
             continue-on-error: true
           - os: ubuntu-latest
