@@ -1,0 +1,1 @@
+Issues and pull requests from people who open many pull requests across unrelated projects now get the ``low-priority`` label automatically; the rules are in ``CONTRIBUTING.md``.

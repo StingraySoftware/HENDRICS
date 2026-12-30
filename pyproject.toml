@@ -377,6 +377,11 @@ lint.ignore = [  # NOTE: non-permanent exclusions should be added to `.ruff.toml
 "setup.py" = ["INP001"]  # Part of configuration, not a package.
 ".github/workflows/*.py" = ["INP001"]
 "notebooks/*.py" = ["INP001"]
+".github/scripts/*.py" = [  # The same as in Stingray: change them there first.
+    "INP001",  # implicit-namespace-package
+    "PT",  # flake8-pytest-style. The tests use unittest, to need no installation.
+    "UP017",  # datetime.UTC
+]
 "benchmarks/*.py" = [  # Standalone scripts, not a package.
     "INP001",  # implicit-namespace-package
     "T201",  # print. Benchmarks report timings on screen.
