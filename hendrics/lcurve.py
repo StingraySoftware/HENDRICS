@@ -518,7 +518,7 @@ def lcurve_from_fits(
     timecolumn="TIME",
     ratecolumn=None,
     ratehdu=1,
-    fracexp_limit=0.9,
+    fracexp_limit=None,
     outfile=None,
     noclobber=False,
     outdir=None,
@@ -556,7 +556,8 @@ def lcurve_from_fits(
     ratehdu : str or int
         Name or index of the FITS extension containing the light curve
     fracexp_limit : float
-        Minimum exposure fraction allowed
+        Minimum fraction of the duration of a bin that has to be exposed. By default, use
+        the limit of :func:`stingray.io.lcurve_from_fits` (30% from Stingray 3.0).
     outfile : str
         Output file name
     noclobber : bool
@@ -577,13 +578,15 @@ def lcurve_from_fits(
         )
         return [outfile]
 
+    # In Stingray 3.0rc3 and older, a limit lower than the default could give wrong rates
+    limit = {} if fracexp_limit is None else {"fracexp_limit": fracexp_limit}
     data = read_fits_lightcurve(
         fits_file,
         gtistring=gtistring,
         timecolumn=timecolumn,
         ratecolumn=ratecolumn,
         ratehdu=ratehdu,
-        fracexp_limit=fracexp_limit,
+        **limit,
     )
 
     # Without error bars in the file, Stingray returns None
