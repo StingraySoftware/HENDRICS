@@ -54,9 +54,15 @@ What to calculate again
   rmf file of NuSTAR (the file that gives the energy of each channel), so the energies were wrong.
   Now it stops with an error.
 
-- **Light curves read from FITS files** with ``HENlcurve --fits-input``, if the background was
-  subtracted. Before version 8.6.1, the noise was calculated from the counts, and not from
-  the error bars in the file. The power spectra had too much noise.
+- **Light curves read from FITS files** with ``HENlcurve --fits-input``.
+
+  - The rates were up to 11% too high in the time bins that were only partly exposed. Bins exposed for
+    less than 90% of their duration were set to zero, and they could be used as good data. Now the limit is
+    30%, and the bins below it are left out.
+  - The times were wrong in files with times in days, such as those of INTEGRAL and Ginga, and in some files
+    of BeppoSAX.
+  - If the background was subtracted, before version 8.6.1 the noise was calculated from the counts, and not
+    from the error bars in the file. The power spectra had too much noise.
 
 - **Accelerated searches** (``HENaccelsearch``) of data with a coarse time resolution, such as those
   of the EPIC-pn camera of XMM-Newton (0.073 s in full frame mode). They found many false pulsations.
@@ -65,7 +71,8 @@ What to calculate again
   pulse, and their errors were unreliable. They were also the times of the first pulse of each
   interval, but the phases were an average over the interval. If you fitted an orbit to them, the
   time of passage through the ascending node (``TASC``) was early by half the length of the
-  intervals.
+  intervals. Intervals with no clear pulse (amplitude below 3 times its error) gave a random time with a
+  small error. Now they are left out, with a warning.
 
 What changes a little
 ---------------------

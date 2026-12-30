@@ -1,0 +1,1 @@
+``HENphaseogram`` leaves out, with a warning, the pulse arrival times from intervals with no clear pulse (amplitude below 3 times its error). Before, they could be random, with small errors.
