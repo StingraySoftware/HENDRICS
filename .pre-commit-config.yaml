@@ -93,6 +93,7 @@ repos:
               hendrics/conftest\.py |
               astropy/version\.py |
               docs/ |
+              \.github/scripts/ |
               examples/
           )
 
