@@ -17,6 +17,7 @@ from hendrics.base import (
     histogram2d,
     memmapped_arange,
     normalize_dyn_profile,
+    simple_orbit_fun_from_parfile,
 )
 from hendrics.tests import _dummy_par
 
@@ -169,21 +170,66 @@ def test_deorbit_bad_mjdref():
     os.remove("bububu.par")
 
 
+def _orbit_par(path, pb, a1, ecc=0):
+    """Parameter file with an orbit that passes at periastron during the observations."""
+    par = _dummy_par(str(path), pb=pb, a1=a1)
+    text = path.read_text().replace("ECC      0.0", f"ECC      {ecc}")
+    path.write_text(text.replace("T0       56000", "T0       55000.1"))
+    return par
+
+
 @pytest.mark.remote_data
 @pytest.mark.skipif("not HAS_PINT")
-def test_deorbit_inverse():
-    from hendrics.base import deorbit_events
+@pytest.mark.parametrize(
+    "length, pb, a1, ecc",
+    [(1000, 1.0, 22, 0), (20000, 1 / 12, 0.06, 0), (3e5, 1.7, 13, 0), (1e5, 1.0, 22, 0.7)],
+)
+def test_deorbit_is_precise(tmp_path, length, pb, a1, ecc):
+    """The orbital delays are the same that PINT calculates for each photon, within 0.2 us.
 
-    ev = EventList(
-        np.sort(np.random.uniform(0, 1000, 10)),
-        gti=np.asarray([[0, 1000]]),
-        mjdref=55000,
-    )
-    par = _dummy_par("bububu.par", pb=1.0, a1=30)
-    ev2 = deorbit_events(ev, par)
-    ev3 = deorbit_events(ev, par, invert=True)
-    assert np.allclose(ev.time - ev2.time, -(ev.time - ev3.time), atol=1e-6)
-    os.remove("bububu.par")
+    The errors used to reach 25 ms, above all in short observations.
+    """
+    from pint.models import get_model
+    from stingray.pulse.pulsar import load_and_prepare_TOAs
+
+    times = np.sort(np.random.default_rng(3).uniform(0, length, 300))
+    ev = EventList(times, gti=[[0, length]], mjdref=55000)
+    par = _orbit_par(tmp_path / "orbit.par", pb, a1, ecc)
+
+    delays = get_model(par).delay(load_and_prepare_TOAs(times / 86400 + 55000))
+    expected = times - np.asarray(delays.to_value("s"), dtype=float)
+    assert np.allclose(deorbit_events(ev, par).time, expected, rtol=0, atol=2e-7)
+
+
+@pytest.mark.remote_data
+@pytest.mark.skipif("not HAS_PINT")
+@pytest.mark.parametrize("invert_first", [True, False])
+def test_deorbit_inverse(tmp_path, invert_first):
+    """Adding an orbit and removing it, or the opposite, gives back the initial times and GTIs.
+
+    The delay to add is the one at the time of arrival, not at the time of emission: ignoring
+    the difference makes an error of tens of milliseconds with this orbit.
+    """
+    times = np.sort(np.random.default_rng(4).uniform(0, 50000, 100))
+    ev = EventList(times, gti=[[0, 20000], [21000, 50000]], mjdref=55000)
+    par = _orbit_par(tmp_path / "orbit.par", 1.0, 30, 0.3)
+    ev2 = deorbit_events(ev, par, invert=invert_first)
+    assert np.max(np.abs(ev2.time - ev.time)) > 1
+    ev3 = deorbit_events(ev2, par, invert=not invert_first)
+    assert np.allclose(ev3.time, ev.time, rtol=0, atol=4e-7)
+    assert np.allclose(ev3.gti, ev.gti, rtol=0, atol=4e-7)
+
+
+@pytest.mark.remote_data
+@pytest.mark.skipif("not HAS_PINT")
+def test_deorbit_without_orbit(tmp_path):
+    """If the parameter file has no orbit, the times do not change and there is a warning."""
+    par = tmp_path / "single.par"
+    par.write_text("PSR X\nRAJ 0:0:0\nDECJ 0:0:0\nF0 1\nPEPOCH 55000\nEPHEM DE421\nUNITS TDB\n")
+    ev = EventList(np.arange(100.0), gti=[[0, 100]], mjdref=55000)
+    with pytest.warns(UserWarning, match="no orbit"):
+        ev2 = deorbit_events(ev, str(par))
+    assert np.array_equal(ev.time, ev2.time)
 
 
 @pytest.mark.remote_data
@@ -199,3 +245,29 @@ def test_deorbit_run():
     _ = deorbit_events(ev, par)
 
     os.remove("bububu.par")
+
+
+@pytest.mark.skipif("not HAS_PINT")
+def test_simple_orbit_fun_is_deprecated(tmp_path):
+    """The old function warns, and still removes the delay of a circular orbit, or adds it.
+
+    A quarter of an orbit after the ascending node, the delay is A1, here 30 s.
+    """
+    par = _orbit_par(tmp_path / "orbit.par", 1.0, 30)
+    for invert, expected in [(False, -30), (True, 30)]:
+        with pytest.warns(DeprecationWarning, match="use deorbit_events instead"):
+            correct = simple_orbit_fun_from_parfile(
+                55000, 55001, par, ephem="builtin", invert=invert
+            )
+        mjd = 55000.35
+        assert np.isclose((correct(mjd) - mjd) * 86400, expected, atol=0.05)
+
+
+@pytest.mark.skipif("HAS_PINT")
+def test_simple_orbit_fun_without_pint():
+    """Without PINT, the old function warns that it is deprecated, and says what to install."""
+    with (
+        pytest.warns(DeprecationWarning, match="use deorbit_events instead"),
+        pytest.raises(ImportError, match="You need the optional dependency PINT"),
+    ):
+        simple_orbit_fun_from_parfile(55000, 55001, "orbit.par")

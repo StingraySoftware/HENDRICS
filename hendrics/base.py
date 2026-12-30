@@ -394,7 +394,15 @@ def simple_orbit_fun_from_parfile(
     -------
     correction_mjd : function
         Function that accepts times in MJDs and returns the deorbited times.
+
+    .. deprecated:: 9.0
+        The precision depends on ``ntimes``. Use :func:`deorbit_events` instead.
     """
+    warnings.warn(
+        "simple_orbit_fun_from_parfile is deprecated; use deorbit_events instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     get_model = _pint_get_model()
     if get_model is None:
         raise ImportError(
@@ -423,8 +431,87 @@ def simple_orbit_fun_from_parfile(
     return correction
 
 
+def _orbit_size(model):
+    """Orbital period (s), projected semi-major axis (light-seconds) and eccentricity.
+
+    ``model`` is a PINT timing model. Returns None if it has no orbit.
+    """
+    if getattr(model, "PB", None) is not None and model.PB.value:
+        period = float(model.PB.value) * 86400
+    elif getattr(model, "FB0", None) is not None and model.FB0.value:
+        period = 1 / float(model.FB0.value)
+    else:
+        return None
+
+    def value(name):
+        return float(getattr(getattr(model, name, None), "value", None) or 0)
+
+    ecc = max(value("ECC"), np.hypot(value("EPS1"), value("EPS2")))
+    return period, abs(value("A1")), min(ecc, 0.99)
+
+
+def _orbital_delay_fun(model, tstart, tstop, mjdref, ephem="DE421", precision=1e-7):
+    """Function that gives the orbital delay, in seconds, at a given time of arrival.
+
+    PINT is slow for many photons, so we calculate the delay at regular intervals, and draw a
+    smooth curve (a cubic spline) through these points. We choose the interval from the size of
+    the orbit, and then check the curve halfway between the points.
+
+    Parameters
+    ----------
+    model : `pint.models.TimingModel`
+        Timing model with an orbit
+    tstart, tstop : float
+        First and last time needed, in seconds from ``mjdref``
+    mjdref : float
+        Reference MJD of the times
+
+    Other Parameters
+    ----------------
+    ephem : str
+        Solar system ephemeris
+    precision : float
+        The maximum error on the delay, in seconds
+    """
+    from scipy.interpolate import CubicSpline
+    from stingray.pulse.pulsar import load_and_prepare_TOAs
+
+    period, asini, ecc = _orbit_size(model)
+
+    def pint_delay(times):
+        toas = load_and_prepare_TOAs(times / 86400 + float(mjdref), ephem=ephem)
+        return np.asarray(model.delay(toas).to_value("s"), dtype=float)
+
+    # The times with and without the orbit differ by the delay.
+    margin = 10 + 3 * asini
+    tstart, tstop = float(tstart) - margin, float(tstop) + margin
+
+    # The error of a spline through a sinusoid is A (2 pi step / period)^4 * 5 / 384.
+    # Close to periastron, eccentric orbits are faster.
+    step = (0.3 * precision * 384 / 5 / max(asini, 1e-6)) ** 0.25 * period / (2 * np.pi)
+    step *= (1 - ecc) ** 1.5
+    ntimes = max(100, int((tstop - tstart) / step) + 2)
+
+    for _ in range(4):
+        times = np.linspace(tstart, tstop, ntimes)
+        log.info(f"Interpolating orbital solution with {ntimes} points")
+        delay_fun = CubicSpline(times, pint_delay(times))
+        halfway = (times[1:] + times[:-1]) / 2
+        halfway = halfway[:: max(1, halfway.size // 1000)]
+        error = np.max(np.abs(delay_fun(halfway) - pint_delay(halfway)))
+        if error <= precision:
+            break
+        ntimes *= 2
+    else:
+        warnings.warn(f"The orbital delays are only precise to {error:.1g} s")
+
+    return delay_fun
+
+
 def deorbit_events(events, parameter_file=None, invert=False, ephem=None):
     """Refer arrival times to the center of mass of binary system.
+
+    The orbital delays are precise to about 0.1 microseconds.
 
     Parameters
     ----------
@@ -433,6 +520,13 @@ def deorbit_events(events, parameter_file=None, invert=False, ephem=None):
     parameter_file : str
         The parameter file, in Tempo-compatible format, containing
         the orbital solution (e.g. a BT model)
+
+    Other Parameters
+    ----------------
+    invert : bool
+        Do the opposite: from the times in the binary system to the times of arrival.
+    ephem : str
+        Solar system ephemeris. By default, the one of the event list, or DE421.
     """
     events = copy.deepcopy(events)
     if parameter_file is None:
@@ -452,15 +546,9 @@ def deorbit_events(events, parameter_file=None, invert=False, ephem=None):
         )
 
     model = get_model(parameter_file)
-    porb = model.PB.value
-    pepoch = events.gti[0, 0]
-    pepoch_mjd = pepoch / 86400 + events.mjdref
-
-    length = np.max(events.time) - np.min(events.time)
-
-    length_d = length / 86400
-    ntimes = max(100, int(length // 60), int(length_d / porb * 100))
-    log.info(f"Interpolating orbital solution with {ntimes} points")
+    if _orbit_size(model) is None:
+        warnings.warn(f"There is no orbit in {parameter_file}. Returning unaltered event list")
+        return events
 
     if ephem is None and hasattr(events, "ephem") and events.ephem is not None:
         ephem = events.ephem
@@ -469,23 +557,30 @@ def deorbit_events(events, parameter_file=None, invert=False, ephem=None):
     elif ephem is None:
         ephem = "DE421"
 
-    orbital_correction_fun = simple_orbit_fun_from_parfile(
-        pepoch_mjd - 1,
-        pepoch_mjd + length_d + 1,
-        parameter_file,
-        ntimes=ntimes,
-        invert=invert,
+    delay_fun = _orbital_delay_fun(
+        model,
+        min(np.min(events.time), np.min(events.gti)),
+        max(np.max(events.time), np.max(events.gti)),
+        events.mjdref,
         ephem=ephem,
     )
 
-    mjdtimes = events.time / 86400 + events.mjdref
-    mjdgti = events.gti / 86400 + events.mjdref
+    def correct(times):
+        # Subtract the delay in seconds: MJDs in double precision only resolve 0.6 microseconds.
+        if not invert:
+            return times - delay_fun(np.asarray(times, dtype=float))
+        # The delay is known at the time of arrival, which is what we are looking for:
+        # start from the time of emission, and repeat until it does not change.
+        arrival = np.asarray(times, dtype=float)
+        for _ in range(50):
+            previous = arrival
+            arrival = times + delay_fun(np.asarray(previous, dtype=float))
+            if np.max(np.abs(arrival - previous)) < 1e-9:
+                break
+        return arrival
 
-    outtime = (orbital_correction_fun(mjdtimes) - events.mjdref) * 86400
-    outgti = (orbital_correction_fun(mjdgti) - events.mjdref) * 86400
-
-    events.time = outtime
-    events.gti = outgti
+    events.time = correct(events.time)
+    events.gti = correct(events.gti)
     return events
 
 

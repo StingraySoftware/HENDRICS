@@ -1,0 +1,1 @@
+The orbital correction (``--deorbit-par`` in all scripts) is now precise to about 0.1 microseconds. The errors could reach tens of milliseconds, above all in observations much shorter than a day.

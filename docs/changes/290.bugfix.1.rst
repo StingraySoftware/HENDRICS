@@ -1,0 +1,1 @@
+Simulated events with an orbit (``HENfake``, ``deorbit_events(..., invert=True)``) now have the delay of the time of arrival, not of the time of emission: removing the orbit gives back the initial times.
