@@ -3,8 +3,7 @@ import logging
 import multiprocessing
 import os
 import re
-import subprocess
-import sys
+import warnings
 
 import numpy as np
 import pytest
@@ -307,34 +306,35 @@ def test_log_level_in_worker_processes():
     With "spawn", they start from zero. It is the default on Mac, not on Linux.
     """
     set_log_level("ERROR")
-    with multiprocessing.get_context("spawn").Pool(1, **history.for_workers()) as pool:
+    options = history.for_workers()
+    with multiprocessing.get_context("spawn").Pool(1, **options) as pool:
         assert pool.map(_get_log_levels, [0]) == [(logging.ERROR, logging.ERROR)]
 
+    # The same here, because the coverage is not measured in the new processes
+    set_log_level("INFO")
+    options["initializer"](*options["initargs"])
+    assert _get_log_levels(0) == (logging.ERROR, logging.ERROR)
 
-def test_messages_of_commands():
+
+def test_messages_of_commands(capsys):
     """Warnings are a single line, hidden if the log level is ERROR. INFO is not in the output.
 
     The standard output only contains results, that people can save with ``>``.
-    This needs a new process, because pytest catches all warnings.
     """
-    code = """
-import warnings
-from argparse import Namespace
-from astropy import log
-from hendrics.base import set_up_logging
+    with warnings.catch_warnings():
+        # What happens outside pytest, that catches all warnings
+        warnings.simplefilter("always")
+        warnings.showwarning = log._showwarning
+        for level in ("WARNING", "ERROR", "DEBUG"):
+            set_up_logging(argparse.Namespace(loglevel=level, debug=False))
+            warnings.warn(f"Careful, {level}")
+    log.info("Working")
+    print("Result")
 
-for level in ("WARNING", "ERROR"):
-    set_up_logging(Namespace(loglevel=level, debug=False))
-    warnings.warn(f"Warning with level {level}")
-set_up_logging(Namespace(loglevel="INFO", debug=False))
-log.info("Working")
-print("Result")
-"""
-    result = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120
-    )
-    lines = [line for line in result.stderr.splitlines() if "with level" in line]
-    assert len(lines) == 1
-    assert lines[0].startswith("WARNING: Warning with level WARNING [")
-    assert "INFO: Working" in result.stderr
-    assert result.stdout == "Result\n"
+    output = capsys.readouterr()
+    assert output.out == "Result\n"
+    assert "INFO: Working" in output.err
+    lines = [line for line in output.err.splitlines() if "Careful" in line]
+    origin = "[tests.test_base]"
+    assert lines == [f"WARNING: Careful, {level} {origin}" for level in ("WARNING", "DEBUG")]
+    assert f"DEBUG: UserWarning from {__file__}, line" in output.err
