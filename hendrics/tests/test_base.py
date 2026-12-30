@@ -3,6 +3,8 @@ import logging
 import multiprocessing
 import os
 import re
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -307,3 +309,25 @@ def test_log_level_in_worker_processes():
     set_log_level("ERROR")
     with multiprocessing.get_context("spawn").Pool(1, **history.for_workers()) as pool:
         assert pool.map(_get_log_levels, [0]) == [(logging.ERROR, logging.ERROR)]
+
+
+def test_warnings_in_commands_are_short_and_use_the_log_level():
+    """In commands, a warning is a single line, that is hidden if the log level is ERROR.
+
+    This needs a new process, because pytest catches all warnings.
+    """
+    code = """
+import warnings
+from argparse import Namespace
+from hendrics.base import set_up_logging
+
+for level in ("WARNING", "ERROR"):
+    set_up_logging(Namespace(loglevel=level, debug=False))
+    warnings.warn(f"Warning with level {level}")
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120
+    )
+    lines = [line for line in result.stderr.splitlines() if "with level" in line]
+    assert len(lines) == 1
+    assert lines[0].startswith("WARNING: Warning with level WARNING [")

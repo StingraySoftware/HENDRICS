@@ -1,0 +1,1 @@
+In all commands, each warning is now a single line, and ``--loglevel ERROR`` hides it.

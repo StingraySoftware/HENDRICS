@@ -132,6 +132,7 @@ __all__ = [
     "set_log_level",
     "set_up_logging",
     "show_progress",
+    "show_warnings_as_log_messages",
     "touch",
     "z2_n_detection_level",
     "z2_n_probability",
@@ -612,8 +613,29 @@ def set_log_level(level):
     setup_logger().setLevel(level)
 
 
+def _show_warning(message, category, filename, lineno, file=None, line=None):
+    """Show a warning as a log message.
+
+    The arguments are those of ``warnings.showwarning``.
+    """
+    path = Path(filename)
+    log.warning(str(message), extra={"origin": f"{path.parent.name}.{path.stem}"})
+    log.debug(f"{category.__name__} from {filename}, line {lineno}")
+
+
+def show_warnings_as_log_messages():
+    """Print each warning in a single line, only if the log level allows it.
+
+    Do nothing if something else, such as ``warnings.catch_warnings(record=True)`` or
+    pytest, is already treating the warnings in a special way.
+    """
+    # This is the function that Astropy uses, when nobody else changed it
+    if warnings.showwarning == getattr(log, "_showwarning", None):
+        warnings.showwarning = _show_warning
+
+
 def set_up_logging(args):
-    """Set the log level from the options of a command.
+    """Set the log level from the options of a command, and use it for the warnings too.
 
     Parameters
     ----------
@@ -624,6 +646,7 @@ def set_up_logging(args):
     if args.debug:
         args.loglevel = "DEBUG"
     set_log_level(args.loglevel)
+    show_warnings_as_log_messages()
 
 
 def check_negative_numbers_in_args(args):
