@@ -1,0 +1,1 @@
+The pulse arrival times from ``HENphaseogram`` are now calculated with ``fftfit`` from Stingray. In the past, many of them were stuck at the phase of the template, and their errors were unreliable.

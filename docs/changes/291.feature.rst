@@ -1,0 +1,1 @@
+``HENphaseogram`` now always writes the reference pulse (TZRMJD, TZRSITE and TZRFRQ) in the parameter file. In the past, it only updated it if it was in the file given with ``--deorbit-par``, and it kept the radio frequency of the old pulse.

@@ -1,0 +1,1 @@
+Pulse arrival times can now be calculated also if the good time intervals are stored as integers.

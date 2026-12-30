@@ -1,0 +1,1 @@
+The errors on the pulse arrival times from ``HENphaseogram`` are not multiplied anymore by the scatter of the pulse phases. This made them too large when the pulse phase really changed, for example because of an orbit.

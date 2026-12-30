@@ -1,0 +1,1 @@
+With ``--deorbit-par``, the pulse arrival times from ``HENphaseogram`` that fall in gaps of the data are now correct: the orbital delay in the gaps was a straight line between the closest events.

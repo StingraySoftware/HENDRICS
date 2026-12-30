@@ -11,6 +11,7 @@ interactive phaseogram is in :mod:`hendrics.phaseogram`.
 import argparse
 import copy
 import importlib.util
+import math
 import warnings
 
 import numpy as np
@@ -300,8 +301,103 @@ def create_default_template(template_raw):
     return template, additional_phase
 
 
+def _rebin_template(template, nbin):
+    """Average a pulse template over the bins of a pulse profile.
+
+    Examples
+    --------
+    >>> bool(np.allclose(_rebin_template(np.array([1, 3, 5, 7]), 2), [2, 6]))
+    True
+
+    If the number of bins is not a divisor of the template size, the template is interpolated.
+
+    >>> def pulse(nbin):
+    ...     return np.cos(2 * np.pi * (np.arange(nbin) + 0.5) / nbin)
+    >>> bool(np.allclose(_rebin_template(pulse(100), 32), pulse(32), atol=0.002))
+    True
+    """
+    template = np.asarray(template)
+    if template.size % nbin != 0:
+        from .ml_timing import get_template_func
+
+        n_fine = nbin * max(10, int(np.ceil(template.size / nbin)))
+        template = get_template_func(template)((np.arange(n_fine) + 0.5) / n_fine)
+
+    return template.reshape((nbin, -1)).mean(axis=1)
+
+
+def _fit_pulse_phase(profile, template, sigma=None):
+    """Fit the phase of a pulse profile with ``fftfit``.
+
+    Parameters
+    ----------
+    profile : array
+        The pulse profile
+    template : array
+        The template, with the same number of bins
+    sigma : array, default None
+        Errors on the profile
+
+    Returns
+    -------
+    phase, error : float
+        Phase of the pulse and its error. Both are NaN if there is no pulse to fit
+    """
+    from stingray.pulse.pulsar import fftfit
+
+    try:
+        _, _, phase, error = fftfit(profile, template=template, sigma=sigma)
+    except ValueError as e:
+        # fftfit finds no minimum in a few profiles out of 1000, if they only contain noise
+        if "must have different signs" not in str(e):
+            raise
+        return np.nan, np.nan
+    return phase, error
+
+
+def _closest_pulse(time, peak_phase, pepoch, *frequency_derivatives):
+    """Find the pulse closest to a given time.
+
+    Parameters
+    ----------
+    time : float
+        The time around which we look for a pulse
+    peak_phase : float
+        Phase of the peak of the pulse. Phase 0 is at ``pepoch``.
+    pepoch : float
+        Epoch of the timing solution, in the same units as ``time``
+    *frequency_derivatives : floats
+        pulse frequency, first derivative, second derivative, etc.
+
+    Returns
+    -------
+    pulse_time : float
+        Time of the peak of the closest pulse
+    local_freq : float
+        Pulse frequency at ``time``
+
+    Examples
+    --------
+    >>> pulse_time, local_freq = _closest_pulse(101.2, 0.25, 1, 0.5)
+    >>> assert np.isclose(pulse_time, 101.5)
+    >>> assert np.isclose(local_freq, 0.5)
+    """
+    from stingray.pulse.pulsar import pulse_phase
+
+    dt = time - pepoch
+    local_freq = sum(f * dt**i / math.factorial(i) for i, f in enumerate(frequency_derivatives))
+    distance = peak_phase - pulse_phase(dt, *frequency_derivatives, to_1=False)
+    distance -= np.rint(distance)
+    return time + distance / local_freq, local_freq
+
+
 def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwargs):
     """Get TOAs of pulsation.
+
+    The events are folded in intervals of length ``folding_length``. In each of them, the phase
+    of the pulse and its error come from the comparison of the profile with the template, with
+    :func:`stingray.pulse.pulsar.fftfit`. The time of arrival is that of the pulse closest to the
+    mean time of the events in the interval.
 
     Parameters
     ----------
@@ -322,8 +418,7 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     template : array-like, default None
         The pulse template
     nbin : int, default 16
-        The number of bins in the profile (overridden by the dimension of the
-        template)
+        The number of bins in the profile. The template can have a different number of bins.
     timfile : str, default 'out.tim'
         file to save the TOAs to (if PINT is installed)
     gti: [[g0_0, g0_1], [g1_0, g1_1], ...]
@@ -343,7 +438,7 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     toa_err : array-like
         errorbars on TOAs, in the same units as TOAs.
     """
-    from stingray.pulse.pulsar import fold_events, pulse_phase
+    from stingray.pulse.pulsar import fold_events
 
     template = kwargs.get("template")
     mjdref = kwargs.get("mjdref")
@@ -356,7 +451,8 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
     ephem = kwargs.get("ephem", "DE421")
 
     pepoch = assign_value_if_none(pepoch, events[0])
-    gti = np.asarray(assign_value_if_none(gti, [[events[0], events[-1]]]))
+    # Multiply by 1.0, because the GTIs might be integers
+    gti = np.asarray(assign_value_if_none(gti, [[events[0], events[-1]]])) * 1.0
     # run exposure correction only if there are less than 1000 pulsations
     # in the interval
     length = gti.max() - gti.min()
@@ -375,35 +471,17 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
         )
         template, additional_phase = create_default_template(profile)
 
-    min_phase_err = 1 / template.size
-    fit_base = False
-    if np.any(template < 0):
-        fit_base = True
+    template = _rebin_template(template, nbin)
 
     starts = np.arange(gti[0, 0], gti[-1, 1], folding_length)
 
-    freqs = np.zeros_like(starts) + frequency_derivatives[0]
-
-    factorial = 1
-    for i_f, f in enumerate(frequency_derivatives[1:]):
-        factorial *= i_f + 1
-        freqs += 1 / factorial * (starts - pepoch) ** (i_f + 1) * f
-
-    phase_starts = pulse_phase((starts - pepoch), *frequency_derivatives, to_1=True)
-
-    # Make each start happen at phase 0 or 1!
-    starts -= phase_starts / freqs
     stops = starts + folding_length
     startidxs = np.searchsorted(events, starts)
     stopidxs = np.searchsorted(events, stops)
 
     toas = []
     toa_errs = []
-    phs = []
-    phs_errs = []
-    for start, stop, startidx, stopidx, local_f in show_progress(
-        zip(starts, stops, startidxs, stopidxs, freqs)
-    ):
+    for start, stop, startidx, stopidx in show_progress(zip(starts, stops, startidxs, stopidxs)):
         # good = (events >= start) & (events < stop)
         events_tofold = events[startidx:stopidx]
         if len(events_tofold) < nbin:
@@ -412,51 +490,38 @@ def get_TOAs_from_events(events, folding_length, *frequency_derivatives, **kwarg
         # correction would count time with no data.
         gti_tofold = np.clip(gti[(gti[:, 0] < stop) & (gti[:, 1] > start)], start, stop)
 
-        fder = copy.deepcopy(list(frequency_derivatives))
-        fder[0] = local_f
         phase, profile, profile_err = fold_events(
             events_tofold,
-            *fder,
-            ref_time=start,
+            *frequency_derivatives,
+            ref_time=pepoch,
             gti=gti_tofold,
             expocorr=expocorr,
             nbin=nbin,
         )
 
-        from .ml_timing import ml_pulsefit
+        # Without a pulse shape, or if some phases were never observed, there is nothing to fit
+        ph, phe = np.nan, np.nan
+        if np.all(np.isfinite(profile)) and np.ptp(profile) > 0:
+            ph, phe = _fit_pulse_phase(profile, template, sigma=profile_err)
 
-        pars, errs = ml_pulsefit(profile, template, calculate_errors=True, fit_base=fit_base)
-
-        if np.any(np.isnan(pars)) or pars[0] == 0.0 or np.any(np.isnan(errs)):
-            warnings.warn(
-                f"Invalid TOA in interval {start}-{stop} (idxs {startidx}:{stopidx}): {pars}, {errs}"
-            )
+        if not np.isfinite(ph) or not np.isfinite(phe):
+            warnings.warn(f"Invalid TOA in interval {start}-{stop} (idxs {startidx}:{stopidx})")
             continue
 
-        ph, phe = pars[1], errs[1]
-
-        phe = max(min_phase_err, phe)
-
-        toa = (ph + additional_phase) / frequency_derivatives[0] + start
-        toaerr = phe / frequency_derivatives[0]
+        # The phase is an average over the interval, so it is only right close to the mean time of
+        # the photons. Choose the pulse closest to this time.
+        mean_time = np.mean(events_tofold - start) + start
+        toa, local_freq = _closest_pulse(
+            mean_time, ph + additional_phase, pepoch, *frequency_derivatives
+        )
+        toaerr = phe / local_freq
         toas.append(toa)
         toa_errs.append(toaerr)
-        phs.append(ph)
-        phs_errs.append(phe)
 
     if np.size(toas) == 0:
         return None, None
 
     toas, toa_errs = np.array(toas), np.array(toa_errs)
-    phs, phs_errs = np.array(phs), np.array(phs_errs)
-
-    factor = np.std(phs) / np.mean(phs_errs)
-
-    if phs.size > 15:
-        log.info("Correcting TOA errors for the real scatter. Don't trust them literally")
-
-        # print(phs, phs_errs, factor)
-        toa_errs = toa_errs * factor
 
     if mjdref is not None:
         from .base import HAS_PINT

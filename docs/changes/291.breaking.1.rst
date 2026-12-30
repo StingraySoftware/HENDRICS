@@ -1,0 +1,1 @@
+Each pulse arrival time from ``HENphaseogram`` is now that of the pulse closest to the mean time of the photons in the interval, instead of the first pulse. With the old choice, all the times from a fit of an orbit, such as T_asc, were early by half the length of the intervals.
