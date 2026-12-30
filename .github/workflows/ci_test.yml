@@ -94,6 +94,7 @@ jobs:
     if: ${{ needs.check_commit.outputs.match != 'true' }}
     name: ${{ matrix.os }}, ${{ matrix.tox_env }}
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.continue-on-error || false }}
     strategy:
       fail-fast: false
       matrix:
