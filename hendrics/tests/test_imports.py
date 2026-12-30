@@ -1,7 +1,19 @@
-"""Check that the commands do not load slow packages when they start."""
+"""Check that all modules can be imported, and that the commands start without slow packages."""
 
+import importlib
+import pkgutil
 import subprocess
 import sys
+
+import pytest
+
+import hendrics
+
+MODULES = [
+    m.name
+    for m in pkgutil.iter_modules(hendrics.__path__, "hendrics.")
+    if m.name not in ("hendrics.conftest", "hendrics.tests")
+]
 
 IMPORT_MAIN_MODULES = """
 import sys
@@ -23,3 +35,9 @@ def test_main_modules_do_not_import_slow_packages():
         [sys.executable, "-c", IMPORT_MAIN_MODULES], capture_output=True, text=True, check=True
     )
     assert proc.stdout.strip().splitlines()[-1] == "[]"
+
+
+@pytest.mark.parametrize("module", MODULES)
+def test_module_can_be_imported(module):
+    """Every module can be imported with only the required dependencies installed."""
+    importlib.import_module(module)

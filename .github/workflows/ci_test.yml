@@ -196,3 +196,25 @@ jobs:
         python -m pip install tox
     - name: Run tests
       run: tox -e py313-test
+
+  # Only in the weekly run, and allowed to fail: it tells when the dependencies are
+  # available for the newest Python, and whether all our modules can be imported there.
+  ci-tests-new-python:
+    if: ${{ github.event_name == 'schedule' }}
+    name: ubuntu-latest, py315-imports
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@v7
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.15'
+    - name: Install base dependencies
+      run: |
+        python -m pip install --upgrade pip setuptools wheel
+        python -m pip install tox
+    - name: Import all modules
+      run: tox -e py315-imports
