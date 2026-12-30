@@ -65,7 +65,7 @@ def _dummy(x, y=0):
     return
 
 
-def test_find_files_in_allowed_paths(capsys, tmp_path, monkeypatch):
+def test_find_files_in_allowed_paths(caplog, tmp_path, monkeypatch):
     """A file missing from its path is found in an allowed folder, with an INFO message; other missing files are not found."""
     monkeypatch.chdir(tmp_path)
     # The message is at INFO level, but other tests may have changed the level of the log
@@ -75,8 +75,7 @@ def test_find_files_in_allowed_paths(capsys, tmp_path, monkeypatch):
     fakepath = os.path.join("directory", "bu")
     realpath = os.path.join(".", "bu")
     foundpath = find_file_in_allowed_paths(fakepath, ["."])
-    stdout, stderr = capsys.readouterr()
-    assert "Parfile found at different path" in stdout
+    assert "Parfile found at different path" in caplog.text
     assert foundpath == realpath
     assert find_file_in_allowed_paths("bu") == "bu"
     assert not find_file_in_allowed_paths(os.path.join("directory", "bu"))

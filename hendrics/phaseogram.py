@@ -632,7 +632,7 @@ class InteractivePhaseogram(BasePhaseogram):
         toaerr = phe / local_freq
         full_toa = toa / 86400 + self.mjdref
         full_toaerr = toaerr * 1e6
-        print(full_toa, full_toaerr)
+        log.info(f"Pulse arrival time: MJD {full_toa}, error {full_toaerr} us")
 
         # template = np.roll(template, -np.argmax(template)) / self.nt
         ephem = "DE421"

@@ -311,19 +311,24 @@ def test_log_level_in_worker_processes():
         assert pool.map(_get_log_levels, [0]) == [(logging.ERROR, logging.ERROR)]
 
 
-def test_warnings_in_commands_are_short_and_use_the_log_level():
-    """In commands, a warning is a single line, that is hidden if the log level is ERROR.
+def test_messages_of_commands():
+    """Warnings are a single line, hidden if the log level is ERROR. INFO is not in the output.
 
+    The standard output only contains results, that people can save with ``>``.
     This needs a new process, because pytest catches all warnings.
     """
     code = """
 import warnings
 from argparse import Namespace
+from astropy import log
 from hendrics.base import set_up_logging
 
 for level in ("WARNING", "ERROR"):
     set_up_logging(Namespace(loglevel=level, debug=False))
     warnings.warn(f"Warning with level {level}")
+set_up_logging(Namespace(loglevel="INFO", debug=False))
+log.info("Working")
+print("Result")
 """
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120
@@ -331,3 +336,5 @@ for level in ("WARNING", "ERROR"):
     lines = [line for line in result.stderr.splitlines() if "with level" in line]
     assert len(lines) == 1
     assert lines[0].startswith("WARNING: Warning with level WARNING [")
+    assert "INFO: Working" in result.stderr
+    assert result.stdout == "Result\n"

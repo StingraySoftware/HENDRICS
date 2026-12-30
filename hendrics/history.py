@@ -167,11 +167,12 @@ def command(name):
 
 def _set_up_worker(line, log_level):
     """Register the command, and set up the messages, in a new process."""
-    from .base import set_log_level, show_warnings_as_log_messages
+    from .base import print_log_to_stderr, set_log_level, show_warnings_as_log_messages
 
     _command_line.set(line)
     set_log_level(log_level)
     show_warnings_as_log_messages()
+    print_log_to_stderr()
 
 
 def for_workers():

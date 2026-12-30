@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import atexit
+import contextlib
 import copy
 import functools
 import importlib.util
@@ -48,6 +49,7 @@ from tqdm import tqdm as show_progress
 
 from astropy import log
 from astropy.io.registry import identify_format
+from astropy.logger import StreamHandler as AstropyStreamHandler
 from astropy.table import Table
 
 from . import (
@@ -126,6 +128,7 @@ __all__ = [
     "pds_detection_level",
     "pds_probability",
     "prange",
+    "print_log_to_stderr",
     "r_det",
     "r_in",
     "scratch_file_name",
@@ -634,6 +637,27 @@ def show_warnings_as_log_messages():
         warnings.showwarning = _show_warning
 
 
+class _StderrHandler(AstropyStreamHandler):
+    """Like the handler of Astropy, but print all messages to the standard error.
+
+    Astropy prints INFO and DEBUG to the standard output, together with the
+    results.
+    """
+
+    def emit(self, record):
+        """Print a message."""
+        with contextlib.redirect_stdout(sys.stderr):
+            super().emit(record)
+
+
+def print_log_to_stderr():
+    """Keep the log messages apart from the results, that go to the standard output."""
+    for handler in list(log.handlers):
+        if type(handler) is AstropyStreamHandler:
+            log.removeHandler(handler)
+            log.addHandler(_StderrHandler())
+
+
 def set_up_logging(args):
     """Set the log level from the options of a command, and use it for the warnings too.
 
@@ -647,6 +671,7 @@ def set_up_logging(args):
         args.loglevel = "DEBUG"
     set_log_level(args.loglevel)
     show_warnings_as_log_messages()
+    print_log_to_stderr()
 
 
 def check_negative_numbers_in_args(args):

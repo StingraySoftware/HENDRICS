@@ -3539,7 +3539,6 @@ def main_accelsearch(args=None):
         plt.figure("Bu")
         plt.plot(times, counts)
         for g in GTI - t0:
-            print(g, Nsmooth)
             good = (times > g[0]) & (times <= g[1])
             if (g[1] - g[0]) < args.detrend:
                 counts[good] = 0

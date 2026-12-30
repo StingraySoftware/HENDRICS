@@ -672,7 +672,7 @@ def calc_pds(
             buffer = 1 / data.meancounts / data.dt
         buffer = max(int(np.rint(buffer) + 1), 200)
 
-        print("Buffer:", buffer)
+        log.info(f"Filling the short gaps using {buffer} bins on each side")
 
         data = data.fill_bad_time_intervals(max_length=fill_short_btis, buffer_size=buffer)
 

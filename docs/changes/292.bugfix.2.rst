@@ -1,0 +1,1 @@
+With ``--loglevel INFO`` or ``--debug``, the messages now go to the standard error, so they do not mix with the results if you save the output of a command in a file.

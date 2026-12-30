@@ -9,4 +9,5 @@ For developers
    gpu
    numba_cache
    fast_start
+   messages
    ../hendrics/modules
