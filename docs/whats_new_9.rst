@@ -56,6 +56,12 @@ What to calculate again
 - **Accelerated searches** (``HENaccelsearch``) of data with a coarse time resolution, such as those
   of the EPIC-pn camera of XMM-Newton (0.073 s in full frame mode). They found many false pulsations.
 
+- **Pulse arrival times from** ``HENphaseogram``. Many of them were wrong by a small fraction of a
+  pulse, and their errors were unreliable. They were also the times of the first pulse of each
+  interval, but the phases were an average over the interval. If you fitted an orbit to them, the
+  time of passage through the ascending node (``TASC``) was early by half the length of the
+  intervals.
+
 What changes a little
 ---------------------
 
