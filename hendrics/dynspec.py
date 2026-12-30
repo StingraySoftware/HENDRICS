@@ -548,7 +548,7 @@ def main(args=None):
     """Main function called by the `HENdynspec` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Calculate a dynamical spectrum: how the power at each frequency changes with time. "
@@ -694,9 +694,7 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     if len(args.files) > 2:
         parser.error("Too many files: use one for a power spectrum, two for a cross spectrum")

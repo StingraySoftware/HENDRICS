@@ -597,9 +597,9 @@ def plot_table(plot, fname, figname=None, xlog=None, ylog=None, output_data_file
             ax.legend(loc="best")
 
     if no_error > 0:
-        log.info(f"{fname}: the empty symbols are {no_error} points without a valid error")
+        print(f"{fname}: the empty symbols are {no_error} points without a valid error")
     if n_outside > 0:
-        log.info(f"{fname}: the triangles are {n_outside} points outside the plot")
+        print(f"{fname}: the triangles are {n_outside} points outside the plot")
     if xlog:
         # With error bars, Matplotlib's automatic limits are wrong
         width = 0 if xerr is None else xerr
@@ -968,7 +968,7 @@ def plot_pds(
                 from scipy.optimize import curve_fit
 
                 p, pcov = curve_fit(_baseline_fun, freq, pds, p0=[np.median(pds)], sigma=epds)
-                log.info(f"White noise level is {p[0]}")
+                print(f"White noise level is {p[0]}")
                 const = p[0]
 
             pds -= const
@@ -1116,7 +1116,7 @@ def plot_folding(fnames, figname=None, xlog=None, ylog=None, output_data_file=No
             # Without the orbit, the solution would be wrong
             if detected and (parfile is not None or getattr(ef, "parfile", None) is None):
                 write_solution_to_parfile(solution, f"{root}_best_cand.par", parfile)
-                log.info(f"The best candidate is in the parameter file {root}_best_cand.par")
+                print(f"The best candidate is in the parameter file {root}_best_cand.par")
 
             ax = plt.subplot(external_gs[0])
             ax.plot(profile["phase"], profile["profile"], drawstyle="steps-mid")
@@ -1160,7 +1160,7 @@ def plot_folding(fnames, figname=None, xlog=None, ylog=None, output_data_file=No
             if hasattr(events, "mjdref") and events.mjdref is not None:
                 phascommand += f" --pepoch {solution['PEPOCH']}"
 
-            log.info(f"To see the detailed phaseogram, run {phascommand}")
+            print(f"To see the detailed phaseogram, run {phascommand}")
 
         elif not os.path.exists(ef.filename):
             warnings.warn(ef.filename + " does not exist")
@@ -1436,7 +1436,7 @@ def _match_light_curves(lc0, lc1):
     if not np.any(good):
         raise ValueError("The two files have no good time in common")
     if not np.all(good):
-        log.info(f"Ignoring {np.sum(~good)} bins out of {good.size}, without enough good data")
+        print(f"Ignoring {np.sum(~good)} bins out of {good.size}, without enough good data")
     return rate0[good], rate0_err[good], rate1[good], rate1_err[good]
 
 
@@ -1607,7 +1607,7 @@ def main(args=None):
     """Main function called by the `HENplot` command line script."""
     import argparse
 
-    from .base import check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Plot the files written by HENDRICS: light curves, colors, frequency spectra, time lags, "
@@ -1682,8 +1682,11 @@ def main(args=None):
         default=None,
     )
 
+    _add_default_args(parser, ["loglevel", "debug"])
+
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
+    set_up_logging(args)
     if args.noplot and args.figname is None:
         import matplotlib as mpl
 

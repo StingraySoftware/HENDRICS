@@ -1,4 +1,5 @@
 import sys
+from importlib.metadata import entry_points
 
 import numpy as np
 import pytest
@@ -72,3 +73,19 @@ def test_single_output_file_is_printed_in_one_line(tmp_path, monkeypatch, capsys
     names = printed[printed.index("Output files:") + 1 :]
     assert len(names) == 1
     assert (tmp_path / names[0]).exists()
+
+
+def test_all_commands_check_the_log_level(monkeypatch, capsys):
+    """All commands accept --loglevel, and a wrong level gives a short error, not a traceback."""
+    scripts = [
+        script
+        for script in entry_points(group="console_scripts")
+        if script.value.startswith("hendrics.")
+    ]
+    assert len(scripts) > 0
+    for script in scripts:
+        code = _run_script_as_shell_would(
+            script.load(), monkeypatch, script.name, ["--loglevel", "wrong"]
+        )
+        assert code == 2, script.name
+        assert "argument --loglevel: invalid choice" in capsys.readouterr().err, script.name

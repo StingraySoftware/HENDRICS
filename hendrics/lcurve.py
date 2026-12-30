@@ -3,6 +3,7 @@
 
 import copy
 import os
+import traceback
 import warnings
 
 import numpy as np
@@ -699,6 +700,7 @@ def _wrap_txt(args):
     try:
         return lcurve_from_txt(f, **kwargs)
     except Exception as e:
+        log.debug(traceback.format_exc())
         warnings.warn(f"HENlcurve exception: {str(e)}")
         return []
 
@@ -708,6 +710,7 @@ def _wrap_fits(args):
     try:
         return lcurve_from_fits(f, **kwargs)
     except Exception as e:
+        log.debug(traceback.format_exc())
         warnings.warn(f"HENlcurve exception: {str(e)}")
         return []
 
@@ -790,7 +793,7 @@ def main(args=None):
     """Main function called by the `HENlcurve` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Create lightcurves starting from event files. It is "
@@ -877,9 +880,7 @@ def main(args=None):
 
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
-    if args.debug:
-        args.loglevel = "DEBUG"
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     return _execute_lcurve(args)
 
@@ -888,6 +889,8 @@ def main(args=None):
 def scrunch_main(args=None):
     """Main function called by the `HENscrunchlc` command line script."""
     import argparse
+
+    from .base import _add_default_args, set_up_logging
 
     description = "Sum lightcurves from different instruments or energy ranges"
     parser = argparse.ArgumentParser(description=description)
@@ -899,30 +902,12 @@ def scrunch_main(args=None):
         default="out_scrlc" + HEN_FILE_EXTENSION,
         help="Output file",
     )
-    parser.add_argument(
-        "--loglevel",
-        help=(
-            "use given logging level (one between INFO, "
-            "WARNING, ERROR, CRITICAL, DEBUG; "
-            "default:WARNING)"
-        ),
-        default="WARNING",
-        type=str,
-    )
-    parser.add_argument(
-        "--debug",
-        help="use DEBUG logging level",
-        default=False,
-        action="store_true",
-    )
+    _add_default_args(parser, ["loglevel", "debug"])
 
     args = parser.parse_args(args)
     files = args.files
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     scrunch_lightcurves(files, args.out)
 
 
@@ -931,7 +916,7 @@ def baseline_main(args=None):
     """Main function called by the `HENbaseline` command line script."""
     import argparse
 
-    from .base import _add_default_args
+    from .base import _add_default_args, set_up_logging
 
     description = (
         "Subtract a baseline from the lightcurve using the Asymmetric Least "
@@ -964,8 +949,5 @@ def baseline_main(args=None):
     args = parser.parse_args(args)
     files = args.files
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     _baseline_lightcurves(files, args.out, args.asymmetry, args.lam)

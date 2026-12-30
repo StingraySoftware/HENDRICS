@@ -2,8 +2,6 @@
 
 import numpy as np
 
-from astropy import log
-
 from .base import deorbit_events, interpret_bintime
 from .io import HEN_FILE_EXTENSION, get_file_type, high_precision_keyword_read
 
@@ -247,7 +245,7 @@ def save_inf(lcinfo, info, filename):
 def main_presto(args=None):
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Save light curves in a format readable to PRESTO"
     parser = argparse.ArgumentParser(description=description)
@@ -270,10 +268,7 @@ def main_presto(args=None):
 
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     bintime = np.longdouble(interpret_bintime(args.bintime))
 

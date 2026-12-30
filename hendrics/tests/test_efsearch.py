@@ -1613,3 +1613,16 @@ def test_accelsearch_frequency_too_high_for_the_resolution(tmp_path):
         main_accelsearch([fname, "--fmin", "1", "--fmax", "10", "--zmax", "1"])
     with pytest.raises(ValueError, match="below 5 Hz"), pytest.warns(UserWarning):
         main_accelsearch([fname, "--fmin", "6", "--fmax", "10", "--zmax", "1"])
+
+
+def test_dynamical_search_with_an_empty_interval(tmp_path):
+    """An interval without photons is missing data (NaN), not a search that finds nothing (0)."""
+    rng = np.random.default_rng(56)
+    times = np.sort(np.concatenate([rng.uniform(0, 100, 500), rng.uniform(200, 300, 500)]))
+    events = EventList(times, gti=[[0, 300]])
+    with pytest.warns(UserWarning, match="search failed in 1 of 3 intervals.*IndexError"):
+        _, _, stats = dyn_folding_search(
+            events, 1.2, 1.27, func=z_n_search, time_step=100, outfile=str(tmp_path / "dyn.png")
+        )
+    assert np.all(np.isnan(stats[1]))
+    assert np.all(np.isfinite(stats[[0, 2]]))

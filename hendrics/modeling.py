@@ -213,7 +213,7 @@ def main_model(args=None):
     """Main function called by the `HENmodel` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Fit frequency spectra (PDS, CPDS) with user-defined models. Of the cross spectra "
@@ -253,9 +253,6 @@ def main_model(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
     freqs = args.frequency_interval
     if freqs is not None and len(freqs) % 2 != 0:
         raise ValueError("Invalid number of frequencies specified")
@@ -264,7 +261,7 @@ def main_model(args=None):
     from stingray.modeling import fit_powerspectrum
     from stingray.modeling.parameterestimation import UNRELIABLE_ERRORS
 
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     model, kind, constraints = load_model(args.modelfile)
     if kind != "Astropy":
         raise TypeError("At the moment, only Astropy models are accepted")

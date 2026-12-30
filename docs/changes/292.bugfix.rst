@@ -1,0 +1,1 @@
+All commands now accept ``--loglevel`` and ``--debug``, also in lowercase, and use them for the log messages of Stingray and with ``--nproc`` larger than 1. In the past, some commands ignored them.

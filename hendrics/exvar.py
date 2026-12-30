@@ -10,8 +10,6 @@ line script.
 
 from stingray.utils import excess_variance
 
-from astropy import log
-
 from .base import hen_root
 from .io import load_lcurve, save_as_qdp
 
@@ -31,7 +29,7 @@ def excvar_norm(lc):
 def main(args=None):
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Calculate excess variance in light curve chunks"
     parser = argparse.ArgumentParser(description=description)
@@ -67,10 +65,7 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     filelist = []
     for fname in args.files:
         lcurve = load_lcurve(fname)

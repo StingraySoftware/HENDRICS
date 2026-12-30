@@ -6,6 +6,7 @@
 import os
 
 import pytest
+from stingray.loggingconfig import setup_logger
 
 from astropy import log
 
@@ -46,6 +47,7 @@ def pytest_configure(config):
 @pytest.fixture(autouse=True)
 def restore_log_level():
     """Put back the log level that a test found, because many commands change it for the whole run."""
-    level = log.level
+    level, stingray_level = log.level, setup_logger().level
     yield
     log.setLevel(level)
+    setup_logger().setLevel(stingray_level)

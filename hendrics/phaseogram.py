@@ -632,7 +632,7 @@ class InteractivePhaseogram(BasePhaseogram):
         toaerr = phe / local_freq
         full_toa = toa / 86400 + self.mjdref
         full_toaerr = toaerr * 1e6
-        print(full_toa, full_toaerr)
+        log.info(f"Pulse arrival time: MJD {full_toa}, error {full_toaerr} us")
 
         # template = np.roll(template, -np.argmax(template)) / self.nt
         ephem = "DE421"
@@ -1041,7 +1041,7 @@ def _best_candidate(fname, pepoch=None):
 
 def main_phaseogram(args=None):
     description = "Plot an interactive phaseogram"
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     parser = argparse.ArgumentParser(description=description)
 
@@ -1129,10 +1129,7 @@ def main_phaseogram(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     if args.periodogram is None and args.freq is None:
         raise ValueError("One of -f or --periodogram arguments MUST be specified")

@@ -387,7 +387,7 @@ def main(args=None):
     """Main function called by the `HENrms` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Measure the fractional r.m.s. amplitude of the variability between two frequencies, "
@@ -447,9 +447,7 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     freqs = args.frequency_interval
     if len(freqs) % 2 != 0:

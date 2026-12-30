@@ -153,7 +153,7 @@ def main(args=None):
     import argparse
     from multiprocessing import Pool
 
-    from .base import _add_default_args
+    from .base import _add_default_args, set_up_logging
 
     description = (
         "Calibrate clean event files by associating the correct "
@@ -191,10 +191,7 @@ def main(args=None):
     args = parser.parse_args(args)
     files = args.files
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     funcargs = []
     for i_f, f in enumerate(files):
         outname = f

@@ -230,7 +230,7 @@ def main(args=None):
     """Main function called by the `HENcolors` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Calculate color light curves"
     parser = argparse.ArgumentParser(description=description)
@@ -264,10 +264,7 @@ def main(args=None):
     files = args.files
     if args.min_counts < 0:
         parser.error("--min-counts cannot be negative")
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     if args.outfile is not None and len(files) > 1:
         raise ValueError("Specify --output only when processing a single file")

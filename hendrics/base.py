@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import atexit
+import contextlib
 import copy
 import functools
 import importlib.util
@@ -19,6 +20,7 @@ from pathlib import Path
 import numpy as np
 from stingray.gti import get_total_gti_length as gti_len
 from stingray.io import mkdir_p
+from stingray.loggingconfig import setup_logger
 from stingray.stats import (
     fold_detection_level,
     fold_profile_probability,
@@ -47,6 +49,7 @@ from tqdm import tqdm as show_progress
 
 from astropy import log
 from astropy.io.registry import identify_format
+from astropy.logger import StreamHandler as AstropyStreamHandler
 from astropy.table import Table
 
 from . import (
@@ -125,10 +128,14 @@ __all__ = [
     "pds_detection_level",
     "pds_probability",
     "prange",
+    "print_log_to_stderr",
     "r_det",
     "r_in",
     "scratch_file_name",
+    "set_log_level",
+    "set_up_logging",
     "show_progress",
+    "show_warnings_as_log_messages",
     "touch",
     "z2_n_detection_level",
     "z2_n_probability",
@@ -172,7 +179,9 @@ DEFAULT_PARSER_ARGS["loglevel"] = dict(
             "default:WARNING)"
         ),
         default="WARNING",
-        type=str,
+        type=str.upper,
+        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+        metavar="LOGLEVEL",
     ),
 )
 DEFAULT_PARSER_ARGS["nproc"] = dict(
@@ -592,6 +601,77 @@ def _add_default_args(parser, list_of_args):
         parser.add_argument(*a, **k)
 
     return parser
+
+
+def set_log_level(level):
+    """Choose which messages are printed, from both HENDRICS and Stingray.
+
+    Parameters
+    ----------
+    level : str or int
+        The lowest level of the messages to print, e.g. ``"INFO"``
+    """
+    log.setLevel(level)
+    # Stingray has its own logger
+    setup_logger().setLevel(level)
+
+
+def _show_warning(message, category, filename, lineno, file=None, line=None):
+    """Show a warning as a log message.
+
+    The arguments are those of ``warnings.showwarning``.
+    """
+    path = Path(filename)
+    log.warning(str(message), extra={"origin": f"{path.parent.name}.{path.stem}"})
+    log.debug(f"{category.__name__} from {filename}, line {lineno}")
+
+
+def show_warnings_as_log_messages():
+    """Print each warning in a single line, only if the log level allows it.
+
+    Do nothing if something else, such as ``warnings.catch_warnings(record=True)`` or
+    pytest, is already treating the warnings in a special way.
+    """
+    # This is the function that Astropy uses, when nobody else changed it
+    if warnings.showwarning == getattr(log, "_showwarning", None):
+        warnings.showwarning = _show_warning
+
+
+class _StderrHandler(AstropyStreamHandler):
+    """Like the handler of Astropy, but print all messages to the standard error.
+
+    Astropy prints INFO and DEBUG to the standard output, together with the
+    results.
+    """
+
+    def emit(self, record):
+        """Print a message."""
+        with contextlib.redirect_stdout(sys.stderr):
+            super().emit(record)
+
+
+def print_log_to_stderr():
+    """Keep the log messages apart from the results, that go to the standard output."""
+    for handler in list(log.handlers):
+        if type(handler) is AstropyStreamHandler:
+            log.removeHandler(handler)
+            log.addHandler(_StderrHandler())
+
+
+def set_up_logging(args):
+    """Set the log level from the options of a command, and use it for the warnings too.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        The options, including ``loglevel`` and ``debug``. If ``debug`` is True,
+        ``loglevel`` becomes ``"DEBUG"``
+    """
+    if args.debug:
+        args.loglevel = "DEBUG"
+    set_log_level(args.loglevel)
+    show_warnings_as_log_messages()
+    print_log_to_stderr()
 
 
 def check_negative_numbers_in_args(args):

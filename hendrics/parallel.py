@@ -368,7 +368,7 @@ def main_multiprocessing(fname, sample_time, segment_size, world_size=8):
 
     totals = 0
     nphots = 0
-    with Pool(world_size) as p:
+    with Pool(world_size, **history.for_workers()) as p:
         for results, data_size in p.imap_unordered(
             partial(
                 single_rank_intervals,
@@ -412,6 +412,7 @@ def main(args=None):
         get_file_format,
         hen_root,
         interpret_bintime,
+        set_up_logging,
     )
 
     description = (
@@ -494,10 +495,7 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     fname = args.fname
 

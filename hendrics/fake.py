@@ -523,7 +523,7 @@ def main_scramble(args=None):
     """Main function called by the `HENscramble` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Scramble the events inside an event list, maintaining the same energies and GTIs"
     parser = argparse.ArgumentParser(description=description)
@@ -580,12 +580,10 @@ def main_scramble(args=None):
 
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
     if args.seed is not None:
         np.random.seed(args.seed)
 
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     event_list = load_events(args.fname)
     emin = emax = None
@@ -628,7 +626,7 @@ def main(args=None):
     """Main function called by the `HENfake` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Create an event file in FITS format from an event list, or simulating"
@@ -706,13 +704,10 @@ def main(args=None):
 
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
     if args.seed is not None:
         np.random.seed(args.seed)
 
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     additional_columns = {}
     livetime = None
     if args.lc is None and args.ctrate is None and args.event_list is not None:

@@ -6,8 +6,6 @@ import warnings
 import numpy as np
 from stingray.io import run_flx2xsp
 
-from astropy import log
-
 from .base import splitext_improved
 from .io import get_file_type
 from .timelags import _time_lag, is_consistent
@@ -74,7 +72,7 @@ def main(args=None):
     """Main function called by the `HEN2xspec` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Save a frequency spectrum in a qdp file that can be "
@@ -95,9 +93,6 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
     files = args.files
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     for f in files:
         save_as_xspec(f, direct_save=args.flx2xsp)

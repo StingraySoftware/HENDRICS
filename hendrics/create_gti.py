@@ -12,7 +12,6 @@ from stingray.gti import (
 )
 from stingray.utils import assign_value_if_none
 
-from astropy import log
 from astropy.logger import AstropyUserWarning
 
 from . import history
@@ -118,7 +117,7 @@ def main(args=None):
     """Main function called by the `HENcreategti` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Create GTI files from a filter expression, or applies previously created GTIs to a file"
@@ -184,10 +183,7 @@ def main(args=None):
     args = parser.parse_args(args)
     files = args.files
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     filter_expr = args.filter
     if filter_expr is None and args.apply_gti is None:
         sys.exit("Please specify filter expression (-f option) or input GTI file (-a option)")

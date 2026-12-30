@@ -8,7 +8,6 @@ import numpy as np
 from stingray import AveragedCrossspectrum
 from stingray.fourier import intrinsic_coherence, raw_coherence
 
-from astropy import log
 from astropy import units as u
 from astropy.table import Column, Table
 
@@ -262,7 +261,7 @@ def lag_table(cross, noise_interval=None, label="This spectrum"):
 def main(args=None):
     import argparse
 
-    from .base import _add_default_args
+    from .base import _add_default_args, set_up_logging
 
     description = (
         "Calculate the time lags of cross spectra, and save them to a qdp file. Also save a "
@@ -291,10 +290,7 @@ def main(args=None):
 
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     filelist = []
     tablelist = []
     for fname in args.files:

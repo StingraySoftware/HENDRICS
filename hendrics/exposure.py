@@ -13,8 +13,6 @@ from stingray.io import load_events_and_gtis
 from stingray.lightcurve import Lightcurve
 from stingray.utils import assign_value_if_none
 
-from astropy import log
-
 from . import history
 from .base import hen_root
 from .io import HEN_FILE_EXTENSION, get_file_type, save_lcurve
@@ -318,7 +316,7 @@ def main(args=None):
     """Main function called by the `HENexposure` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Create exposure light curve based on unfiltered event files."
     parser = argparse.ArgumentParser(description=description)
@@ -338,10 +336,7 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     lc_file = args.lcfile
     uf_file = args.uffile
 

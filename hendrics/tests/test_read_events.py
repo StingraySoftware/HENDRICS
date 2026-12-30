@@ -581,3 +581,12 @@ def test_main_outfile_several_detectors_exits_with_error(tmp_path):
     infile = _copy_input(tmp_path, TEST_XTE)
     assert read_events.main([infile, "-o", str(tmp_path / "mine_ev.h5"), "--nproc", "1"]) == 1
     assert not os.path.exists(str(tmp_path / "mine_ev.h5"))
+
+
+@pytest.mark.parametrize("option", ["--debug", "--loglevel=WARNING"])
+def test_error_tells_the_reason(tmp_path, caplog, option):
+    """The error has the name of the file and the reason. With --debug, also the line of code."""
+    fname = str(tmp_path / "missing.evt")
+    assert read_events.main([fname, option]) == 1
+    assert re.search(r"Error in .*missing.evt: .*No such file", caplog.text)
+    assert ("Traceback" in caplog.text) == (option == "--debug")

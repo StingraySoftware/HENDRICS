@@ -4,6 +4,7 @@
 import contextlib
 import copy
 import os
+import traceback
 import warnings
 
 import numpy as np
@@ -671,7 +672,7 @@ def calc_pds(
             buffer = 1 / data.meancounts / data.dt
         buffer = max(int(np.rint(buffer) + 1), 200)
 
-        print("Buffer:", buffer)
+        log.info(f"Filling the short gaps using {buffer} bins on each side")
 
         data = data.fill_bad_time_intervals(max_length=fill_short_btis, buffer_size=buffer)
 
@@ -1276,6 +1277,7 @@ def calc_fspec(
                     deadtime=deadtime,
                 )
             except Exception as e:
+                log.debug(traceback.format_exc())
                 log.error(f"Error in {f}: {e}")
                 failed.append(f)
 
@@ -1380,6 +1382,7 @@ def calc_fspec(
             else:
                 calc_cpds(f1, f2, outname=outname, **kwargs)
         except Exception as e:
+            log.debug(traceback.format_exc())
             log.error(f"Error in {f1}/{f2}: {e}")
             failed.append(f"{f1}/{f2}")
 
@@ -1391,7 +1394,7 @@ def main(args=None):
     """Main function called by the `HENfspec` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = (
         "Create frequency spectra (PDS, CPDS, cospectrum) "
@@ -1561,10 +1564,7 @@ def main(args=None):
     args = check_negative_numbers_in_args(args)
     args = parser.parse_args(args)
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
 
     bintime = interpret_bintime(args.bintime)
 

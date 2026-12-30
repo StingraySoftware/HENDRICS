@@ -45,7 +45,7 @@ def main(args=None):
     """Main function called by the `HENrebin` command line script."""
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Rebin light curves and frequency spectra. "
     parser = argparse.ArgumentParser(description=description)
@@ -71,10 +71,7 @@ def main(args=None):
     args = parser.parse_args(args)
     files = args.files
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     rebin = args.rebin
     for f in files:
         rebin_file(f, rebin)

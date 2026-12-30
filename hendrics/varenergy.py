@@ -165,7 +165,7 @@ def _bands_with_same_photons(events, use_pi=False, n_bands=5):
 def main(args=None):
     import argparse
 
-    from .base import _add_default_args, check_negative_numbers_in_args
+    from .base import _add_default_args, check_negative_numbers_in_args, set_up_logging
 
     description = "Calculates variability-energy spectra"
     parser = argparse.ArgumentParser(description=description)
@@ -262,13 +262,10 @@ def main(args=None):
     # Not a long double: Stingray's compiled functions only accept double precision
     args.bintime = float(interpret_bintime(args.bintime))
 
-    if args.debug:
-        args.loglevel = "DEBUG"
-
     label = ""
     if args.label is not None:
         label = "_" + args.label.lstrip("_")
-    log.setLevel(args.loglevel)
+    set_up_logging(args)
     filelist = []
     energy_spec = None
     if args.energy_values is not None:

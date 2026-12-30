@@ -1,0 +1,1 @@
+If the search in a time interval fails, for example because there are no photons, the dynamical search of ``HENzsearch`` and ``HENefsearch`` now warns you and leaves the interval empty, instead of showing it as if there was no signal.
