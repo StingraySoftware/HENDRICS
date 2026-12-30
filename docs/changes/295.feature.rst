@@ -1,0 +1,1 @@
+With the next version of Stingray, ``HENlcurve --fits-input`` uses all bins of FITS light curves that were exposed for at least 30% of their duration, instead of 90%: light curves from instruments such as XMM-Newton/EPIC-pn and RXTE/HEXTE no longer lose most or all of their data.

@@ -7,6 +7,7 @@ import re
 import numpy as np
 import pytest
 from stingray.events import EventList
+from stingray.io import lcurve_from_fits as stingray_lcurve_from_fits
 from stingray.lightcurve import Lightcurve
 
 from astropy import log
@@ -433,6 +434,20 @@ class TestFullRun:
         rate = np.random.default_rng(4321).normal(1, 1, 1024)
         lc, _ = self._convert_and_get_power(tmp_path, {"RATE": rate})
         assert np.allclose(lc.counts, rate * 0.5)
+
+    def test_fits_lcurve_exposure_limit(self, tmp_path):
+        """By default, bins with low exposure are treated as in Stingray; users can set a limit."""
+        columns = {"TIME": np.arange(6.0), "RATE": np.full(6, 100.0), "ERROR": np.full(6, 10.0)}
+        columns["FRACEXP"] = [1, 1, 0.5, 1, 0.1, 1]
+        hdu = fits.BinTableHDU(Table(columns), name="RATE")
+        hdu.header.update(TIMEUNIT="s", TSTART=0.0, TSTOP=6.0, TIMEDEL=1.0, MJDREF=55000.0)
+        fits_file = str(tmp_path / "input.fits")
+        fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(fits_file)
+
+        for kwargs in ({}, {"fracexp_limit": 0.05}):
+            expected = stingray_lcurve_from_fits(fits_file, **kwargs)["gti"]
+            lc = io.load_lcurve(lcurve.lcurve_from_fits(fits_file, **kwargs)[0])
+            assert np.allclose(lc.gti.astype(float), expected.astype(float))
 
     def test_txt_lcurve(self):
         """Test light curves from txt."""
