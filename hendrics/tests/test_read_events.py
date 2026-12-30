@@ -37,6 +37,24 @@ def test_split_at_mjd_keeps_all_events(tmp_path):
     assert np.allclose(load_events(after).time, times[4:])
 
 
+@pytest.mark.parametrize("options", [{}, {"length_split": 500}])
+def test_noclobber_only_writes_missing_files(tmp_path, options):
+    """With noclobber, the event files that exist are kept, and the others are created."""
+    fits_file = str(tmp_path / "xmm.evt")
+    main(["-o", fits_file, "-m", "xmm", "-i", "epn", "--ctrate", "10"])
+    outfiles = treat_event_file(fits_file, **options)
+    assert len(outfiles) > 1
+    os.remove(outfiles[-1])
+    modified = [os.stat(fname).st_mtime_ns for fname in outfiles[:-1]]
+
+    with pytest.warns(UserWarning, match="noclobber"):
+        new_outfiles = treat_event_file(fits_file, noclobber=True, **options)
+
+    assert new_outfiles == outfiles[-1:]
+    assert os.path.exists(outfiles[-1])
+    assert [os.stat(fname).st_mtime_ns for fname in outfiles[:-1]] == modified
+
+
 def _save_event_lists(tmp_path, *event_lists):
     fnames = [str(tmp_path / f"in{i}_ev{HEN_FILE_EXTENSION}") for i in range(len(event_lists))]
     for ev, fname in zip(event_lists, fnames):

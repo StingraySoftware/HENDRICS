@@ -97,6 +97,25 @@ def test_selection_starting_at_zero_is_applied(tmp_path, option, column, limits,
     assert lc.counts.sum() == good.sum()
 
 
+def test_gti_split_noclobber_only_writes_missing_files(tmp_path):
+    """With noclobber, the light curves that exist are kept, and the others are created."""
+    times = np.arange(0.5, 300)
+    events = EventList(times, gti=[[0, 100], [200, 300]], mjdref=55000)
+    evfile = str(tmp_path / ("split_ev" + HEN_FILE_EXTENSION))
+    io.save_events(events, evfile)
+
+    outfiles = lcurve_from_events(evfile, bintime=1, gti_split=True)
+    assert len(outfiles) == 2
+    os.remove(outfiles[1])
+
+    with pytest.warns(UserWarning, match="noclobber option used"):
+        new_outfiles = lcurve_from_events(evfile, bintime=5, gti_split=True, noclobber=True)
+
+    assert new_outfiles == outfiles
+    assert io.load_lcurve(outfiles[0]).dt == 1
+    assert io.load_lcurve(outfiles[1]).dt == 5
+
+
 def test_filter_lc_gtis_does_not_modify_input():
     """The bins outside GTIs are set to zero in the output, not in the input light curve."""
     lc = Lightcurve(np.arange(100) + 0.5, np.full(100, 5), dt=1, gti=[[0, 40], [60, 100]])

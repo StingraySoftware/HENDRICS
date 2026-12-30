@@ -182,7 +182,7 @@ def treat_event_file(
             outfile_this = outfile
         if noclobber and os.path.exists(outfile_this) and (not (gti_split or length_split)):
             warnings.warn(f"{outfile_this} exists and using noclobber. Skipping")
-            return output_files
+            continue
 
         if gti_split or (length_split is not None):
             if length_split:
@@ -200,7 +200,7 @@ def treat_event_file(
                 good_gti = cross_two_gtis([g], gti)
                 if noclobber and os.path.exists(outfile_local):
                     warnings.warn(f"{outfile_local} exists, and noclobber option used. Skipping")
-                    return
+                    continue
                 good = np.logical_and(events.time >= g[0], events.time < g[1])
                 all_good = good_det & good
                 if len(events.time[all_good]) < 1:

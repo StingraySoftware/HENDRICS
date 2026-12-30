@@ -496,6 +496,7 @@ def lcurve_from_events(
             if noclobber and os.path.exists(outf):
                 warnings.warn("File exists, and noclobber option used. Skipping")
                 outfiles.append(outf)
+                continue
             l0.instr = lc.instr
             l0.header = lc.header
 
