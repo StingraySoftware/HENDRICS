@@ -1,0 +1,1 @@
+``HENlcurve --fits-input`` does not correct twice for the exposure the rates in FITS light curves (they were up to 11% too high), and reads correctly the times in days (e.g. from INTEGRAL or Ginga). HENDRICS now needs Stingray 3.0rc4 or later.
