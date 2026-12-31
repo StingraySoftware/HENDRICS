@@ -41,8 +41,7 @@ dependencies = [
     "astropy>=6.1",
     "scipy>=1.13",
     "matplotlib>=3.8.4",
-    # TODO: >=3.0 once it is on PyPI. Do not release HENDRICS before that.
-    "stingray>=3.0rc4",
+    "stingray>=3.0",
     "tqdm",
     "h5py",
     "pyyaml",
