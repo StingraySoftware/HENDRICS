@@ -64,6 +64,10 @@ What to calculate again
   - If the background was subtracted, before version 8.6.1 the noise was calculated from the counts, and not
     from the error bars in the file. The power spectra had too much noise.
 
+- **Power colors** from ``HENpowercolors``. The first color was the inverse of its definition in
+  `Heil et al. 2015 <https://ui.adsabs.harvard.edu/abs/2015MNRAS.448.3339H/abstract>`__, so the hue and the states of
+  the source shown by ``HENplot`` were wrong.
+
 - **Accelerated searches** (``HENaccelsearch``) of data with a coarse time resolution, such as those
   of the EPIC-pn camera of XMM-Newton (0.073 s in full frame mode). They found many false pulsations.
 
