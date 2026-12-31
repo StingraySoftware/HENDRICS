@@ -138,7 +138,7 @@ plt.figure(figsize=(4.5, 3.5))
 plt.errorbar(
     colors["pc1"], colors["pc2"], xerr=colors["pc1_err"], yerr=colors["pc2_err"], fmt="o"
 )
-plt.xlabel("(1/256–1/32 Hz) / (1/4–2 Hz)")
+plt.xlabel("(1/4–2 Hz) / (1/256–1/32 Hz)")
 plt.ylabel("(1/32–1/4 Hz) / (2–16 Hz)");
 ```
 
@@ -146,8 +146,9 @@ The points are compatible with each other, so the shape of the spectrum does not
 observation.
 
 ```{warning}
-At the moment, the first color is the *inverse* of the one of Heil et al. (2015). So, do not compare it
-with the values in the literature, and do not use the *hue* and the source states that `HENplot` shows.
+Before HENDRICS 9.0 (and in its release candidates), the first color was the *inverse* of the one of Heil et al.
+(2015), so the *hue* and the source states shown by `HENplot` were wrong. If you have files made with those versions,
+run `HENpowercolors` again.
 ```
 
 ```{code-cell} ipython3
@@ -210,9 +211,8 @@ assert fvar.shape[1] == 31  # 16 pieces in the first interval, 15 in the second
 expected = variable_fraction(3, 30) * np.sqrt(variance(1 / 200, 0.5)) * weaker
 assert abs(fvar[2].mean() / expected - 1) < 0.2
 
-# The first color is upside down (see the warning above). If this is solved, update the text
-expected = np.log10(variance(1 / 256, 1 / 32) / variance(1 / 4, 2))
-assert abs(abs(np.log10(colors["pc1"].mean())) - abs(expected)) < 0.15
+expected = np.log10(variance(1 / 4, 2) / variance(1 / 256, 1 / 32))
+assert abs(np.log10(colors["pc1"].mean()) - expected) < 0.15
 expected = np.log10(variance(1 / 32, 1 / 4) / variance(2, 16))
 assert abs(np.log10(colors["pc2"].mean()) - expected) < 0.3
 ```
